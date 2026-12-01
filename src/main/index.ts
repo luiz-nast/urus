@@ -81,19 +81,6 @@ if (!app.requestSingleInstanceLock({ paths })) {
       })
       if (choice === 0) e.preventDefault()
     })
-    wc.on('will-navigate', (e) => e.preventDefault())
-    wc.setWindowOpenHandler(() => ({ action: 'deny' }))
-    wc.on('will-prevent-unload', (e) => {
-      if (closeAllowed) return e.preventDefault()
-      const choice = dialog.showMessageBoxSync(win!, {
-        type: 'warning',
-        buttons: ['Discard and reload', 'Cancel'],
-        defaultId: 1,
-        cancelId: 1,
-        message: 'Unsaved changes will be lost.'
-      })
-      if (choice === 0) e.preventDefault()
-    })
     // Renderer cannot answer close-request when gone or hung: ask in main instead.
     let rendererStuck = false
     wc.on('render-process-gone', () => (rendererStuck = true))
