@@ -1,0 +1,266 @@
+import { test, expect, vi } from 'vitest'
+import { App, type EditorHost } from '../src/renderer/app'
+import type { ReadResult, UrusApi, WriteRequest, WriteResult } from '../src/shared/api'
+
+const ok = (path: string, text: string, extra: object = {}): ReadResult =>
+  ({ kind: 'ok', path, text, eol: '\n', bom: false, mixedEol: false, mtimeMs: 100, ...extra }) as ReadResult
+
+function setup() {
+  const files = new Map<string, ReadResult>()
+  const writes: WriteRequest[] = []
+  const state = { writeResult: { kind: 'ok', mtimeMs: 200 } as WriteResult, dialog: null as string | null, writeThrows: null as Error | null }
+  const api = {
+    files, writes, state,
+    readFile: async (p: string) => files.get(p) ?? ({ kind: 'missing', path: p } as ReadResult),
+    writeFile: async (r: WriteRequest) => {
+      writes.push(r)
+      if (state.writeThrows) throw state.writeThrows
+      return state.writeResult
+    },
+    resolvePath: async (i: string, base: string | null) => (/^[a-z]:/i.test(i) ? i : `${base ?? 'C:\\cwd'}\\${i}`),
+    showOpenDialog: async () => state.dialog,
+    onOpenPaths: () => {}, onCloseRequest: () => {},
+    confirmClose: vi.fn(), quit: vi.fn(),
+  }
+  const texts = new Map<number, string>()
+  const host = {
+    texts,
+    createDoc: vi.fn((id: number, t: string) => { texts.set(id, t) }),
+    replaceDoc: vi.fn((id: number, t: string) => { texts.set(id, t) }),
+    getText: (id: number) => texts.get(id) ?? '',
+    show: vi.fn(), dispose: vi.fn(), render: vi.fn(),
+  }
+  const app = new App(api as unknown as UrusApi, host as unknown as EditorHost)
+  return { api, host, app }
+}
+
+const X = 'C:\\d\\x.txt'
+async function open(s: ReturnType<typeof setup>, text = 'a\nb\nc\n', extra: object = {}) {
+  s.api.files.set(X, ok(X, text, extra))
+  await s.app.edit(X, false)
+  return s.app.store.active!
+}
+
+test(':e abre em aba nova e não duplica', async () => {
+  const s = setup()
+  s.api.files.set(X, ok(X, 'hi'))
+  s.api.files.set('C:\\d\\y.txt', ok('C:\\d\\y.txt', 'yo'))
+  await s.app.edit(X, false)
+  await s.app.edit('C:\\d\\y.txt', false)
+  await s.app.edit(X.toUpperCase(), false)
+  expect(s.app.store.tabs.length).toBe(2)
+  expect(s.app.store.active!.path).toBe(X)
+  expect(s.host.createDoc).toHaveBeenCalledTimes(2)
+})
+
+test(':e de diretório só mostra mensagem', async () => {
+  const s = setup()
+  s.api.files.set('C:\\pasta', { kind: 'directory', path: 'C:\\pasta' })
+  await s.app.edit('C:\\pasta', false)
+  expect(s.app.message).toBe('"pasta" is a directory')
+  expect(s.app.store.tabs.length).toBe(0)
+})
+
+test(':e de não UTF-8 só mostra mensagem', async () => {
+  const s = setup()
+  s.api.files.set('C:\\b.bin', { kind: 'not-utf8', path: 'C:\\b.bin' })
+  await s.app.edit('C:\\b.bin', false)
+  expect(s.app.message).toBe('"b.bin" is not valid UTF-8; not opened')
+  expect(s.app.store.tabs.length).toBe(0)
+})
+
+test(':e de arquivo inexistente cria aba com caminho, sem arquivo em disco', async () => {
+  const s = setup()
+  await s.app.edit('C:\\novo.txt', false)
+  expect(s.app.store.active).toMatchObject({ path: 'C:\\novo.txt', mtimeMs: null, dirty: false })
+  expect(s.api.writes.length).toBe(0)
+})
+
+test(':e sem argumento com alterações → E37', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.markDirty(t.id)
+  await s.app.edit(null, false)
+  expect(s.app.message).toBe('E37: No write since last change (add ! to override)')
+  expect(s.host.replaceDoc).not.toHaveBeenCalled()
+})
+
+test(':e sem argumento sem alterações relê', async () => {
+  const s = setup()
+  await open(s)
+  s.api.files.set(X, ok(X, 'novo', { mtimeMs: 300 }))
+  await s.app.edit(null, false)
+  expect(s.host.replaceDoc).toHaveBeenCalledWith(s.app.store.active!.id, 'novo')
+  expect(s.app.store.active!.mtimeMs).toBe(300)
+})
+
+test(':e! relê e limpa dirty', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.markDirty(t.id)
+  s.api.files.set(X, ok(X, 'disco'))
+  await s.app.edit(null, true)
+  expect(s.host.replaceDoc).toHaveBeenCalledWith(t.id, 'disco')
+  expect(s.app.store.active!.dirty).toBe(false)
+})
+
+test(':e sem argumento em aba sem nome → E32', async () => {
+  const s = setup()
+  s.app.tabNew()
+  await s.app.edit(null, false)
+  expect(s.app.message).toBe('E32: No file name')
+  await s.app.edit(null, true)
+  expect(s.app.message).toBe('E32: No file name')
+})
+
+test(':w sem nome → E32', async () => {
+  const s = setup()
+  s.app.tabNew()
+  expect(await s.app.write(null, false)).toBe(false)
+  expect(s.app.message).toBe('E32: No file name')
+})
+
+test(':w grava com eol, bom e mtime da aba', async () => {
+  const s = setup()
+  const t = await open(s, 'a\nb\nc\n', { eol: '\r\n', bom: true })
+  s.app.markDirty(t.id)
+  expect(await s.app.write(null, false)).toBe(true)
+  expect(s.api.writes[0]).toEqual({ path: X, text: 'a\nb\nc\n', eol: '\r\n', bom: true, expectedMtimeMs: 100, force: false, mustNotExist: false })
+  expect(s.app.store.active).toMatchObject({ dirty: false, mtimeMs: 200 })
+  expect(s.app.message).toBe('"x.txt" 3L written')
+})
+
+test(':w com arquivo alterado no disco → WARNING, segue dirty', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.markDirty(t.id)
+  s.api.state.writeResult = { kind: 'changed-on-disk' }
+  expect(await s.app.write(null, false)).toBe(false)
+  expect(s.app.message).toBe('WARNING: The file has been changed since reading it (add ! to override)')
+  expect(s.app.store.active!.dirty).toBe(true)
+})
+
+test(':w! envia force true', async () => {
+  const s = setup()
+  await open(s)
+  await s.app.write(null, true)
+  expect(s.api.writes[0].force).toBe(true)
+})
+
+test(':w outro caminho existente → E13; :w! grava a cópia; aba não muda de path', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.markDirty(t.id)
+  s.api.state.writeResult = { kind: 'exists' }
+  expect(await s.app.write('other.txt', false)).toBe(false)
+  expect(s.app.message).toBe('E13: File exists (add ! to override)')
+  expect(s.api.writes[0]).toMatchObject({ path: 'C:\\d\\other.txt', mustNotExist: true, expectedMtimeMs: null })
+  s.api.state.writeResult = { kind: 'ok', mtimeMs: 5 }
+  expect(await s.app.write('other.txt', true)).toBe(true)
+  expect(s.api.writes[1].mustNotExist).toBe(false)
+  expect(s.app.store.active).toMatchObject({ path: X, dirty: true, mtimeMs: 100 })
+})
+
+test(':w arg em aba sem nome adota o caminho', async () => {
+  const s = setup()
+  s.app.tabNew()
+  expect(await s.app.write('C:\\n.txt', false)).toBe(true)
+  expect(s.app.store.active).toMatchObject({ path: 'C:\\n.txt', mtimeMs: 200, dirty: false })
+})
+
+test(':w com erro do sistema mostra a mensagem e segue dirty', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.markDirty(t.id)
+  s.api.state.writeResult = { kind: 'error', message: 'EACCES' }
+  expect(await s.app.write(null, false)).toBe(false)
+  expect(s.app.message).toBe('EACCES')
+  expect(s.app.store.active!.dirty).toBe(true)
+})
+
+test(':w com writeFile rejeitado mostra a mensagem e segue dirty', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.markDirty(t.id)
+  s.api.state.writeThrows = new Error('boom')
+  expect(await s.app.write(null, false)).toBe(false)
+  expect(s.app.message).toBe('boom')
+  expect(s.app.store.active!.dirty).toBe(true)
+})
+
+test('primeira gravação de fins mistos avisa uma vez', async () => {
+  const s = setup()
+  await open(s, 'a\nb\n', { mixedEol: true, eol: '\r\n' })
+  await s.app.write(null, false)
+  expect(s.app.message).toBe('"x.txt" 2L written; Line endings were mixed; unified to CRLF')
+  await s.app.write(null, false)
+  expect(s.app.message).toBe('"x.txt" 2L written')
+})
+
+test(':q com alterações → E37; :q! fecha', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.tabNew()
+  s.app.prevTab()
+  s.app.markDirty(t.id)
+  s.app.quit(false)
+  expect(s.app.message).toBe('E37: No write since last change (add ! to override)')
+  expect(s.app.store.tabs.length).toBe(2)
+  s.app.quit(true)
+  expect(s.app.store.tabs.length).toBe(1)
+  expect(s.host.dispose).toHaveBeenCalledWith(t.id)
+  expect(s.api.quit).not.toHaveBeenCalled()
+})
+
+test(':q na última aba chama api.quit', async () => {
+  const s = setup()
+  await open(s)
+  s.app.quit(false)
+  expect(s.api.quit).toHaveBeenCalled()
+})
+
+test(':wq não fecha se a gravação falhou', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.markDirty(t.id)
+  s.api.state.writeResult = { kind: 'error', message: 'nope' }
+  await s.app.writeQuit()
+  expect(s.api.quit).not.toHaveBeenCalled()
+  expect(s.app.store.tabs.length).toBe(1)
+  s.api.state.writeResult = { kind: 'ok', mtimeMs: 9 }
+  await s.app.writeQuit()
+  expect(s.api.quit).toHaveBeenCalled()
+})
+
+test(':x sem alterações fecha sem gravar', async () => {
+  const s = setup()
+  await open(s)
+  await s.app.exit()
+  expect(s.api.writes.length).toBe(0)
+  expect(s.api.quit).toHaveBeenCalled()
+})
+
+test('Ctrl-O cancelado não muda nada', async () => {
+  const s = setup()
+  s.app.tabNew()
+  await s.app.openDialog()
+  expect(s.app.store.tabs.length).toBe(1)
+})
+
+test('openPaths([]) cria aba vazia', async () => {
+  const s = setup()
+  await s.app.openPaths([])
+  expect(s.app.store.tabs.length).toBe(1)
+})
+
+test('pedido de fechar janela envia nomes das abas dirty', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.tabNew()
+  s.app.markDirty(t.id)
+  s.app.handleCloseRequest()
+  expect(s.api.confirmClose).toHaveBeenCalledWith(['x.txt'])
+  s.app.store.update(t.id, { dirty: false })
+  s.app.handleCloseRequest()
+  expect(s.api.confirmClose).toHaveBeenLastCalledWith([])
+})
