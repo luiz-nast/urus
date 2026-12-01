@@ -65,8 +65,25 @@ if (!app.requestSingleInstanceLock({ paths })) {
         e.preventDefault()
       }
     })
+    // Renderer cannot answer close-request when gone or hung: ask in main instead.
+    let rendererStuck = false
+    wc.on('render-process-gone', () => (rendererStuck = true))
+    win.on('unresponsive', () => (rendererStuck = true))
+    win.on('responsive', () => (rendererStuck = false))
+    wc.on('did-finish-load', () => (rendererStuck = false))
     win.on('close', (e) => {
       if (closeAllowed) return
+      if (rendererStuck) {
+        const choice = dialog.showMessageBoxSync(win!, {
+          type: 'warning',
+          buttons: ['Close', 'Cancel'],
+          defaultId: 1,
+          cancelId: 1,
+          message: 'Urus is not responding. Close anyway?'
+        })
+        if (choice === 1) e.preventDefault()
+        return
+      }
       e.preventDefault()
       wc.send('close-request')
     })
