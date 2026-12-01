@@ -27,7 +27,13 @@ export async function writeTextFile(req: WriteRequest): Promise<WriteResult> {
       const mtime = await fs.stat(req.path).then((s) => s.mtimeMs, () => null)
       if (mtime !== req.expectedMtimeMs) return { kind: 'changed-on-disk' }
     }
-    await fs.writeFile(tmp, encode(req.text, req.eol, req.bom))
+    const fh = await fs.open(tmp, 'wx')
+    try {
+      await fh.writeFile(encode(req.text, req.eol, req.bom))
+      await fh.sync()
+    } finally {
+      await fh.close()
+    }
     await fs.rename(tmp, req.path)
     return { kind: 'ok', mtimeMs: (await fs.stat(req.path)).mtimeMs }
   } catch (e) {

@@ -29,12 +29,15 @@ if (!app.requestSingleInstanceLock({ paths })) {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'] })
     return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0]
   })
+  let answerTimer: NodeJS.Timeout | null = null
   const closeWindow = () => {
+    if (answerTimer) clearTimeout(answerTimer)
     closeAllowed = true
     win?.close()
   }
   ipcMain.on('quit', closeWindow)
   ipcMain.on('confirmClose', (_e, names: string[]) => {
+    if (answerTimer) clearTimeout(answerTimer)
     if (names.length === 0) return closeWindow()
     const choice = dialog.showMessageBoxSync(win!, {
       type: 'warning',
@@ -65,27 +68,56 @@ if (!app.requestSingleInstanceLock({ paths })) {
         e.preventDefault()
       }
     })
+    wc.on('will-navigate', (e) => e.preventDefault())
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }))
+    wc.on('will-prevent-unload', (e) => {
+      if (closeAllowed) return e.preventDefault()
+      const choice = dialog.showMessageBoxSync(win!, {
+        type: 'warning',
+        buttons: ['Discard and reload', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message: 'Unsaved changes will be lost.'
+      })
+      if (choice === 0) e.preventDefault()
+    })
+    wc.on('will-navigate', (e) => e.preventDefault())
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }))
+    wc.on('will-prevent-unload', (e) => {
+      if (closeAllowed) return e.preventDefault()
+      const choice = dialog.showMessageBoxSync(win!, {
+        type: 'warning',
+        buttons: ['Discard and reload', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message: 'Unsaved changes will be lost.'
+      })
+      if (choice === 0) e.preventDefault()
+    })
     // Renderer cannot answer close-request when gone or hung: ask in main instead.
     let rendererStuck = false
     wc.on('render-process-gone', () => (rendererStuck = true))
     win.on('unresponsive', () => (rendererStuck = true))
     win.on('responsive', () => (rendererStuck = false))
     wc.on('did-finish-load', () => (rendererStuck = false))
+    const askStuck = () => {
+      const choice = dialog.showMessageBoxSync(win!, {
+        type: 'warning',
+        buttons: ['Close', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message: 'Urus is not responding. Close anyway?'
+      })
+      if (choice === 0) closeWindow()
+    }
     win.on('close', (e) => {
       if (closeAllowed) return
-      if (rendererStuck) {
-        const choice = dialog.showMessageBoxSync(win!, {
-          type: 'warning',
-          buttons: ['Close', 'Cancel'],
-          defaultId: 1,
-          cancelId: 1,
-          message: 'Urus is not responding. Close anyway?'
-        })
-        if (choice === 1) e.preventDefault()
-        return
-      }
       e.preventDefault()
+      if (rendererStuck) return askStuck()
       wc.send('close-request')
+      // a renderer that threw at startup never answers: do not trap the user
+      if (answerTimer) clearTimeout(answerTimer)
+      answerTimer = setTimeout(askStuck, 2000)
     })
     win.on('closed', () => (win = null))
     wc.once('did-finish-load', () => wc.send('open-paths', paths))

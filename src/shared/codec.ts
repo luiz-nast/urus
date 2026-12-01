@@ -12,11 +12,13 @@ export function decode(bytes: Uint8Array): Decoded {
   }
   const crlf = (raw.match(/\r\n/g) ?? []).length
   const lf = (raw.match(/\n/g) ?? []).length - crlf
+  // lone CR: CodeMirror splits lines on it, so it must not survive in the text
+  const cr = (raw.match(/\r(?!\n)/g) ?? []).length
   return {
-    text: raw.replace(/\r\n/g, '\n'),
+    text: raw.replace(/\r\n?/g, '\n'),
     eol: crlf > lf ? '\r\n' : '\n',
     bom,
-    mixedEol: crlf > 0 && lf > 0
+    mixedEol: [crlf, lf, cr].filter((n) => n > 0).length > 1 || (cr > 0 && crlf + lf === 0)
   }
 }
 
