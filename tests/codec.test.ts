@@ -21,3 +21,8 @@ test('round-trip CRLF com BOM', () => {
   expect(encode(d.text, d.eol, d.bom)).toEqual(src)
 })
 test('encode converte \n para CRLF', () => expect(encode('a\nb', '\r\n', false)).toEqual(b('a\r\nb')))
+test('dois BOMs seguidos sobrevivem ao round-trip', () => {
+  const src = new Uint8Array([0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, ...b('x')])
+  const d = decode(src)
+  expect(encode(d.text, d.eol, d.bom)).toEqual(src)
+})
