@@ -8,12 +8,13 @@ const ok = (path: string, text: string, extra: object = {}): ReadResult =>
 function setup() {
   const files = new Map<string, ReadResult>()
   const writes: WriteRequest[] = []
-  const state = { writeResult: { kind: 'ok', mtimeMs: 200 } as WriteResult, dialog: null as string | null, writeThrows: null as Error | null }
+  const state = { writeResult: { kind: 'ok', mtimeMs: 200 } as WriteResult, dialog: null as string | null, writeThrows: null as Error | null, onWrite: null as (() => void) | null, onRead: null as (() => void) | null }
   const api = {
     files, writes, state,
-    readFile: async (p: string) => files.get(p) ?? ({ kind: 'missing', path: p } as ReadResult),
+    readFile: async (p: string) => { state.onRead?.(); return files.get(p) ?? ({ kind: 'missing', path: p } as ReadResult) },
     writeFile: async (r: WriteRequest) => {
       writes.push(r)
+      state.onWrite?.()
       if (state.writeThrows) throw state.writeThrows
       return state.writeResult
     },
@@ -263,4 +264,64 @@ test('pedido de fechar janela envia nomes das abas dirty', async () => {
   s.app.store.update(t.id, { dirty: false })
   s.app.handleCloseRequest()
   expect(s.api.confirmClose).toHaveBeenLastCalledWith([])
+})
+
+test('edição durante a gravação mantém dirty', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.host.texts.set(t.id, 'abc')
+  s.app.markDirty(t.id)
+  s.api.state.onWrite = () => { s.host.texts.set(t.id, 'novo'); s.app.markDirty(t.id) }
+  expect(await s.app.write(null, false)).toBe(true)
+  expect(s.app.store.active).toMatchObject({ dirty: true, mtimeMs: 200 })
+})
+
+test(':wq fecha a aba gravada, não a ativa depois; e não fecha se ficou dirty', async () => {
+  const s = setup()
+  const a = await open(s)
+  s.app.tabNew()
+  const b = s.app.store.active!
+  s.app.store.activate(a.id)
+  s.app.markDirty(a.id)
+  s.api.state.onWrite = () => s.app.store.activate(b.id)
+  await s.app.writeQuit()
+  expect(s.app.store.tabs.map((t) => t.id)).toEqual([b.id])
+  // segunda: editada durante a gravação -> E37, aba fica
+  const s2 = setup()
+  const c = await open(s2)
+  s2.host.texts.set(c.id, 'x')
+  s2.app.markDirty(c.id)
+  s2.api.state.onWrite = () => { s2.host.texts.set(c.id, 'y'); s2.app.markDirty(c.id) }
+  await s2.app.writeQuit()
+  expect(s2.app.message).toBe('E37: No write since last change (add ! to override)')
+  expect(s2.app.store.tabs.length).toBe(1)
+  expect(s2.api.quit).not.toHaveBeenCalled()
+})
+
+test(':e sem ! não sobrescreve edição feita durante a releitura', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.api.state.onRead = () => s.app.markDirty(t.id)
+  await s.app.edit(null, false)
+  expect(s.app.message).toBe('E37: No write since last change (add ! to override)')
+  expect(s.host.replaceDoc).not.toHaveBeenCalled()
+})
+
+test(':e sem argumento: aba fechada durante a releitura não recebe replaceDoc', async () => {
+  const s = setup()
+  const t = await open(s)
+  s.app.tabNew()
+  s.app.store.activate(t.id)
+  s.api.state.onRead = () => s.app.quit(true)
+  await s.app.edit(null, false)
+  expect(s.host.replaceDoc).not.toHaveBeenCalled()
+})
+
+test(':w em aba de arquivo inexistente usa mustNotExist; :w! sobrescreve', async () => {
+  const s = setup()
+  await s.app.edit('C:/d/novo.txt', false)
+  await s.app.write(null, false)
+  expect(s.api.writes[0]).toMatchObject({ expectedMtimeMs: null, mustNotExist: true })
+  await s.app.write(null, true)
+  expect(s.api.writes[1].mustNotExist).toBe(false)
 })

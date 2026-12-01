@@ -45,6 +45,9 @@ export class App {
       if (tab.dirty && !bang) return this.say(E37)
       const r = await this.read(tab.path)
       if (!r) return
+      // a aba pode ter sido fechada ou editada durante a leitura
+      if (!this.store.tabs.some((t) => t.id === tab.id)) return
+      if (tab.dirty && !bang) return this.say(E37)
       if (r.kind !== 'ok') return this.say(this.readMessage(r))
       this.store.update(tab.id, { eol: r.eol, bom: r.bom, mtimeMs: r.mtimeMs, mixedEol: r.mixedEol, dirty: false })
       this.host.replaceDoc(tab.id, r.text)
@@ -98,7 +101,8 @@ export class App {
       path: target, text, eol: tab.eol, bom: tab.bom,
       expectedMtimeMs: own ? tab.mtimeMs : null,
       force: bang,
-      mustNotExist: !own && !bang,
+      // sem mtime (nunca lida/gravada) não há como detectar arquivo criado depois
+      mustNotExist: (!own || tab.mtimeMs === null) && !bang,
     }
     let res
     try {
@@ -112,7 +116,9 @@ export class App {
     if (res.kind === 'error') { this.say(res.message); return false }
     let msg = `"${baseName(target)}" ${lineCount(text)}L written`
     if (own || adopt) {
-      this.store.update(tab.id, { path: target, mtimeMs: res.mtimeMs, dirty: false, mixedEol: false })
+      // texto digitado durante a gravação mantém a aba dirty
+      const stale = this.store.tabs.some((t) => t.id === tab.id) && this.host.getText(tab.id) !== text
+      this.store.update(tab.id, { path: target, mtimeMs: res.mtimeMs, mixedEol: false, ...(stale ? {} : { dirty: false }) })
       if (wasMixed) msg += `; Line endings were mixed; unified to ${tab.eol === '\r\n' ? 'CRLF' : 'LF'}`
     }
     this.say(msg)
@@ -120,7 +126,11 @@ export class App {
   }
 
   quit(bang: boolean): void {
-    const tab = this.store.active
+    if (this.store.activeId !== null) this.closeTab(this.store.activeId, bang)
+  }
+
+  private closeTab(id: number, bang: boolean): void {
+    const tab = this.store.tabs.find((t) => t.id === id)
     if (!tab) return
     if (tab.dirty && !bang) return this.say(E37)
     this.store.close(tab.id)
@@ -132,7 +142,8 @@ export class App {
   }
 
   async writeQuit(): Promise<void> {
-    if (await this.write(null, false)) this.quit(false)
+    const id = this.store.activeId
+    if (id !== null && (await this.write(null, false))) this.closeTab(id, false)
   }
 
   async exit(): Promise<void> {
