@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } from 'electron'
 import { join, win32 } from 'node:path'
 import { pathsFromArgv } from './launch'
 import { statSync } from 'node:fs'
 import { readTextFile, writeTextFile } from './fileio'
 import { listDir, listFiles } from './files'
+import { Terminal } from './pty'
 import type { WriteRequest } from '../shared/api'
 
 const cwd = process.env.INIT_CWD ?? process.cwd()
@@ -41,6 +42,13 @@ if (!app.requestSingleInstanceLock({ paths })) {
     workspace = r.filePaths[0]
     return workspace
   })
+  const term = new Terminal((ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a) })
+  ipcMain.handle('termStart', (_e, cols: unknown, rows: unknown) => term.start(workspace, cols, rows))
+  ipcMain.on('termWrite', (_e, data: unknown) => term.write(data))
+  ipcMain.on('termResize', (_e, cols: unknown, rows: unknown) => term.resize(cols, rows))
+  app.on('before-quit', () => term.kill())
+  ipcMain.handle('readClipboard', () => clipboard.readText())
+  ipcMain.handle('writeClipboard', (_e, text: unknown) => { if (typeof text === 'string') clipboard.writeText(text) })
   ipcMain.handle('showOpenDialog', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'] })
     return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0]
@@ -122,7 +130,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       if (answerTimer) clearTimeout(answerTimer)
       answerTimer = setTimeout(askStuck, 2000)
     })
-    win.on('closed', () => (win = null))
+    win.on('closed', () => { term.kill(); win = null })
     wc.once('did-finish-load', () => wc.send('open-paths', paths))
     if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
     else win.loadFile(join(__dirname, '../renderer/index.html'))

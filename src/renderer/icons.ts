@@ -11,6 +11,7 @@ const ICONS: Record<string, string> = {
   chev: '<path d="m9 6 6 6-6 6"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  send: '<path d="M5 12h12M12 6l6 6-6 6"/>',
 }
 export const icon = (n: string, size?: number, cls = ''): string =>
   `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="true"${size ? ` style="width:${size}px;height:${size}px"` : ''} viewBox="0 0 24 24">${ICONS[n]}</svg>`

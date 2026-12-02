@@ -10,12 +10,15 @@ import type { NavHost } from './vim'
 import { languageFor } from './languages'
 import { fades, FADE_MS, IDLE_HINT, isError, modeInfo, type ModeKey, type Theme } from './status'
 import { urusTheme } from './theme'
+import { flashExt, flashLines, TermPanel, toast } from './terminal'
+import { linesToSend, payload, sentMessage } from '../shared/send'
 
-const HINTS: Record<ModeKey, [string, string][]> = {
+type Hint = [string, string, boolean?] // key, text, highlighted
+const HINTS: Record<ModeKey, Hint[]> = {
   normal: [['i', 'insert'], ['v', 'visual'], [':', 'command'], ['Ctrl-O', 'open']],
   insert: [['Esc', 'normal']],
-  visual: [['y', 'copy'], ['Esc', 'cancel']],
-  vline: [['y', 'copy'], ['Esc', 'cancel']],
+  visual: [['Ctrl-J', '', true], ['Y', 'copy'], ['Esc', 'cancel']],
+  vline: [['Ctrl-J', '', true], ['Y', 'copy'], ['Esc', 'cancel']],
   replace: [['Esc', 'normal']],
   command: [['Enter', 'run'], ['Esc', 'cancel']],
 }
@@ -54,6 +57,7 @@ export class View implements EditorHost, NavHost {
   private segBtns: Record<'tree' | 'netrw', HTMLElement>
   private tipEl: HTMLElement
   private projName: HTMLElement
+  private term: TermPanel
   private closePicker: (() => void) | null = null
   private lastFileId: number | null = null
 
@@ -78,7 +82,7 @@ export class View implements EditorHost, NavHost {
           <button id="r-tree" aria-pressed="true" title="File tree (:Lex)" aria-label="File tree">${icon('tree')}</button>
           <button id="r-netrw" aria-pressed="false" title="Directory buffer (:Ex, -)" aria-label="Directory buffer">${icon('list')}</button>
           <button id="r-pick" title="Go to file (Ctrl-O)" aria-label="Go to file">${icon('search')}</button>
-          <button disabled title="Coming soon" aria-label="Terminal (coming soon)">${icon('term')}</button>
+          <button id="r-term" aria-pressed="false" title="Terminal (:term, Ctrl-J)" aria-label="Terminal">${icon('term')}</button>
         </nav>
         <aside class="tree" id="tree" aria-label="Files">
           <div class="side-h"><div class="nseg" role="group" aria-label="File navigation">
@@ -113,6 +117,10 @@ export class View implements EditorHost, NavHost {
     this.treeEl = q('#tree'); this.tipEl = q('#tip'); this.projName = q('.proj .pn')
     this.railBtns = { tree: q('#r-tree'), netrw: q('#r-netrw'), pick: q('#r-pick') }
     this.segBtns = { tree: q('#sg-tree'), netrw: q('#sg-netrw') }
+    this.term = new TermPanel(window.urus, { focusEditor: () => this.view.focus(), changed: () => { q('#r-term').setAttribute('aria-pressed', String(this.term.isOpen)); this.paintMode() } })
+    this.term.onRun(() => { if (this.vimMode === 'visual' || this.vimMode === 'vline') this.runSelection(); else toast('Select lines first: ', 'V then Ctrl-J') })
+    q('.work').append(this.term.el)
+    q('#r-term').onclick = () => { if (this.term.isOpen) { this.term.close(); this.view.focus() } else this.term.open(true) }
     this.netrwEl = document.createElement('div')
     this.netrwEl.className = 'netrw'
     this.netrwEl.hidden = true
@@ -141,6 +149,13 @@ export class View implements EditorHost, NavHost {
         this.openPicker()
       }
     })
+    // Ctrl-J outside the editor and terminal (tree, buttons); inside the editor the Vim mapping applies
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === 'j' && !(e.target as HTMLElement).closest('.cm-editor, .term, .scrim')) {
+        e.preventDefault()
+        this.toggleTerminal()
+      }
+    })
     this.empty = document.createElement('div')
     this.empty.className = 'empty'
     this.empty.innerHTML = '<b>Nothing open</b><span>Press : then e to open a file</span>'
@@ -165,6 +180,7 @@ export class View implements EditorHost, NavHost {
   setTheme(t: Theme): void {
     document.documentElement.dataset.theme = t
     try { localStorage.setItem(THEME_KEY, t) } catch { /* storage unavailable */ }
+    this.term?.applyTheme()
     this.themeBtns.dark.setAttribute('aria-pressed', String(t === 'dark'))
     this.themeBtns.light.setAttribute('aria-pressed', String(t === 'light'))
   }
@@ -181,6 +197,40 @@ export class View implements EditorHost, NavHost {
     if (this.app.store.active?.kind !== 'netrw') return
     const back = this.app.store.tabs.find((t) => t.id === this.lastFileId)
     if (back) { this.app.store.activate(back.id); this.show(back.id) } else this.openPicker()
+  }
+
+  // the Ex prompt hands focus back to the editor after the command, so focus once that is done
+  openTerminal(): void { this.term.open(true); setTimeout(() => this.term.focus(), 0) }
+
+  // Ctrl-J: closed -> open and focus; open -> move focus between terminal and editor
+  toggleTerminal(): void {
+    if (!this.term.isOpen) this.term.open(true)
+    else if (this.term.hasFocus) this.view.focus()
+    else this.term.focus()
+  }
+
+  // Ctrl-J in Visual modes: whole lines touched by the selection go to the shell. False = nothing sent.
+  runSelection(): boolean {
+    const st = this.view.state
+    const { from, to } = st.selection.main
+    const last = to > from && st.doc.lineAt(to).from === to ? to - 1 : to // selection ending at a line start does not touch that line
+    const lines = []
+    for (let n = st.doc.lineAt(from).number; n <= st.doc.lineAt(last).number; n++) lines.push(st.doc.line(n))
+    const per = lines.map((l) => linesToSend(l.text))
+    const send = per.flatMap((p) => p.send)
+    const skipped = per.reduce((s, p) => s + p.skipped, 0)
+    if (send.length === 0) {
+      this.app.say('Nothing to send')
+      toast('Nothing to send', ', the selection is blank or only comments')
+      return false
+    }
+    flashLines(this.view, lines.filter((_, i) => per[i].send.length > 0).map((l) => l.from))
+    this.term.open(false) // a closed terminal opens first, then the lines go in
+    void this.term.send(payload(send))
+    const msg = sentMessage(send.length, skipped)
+    const cut = msg.indexOf(',')
+    toast(cut < 0 ? msg : msg.slice(0, cut), cut < 0 ? ' to terminal' : ' to terminal' + msg.slice(cut))
+    return true
   }
 
   openPicker(): void {
@@ -203,7 +253,7 @@ export class View implements EditorHost, NavHost {
     if (v === 'editor') this.view.focus()
   }
 
-  private baseExt(): Extension[] { return [vim(), basicSetup, urusTheme] }
+  private baseExt(): Extension[] { return [vim(), basicSetup, urusTheme, flashExt] }
 
   // netrw tab: empty read-only doc. List keys run before Vim; ":" "/" and "gt" still reach it.
   private netrwExt(): Extension[] {
@@ -309,10 +359,10 @@ export class View implements EditorHost, NavHost {
       void this.pillLb.offsetWidth
       this.pillLb.style.animation = ''
     }
-    this.hintsEl.replaceChildren(...HINTS[key].map(([k, t]) => {
+    this.hintsEl.replaceChildren(...HINTS[key].map(([k, t, go]) => {
       const h = document.createElement('span')
-      h.className = 'hint'
-      h.innerHTML = `<kbd>${k}</kbd>${t}`
+      h.className = 'hint' + (go ? ' go' : '')
+      h.innerHTML = `<kbd>${k}</kbd>${t || (this.term?.isOpen ? 'Run selection in terminal' : 'Open terminal and run selection')}`
       return h
     }))
   }

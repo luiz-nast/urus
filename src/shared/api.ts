@@ -27,7 +27,16 @@ export type ListDirResult = { kind: 'ok'; entries: DirEntry[] } | { kind: 'error
 // files: paths relative to the root, "/" separated
 export type ListFilesResult = { kind: 'ok'; files: string[]; truncated: boolean } | { kind: 'error'; message: string }
 
+export type TermStart = { ok: true; shell: string } | { ok: false; message: string }
+
 export interface UrusApi {
+  termStart(cols: number, rows: number): Promise<TermStart> // starts the shell in the workspace root, or resizes the running one
+  termWrite(data: string): void
+  termResize(cols: number, rows: number): void
+  onTermData(cb: (data: string) => void): void
+  onTermExit(cb: (code: number) => void): void
+  readClipboard(): Promise<string>
+  writeClipboard(text: string): Promise<void>
   listDir(path: string): Promise<ListDirResult>
   listFiles(root: string): Promise<ListFilesResult>
   getWorkspace(): Promise<string>

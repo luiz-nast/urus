@@ -2,6 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { UrusApi } from '../shared/api'
 
 const api: UrusApi = {
+  termStart: (cols, rows) => ipcRenderer.invoke('termStart', cols, rows),
+  termWrite: (data) => ipcRenderer.send('termWrite', data),
+  termResize: (cols, rows) => ipcRenderer.send('termResize', cols, rows),
+  onTermData: (cb) => void ipcRenderer.on('term-data', (_e, d: string) => cb(d)),
+  onTermExit: (cb) => void ipcRenderer.on('term-exit', (_e, code: number) => cb(code)),
+  readClipboard: () => ipcRenderer.invoke('readClipboard'),
+  writeClipboard: (text) => ipcRenderer.invoke('writeClipboard', text),
   listDir: (path) => ipcRenderer.invoke('listDir', path),
   listFiles: (root) => ipcRenderer.invoke('listFiles', root),
   getWorkspace: () => ipcRenderer.invoke('getWorkspace'),

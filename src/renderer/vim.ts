@@ -1,9 +1,17 @@
 import { Vim } from '@replit/codemirror-vim'
+import type { EditorView } from '@codemirror/view'
 import type { App } from './app'
+import { pastePlan } from '../shared/send'
 import { parseSet, type Theme } from './status'
 
 export interface ThemeHost { getTheme(): Theme; setTheme(t: Theme): void }
-export interface NavHost { toggleTree(): void; openPicker(): void }
+export interface NavHost {
+  toggleTree(): void
+  openPicker(): void
+  openTerminal(): void
+  toggleTerminal(): void
+  runSelection(): boolean // sends the selected lines; false when nothing was sendable
+}
 
 let app: App
 
@@ -28,6 +36,7 @@ export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
   ex('tabnew', 'tabnew', () => app.tabNew())
   ex('Explore', 'Ex', (arg) => app.explore(arg))
   ex('Lexplore', 'Lex', () => nav.toggleTree())
+  ex('terminal', 'term', () => nav.openTerminal())
   // replaces the library's :set; shortcut: other options go straight to Vim.setOption (name, noname, name=val)
   ex('set', 'se', (arg) => {
     const r = parseSet(arg)
@@ -45,6 +54,37 @@ export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
   Vim.defineAction('urusPrevTab', () => app.prevTab())
   Vim.defineAction('urusPicker', () => nav.openPicker())
   Vim.defineAction('urusNetrw', () => { void app.openNetrw() })
+  // Ctrl-J: Visual = send the selected lines (then back to Normal), otherwise toggle the panel
+  Vim.defineAction('urusCtrlJ', (cm: any) => {
+    if (!cm.state.vim?.visualMode) return nav.toggleTerminal()
+    if (nav.runSelection()) Vim.exitVisualMode(cm)
+  })
+  // Y / P use the Windows clipboard
+  Vim.defineAction('urusCopy', (cm: any) => {
+    const v: EditorView = cm.cm6
+    const { doc, selection } = v.state
+    const { from, to, head } = selection.main
+    const vm = cm.state.vim
+    let text: string
+    if (!vm?.visualMode) text = doc.lineAt(head).text + '\n'
+    else if (vm.visualLine) text = doc.sliceString(doc.lineAt(from).from, doc.lineAt(to > from && doc.lineAt(to).from === to ? to - 1 : to).to) + '\n'
+    else text = doc.sliceString(from, to)
+    void app.api.writeClipboard(text)
+    if (vm?.visualMode) Vim.exitVisualMode(cm)
+  })
+  Vim.defineAction('urusPaste', (cm: any) => {
+    const v: EditorView = cm.cm6
+    void app.api.readClipboard().then((clip) => {
+      const plan = pastePlan(clip)
+      if (!plan || v.state.readOnly) return
+      const at = plan.linewise ? v.state.doc.lineAt(v.state.selection.main.head).from : v.state.selection.main.head
+      v.dispatch({ changes: { from: at, insert: plan.text }, selection: { anchor: at }, scrollIntoView: true })
+    })
+  })
+  for (const context of ['normal', 'visual', 'insert'] as const) Vim.mapCommand('<C-j>', 'action', 'urusCtrlJ', {}, { context })
+  Vim.mapCommand('Y', 'action', 'urusCopy', {}, { context: 'normal' })
+  Vim.mapCommand('Y', 'action', 'urusCopy', {}, { context: 'visual' })
+  Vim.mapCommand('P', 'action', 'urusPaste', {}, { context: 'normal' })
   Vim.mapCommand('gt', 'action', 'urusNextTab', {}, { context: 'normal' })
   Vim.mapCommand('gT', 'action', 'urusPrevTab', {}, { context: 'normal' })
   Vim.mapCommand('<C-o>', 'action', 'urusPicker', {}, { context: 'normal' })

@@ -47,7 +47,7 @@ button{background:none;border:0;cursor:pointer;padding:0}
 ::placeholder{color:var(--text-3);opacity:1}
 svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 kbd{font:var(--t-xs) var(--font-mono);padding:1px 6px;border-radius:6px;background:var(--glass-2);border:1px solid var(--line-2);color:var(--text-2)}
-#app{height:100vh;min-height:620px;display:grid;grid-template-rows:52px minmax(0,1fr) 32px 30px;max-width:1920px;margin:0 auto;position:relative}
+#app{height:100vh;min-height:620px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:52px minmax(0,1fr) 32px 30px;max-width:1920px;margin:0 auto;position:relative}
 #app[data-mode=normal]{--mode:var(--peri)} #app[data-mode=insert]{--mode:var(--mint)} #app[data-mode=visual]{--mode:var(--apricot)}
 #app[data-mode=vline]{--mode:var(--rose)} #app[data-mode=command]{--mode:var(--m-command)}
 
@@ -226,3 +226,34 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 .picker .foot{display:flex;gap:16px;align-items:center;padding:10px 18px;border-top:1px solid var(--line);color:var(--text-3);font-size:var(--t-xs)}
 .picker .foot .browse{margin-left:auto;padding:4px 10px;border-radius:var(--r-sm);color:var(--text-2)} .picker .foot .browse:hover{background:var(--hover);color:var(--text)}
 .picker .empty{height:auto;padding:40px 0}
+
+/* terminal */
+.term{height:236px;flex:none;border-top:1px solid var(--line-2);background:var(--t-bg,var(--ink-0));display:flex;flex-direction:column;position:relative;z-index:2;animation:rise .35s var(--ease)}
+.term[hidden]{display:none}
+@keyframes rise{from{transform:translateY(24px);opacity:0}}
+/* the panel stays dark in the light theme; ANSI colours need the dark-theme accents too */
+:root[data-theme=light] .term{--text:var(--t-ink);--text-2:var(--t-dim);--text-3:var(--t-dim);--mint:var(--t-ok);--coral:var(--t-er);--line-2:var(--t-line);--glass-2:var(--t-line);--hover:var(--t-line);--butter:#ffdb8a;--sky:#82cbff;--rose:#ff91b4;--peri:#93a6ff;color:var(--t-ink)}
+.term header{display:flex;align-items:center;gap:10px;padding:8px 14px;color:var(--text-2)}
+.term header .tt{font-weight:600;color:var(--text)}
+.term header .dim{color:var(--text-3)}
+.term header .sp{flex:1}
+.term .xt{flex:1;min-height:0;padding:0 0 8px 18px;overflow:hidden}
+.term .xt .xterm{height:100%}
+.term .xt .xterm-viewport{background:transparent!important}
+.term.focus{box-shadow:inset 0 2px 0 var(--mint)}
+.smallbtn{padding:5px 10px;border-radius:var(--r-sm);color:var(--text-2);background:var(--glass-2);border:1px solid var(--line);display:inline-flex;gap:6px;align-items:center;font-size:var(--t-sm)}
+.smallbtn:hover{color:var(--text);border-color:var(--line-2)}
+.toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);z-index:90;padding:10px 18px;border-radius:999px;background:var(--ink-3);border:1px solid var(--line-2);box-shadow:var(--shadow);display:flex;gap:10px;align-items:center;animation:toast 2.6s var(--ease) forwards}
+.toast b{color:var(--mint);font-weight:600}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,16px)}12%,82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-6px)}}
+.work .cm-editor .cm-line.sent-line{animation:sentline .9s var(--ease) forwards}
+@keyframes sentline{0%{background:color-mix(in srgb,var(--mint) 60%,transparent);box-shadow:0 0 28px var(--mint)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){
+  /* sent-line feedback stays visible, only the movement goes */
+  .toast{animation:none;opacity:1}
+  .work .cm-editor .cm-line.sent-line{animation:none;background:color-mix(in srgb,var(--mint) 45%,transparent);box-shadow:inset 0 0 0 2px var(--mint)}}
+.hint kbd{white-space:nowrap}
+.term .xterm-viewport::-webkit-scrollbar{width:8px;height:0}
+.term .xterm-viewport::-webkit-scrollbar-track,.term .xterm-viewport::-webkit-scrollbar-corner{background:transparent}
+.term .xterm-viewport::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:4px}
+.hint,.pill{white-space:nowrap}
