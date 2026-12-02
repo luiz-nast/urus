@@ -24,6 +24,12 @@ const ICONS: Record<string, string> = {
   check: '<path d="M5 12l5 5 9-10"/>',
   shelf: '<path d="M3 20h18M5 20V9h5v11M12 20V5h5v15"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/>',
+  gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>',
+  alert: '<path d="M12 4 3 19h18zM12 10v4M12 17h.01"/>',
+  home: '<path d="M4 11 12 4l8 7M6 10v9h12v-9"/>',
+  archive: '<path d="M4 6h16v4H4zM6 10v9h12v-9M10 14h4"/>',
   board: '<path d="M4 5h5v14H4zM10 5h4v9h-4zM15 5h5v6h-5z"/>',
 }
 export const icon = (n: string, size?: number, cls = ''): string =>

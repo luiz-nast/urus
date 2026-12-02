@@ -14,6 +14,8 @@ import { flashExt, flashLines, TermPanel, toast } from './terminal'
 import { DbView } from './dbview'
 import { HomeView, spineColor } from './projects'
 import { openProjectSearch } from './projectsearch'
+import { SessionsView } from './sessions'
+import { openClaudeSettings } from './claudesettings'
 import { linesToSend, payload, sentMessage } from '../shared/send'
 import { netrwAction } from '../shared/netrwkeys'
 import { clampFont, FONT_DEFAULT, lineHeight, nextFont, termFont } from '../shared/layout'
@@ -58,6 +60,7 @@ export class View implements EditorHost, NavHost {
   private navTabs: Record<'home' | 'editor' | 'db', HTMLElement>
   private homeEl: HTMLElement
   private home: HomeView | null = null
+  private sessions: SessionsView | null = null
   private homeStat: HTMLElement
   private viewName: 'home' | 'editor' | 'db' = 'home'
   private project: string | null
@@ -88,20 +91,21 @@ export class View implements EditorHost, NavHost {
     root.innerHTML = `
       <header class="top">
         <div class="brand"><span class="mark" aria-hidden="true"></span>Urus</div>
-        ${project ? '<div class="pchip" title="Project window"><span class="spn"></span><span class="nm"></span></div>' : ''}
+        ${project ? `<button class="gohome" id="go-home" title="Back to the home window (Alt-H)" aria-label="Home, Alt-H">${icon('home', 16)}Home<kbd>Alt-H</kbd></button><div class="pchip" title="Project window"><span class="spn"></span><span class="nm"></span></div>` : ''}
         <div class="seg" role="tablist" aria-label="Workspace">
           <button role="tab" id="nav-home" aria-selected="true">${icon(project ? 'chat' : 'board')}${project ? 'Sessions' : 'Projects'}</button>
           <button role="tab" id="nav-editor" aria-selected="false">${icon('code')}Editor</button>
           <button role="tab" id="nav-db" aria-selected="false">${icon('db')}Databases</button>
         </div>
         <div class="grow"></div>
+        <button class="gearbtn" id="open-settings" title="Settings: how Claude signs in, budgets" aria-label="Settings">${icon('gear', 18)}</button>
         <div class="seg themeseg" role="group" aria-label="Theme">
           <button id="th-dark" aria-pressed="true" title="Dark theme (:set background=dark)">${icon('moon')}Dark</button>
           <button id="th-light" aria-pressed="false" title="Light theme (:set background=light)">${icon('sun')}Light</button>
         </div>
       </header>
       ${project
-        ? `<main class="ps-view" id="v-home"><div class="ps-empty"><span class="ic">${icon('chat', 24)}</span><h2>Sessions arrive in the next update</h2><p>Chats with Claude, the agents and the Kanban board will live here. The Editor and Databases tabs already work in this window, and the terminal opens in this project's folder.</p></div></main>`
+        ? '<main class="ss-view" id="v-home"></main>'
         : '<main id="v-home"></main>'}
       <main class="editor-view" id="v-editor" hidden>
         <nav class="rail" aria-label="Tools">
@@ -142,7 +146,12 @@ export class View implements EditorHost, NavHost {
     this.hintsEl = q('.hints'); this.pillLb = q('.pill .lb'); this.msgEl = q('.cmd .msg')
     this.editorView = q('#v-editor'); this.dbView = q('#v-db'); this.homeEl = q('#v-home'); this.homeStat = q('.homestat')
     this.navTabs = { home: q('#nav-home'), editor: q('#nav-editor'), db: q('#nav-db') }
-    if (project) q('.pchip .nm').textContent = project
+    if (project) {
+      q('.pchip .nm').textContent = project
+      q('#go-home').onclick = () => void window.urus.homeOpen()
+      this.sessions = new SessionsView(q('#v-home'), window.urus, project)
+    }
+    q('#open-settings').onclick = () => void openClaudeSettings(window.urus, project !== null, () => { void this.sessions?.activate() })
     this.themeBtns = { dark: q('#th-dark'), light: q('#th-light') }
     this.treeEl = q('#tree'); this.tipEl = q('#tip'); this.projName = q('.proj .pn')
     this.railBtns = { tree: q('#r-tree'), netrw: q('#r-netrw'), pick: q('#r-pick') }
@@ -378,6 +387,7 @@ export class View implements EditorHost, NavHost {
     this.navTabs.db.setAttribute('aria-selected', String(v === 'db'))
     if (v === 'editor') { this.setMode(...this.edMode); this.view.requestMeasure(); if (this.app) this.view.focus() }
     else if (v === 'db') void this.db.activate()
+    else if (this.sessions) void this.sessions.activate()
     else void this.home?.activate().then(() => { this.homeStat.textContent = 'Projects folder: ' + (this.home?.root ?? '') })
     if (v === 'home' && this.project) this.homeStat.textContent = 'Project folder: ' + (this.app?.workspace ?? '')
   }

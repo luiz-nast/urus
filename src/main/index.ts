@@ -14,6 +14,10 @@ import { ProjectStore, projectDir, type CreateDeps } from './projects/store'
 import { searchContent } from './projects/search'
 import { WindowRegistry } from './windows'
 import { validSlug, type CreateInput, type LayoutOp } from '../shared/projects'
+import { ClaudeSettings } from './claude/settings'
+import { SessionManager } from './claude/manager'
+import { readBudget, writeBudget } from './claude/meta'
+import { MODELS, EFFORTS, type AskDecision, type ClaudeSettingsInput } from '../shared/claude'
 
 const FONT_KEYS: Record<string, 'in' | 'out' | 'reset'> = { '+': 'in', '=': 'in', '-': 'out', _: 'out', '0': 'reset' }
 const rawCwd = process.env.INIT_CWD ?? process.cwd()
@@ -45,6 +49,13 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const focusWin = (w: BrowserWindow) => {
     if (w.isMinimized()) w.restore()
     w.focus()
+  }
+
+  // The home window, or a fresh one when it was closed.
+  const openHome = (): BrowserWindow => {
+    const home = registry.home && !registry.home.isDestroyed() ? registry.home : createWindow(null, [])
+    focusWin(home)
+    return home
   }
 
   app.on('second-instance', (_e, _argv, _wd, data) => {
@@ -118,7 +129,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   })
   ipcMain.on('termWrite', (e, data: unknown) => stateOf(e)?.term.write(data))
   ipcMain.on('termResize', (e, cols: unknown, rows: unknown) => stateOf(e)?.term.resize(cols, rows))
-  app.on('before-quit', () => { for (const s of states.values()) s.term.kill() })
+  app.on('before-quit', () => { for (const s of states.values()) s.term.kill(); claude.closeAll() })
   ipcMain.handle('readClipboard', () => clipboard.readText())
   ipcMain.handle('writeClipboard', (_e, text: unknown) => { if (typeof text === 'string') clipboard.writeText(text) })
   ipcMain.handle('showOpenDialog', async (e) => {
@@ -170,6 +181,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     registry.openProject(slug, () => createWindow({ slug, name: info.name }, []), focusWin)
     return true
   })
+  ipcMain.handle('homeOpen', () => { openHome() })
   ipcMain.handle('getProject', (e) => {
     const s = stateOf(e)
     return s?.project ? { ...s.project, root: s.workspace } : null
@@ -183,6 +195,80 @@ if (!app.requestSingleInstanceLock({ paths })) {
     const r = await searchContent(projectDir(projectsRoot, slug), query, { cancelled: () => tok.cancelled })
     if (s.search === tok) s.search = null
     return r
+  })
+
+  // ---- Claude sessions: the SDK runs here in main; the renderer only sees view-models ----
+  // The SDK is ESM-only and main is bundled as CJS: Rollup keeps this dynamic import() native, and the package stays external.
+  type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
+  let sdkMod: Sdk | null = null
+  const loadSdk = async (): Promise<Sdk> => (sdkMod ??= await import('@anthropic-ai/claude-agent-sdk'))
+  const claudeSettings = new ClaudeSettings(app.getPath('userData'), {
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (s) => safeStorage.encryptString(s),
+    decrypt: (b) => safeStorage.decryptString(b),
+  })
+  // claude.exe cannot run from inside app.asar: the packaged app points the SDK at the unpacked copy
+  const claudeExe = app.isPackaged
+    ? join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe')
+    : undefined
+  const projectWin = (slug: string) => [...states.values()].find((s) => s.project?.slug === slug && !s.win.isDestroyed())
+  const claude = new SessionManager({
+    ready: async () => { await loadSdk() },
+    query: (p) => sdkMod!.query(p),
+    sdk: {
+      listSessions: async (o) => (await loadSdk()).listSessions(o),
+      renameSession: async (id, t, o) => (await loadSdk()).renameSession(id, t, o),
+      archiveSession: async (id, o) => (await loadSdk()).archiveSession(id, o),
+      getSessionMessages: async (id, o) => (await loadSdk()).getSessionMessages(id, o),
+    },
+    dirOf: (slug) => projectDir(projectsRoot, slug),
+    env: () => claudeSettings.env(process.env),
+    exe: claudeExe,
+    windowOpen: (slug) => projectWin(slug) !== undefined,
+    push: (slug, ch, payload) => projectWin(slug)?.win.webContents.send(ch, payload),
+    budget: (slug) => readBudget(projectDir(projectsRoot, slug)) ?? claudeSettings.view().budgetDefault,
+  })
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  // Every Claude call carries the slug of the window's own project and a session id; anything else is refused here.
+  const claudeIpc = <T>(ch: string, fn: (slug: string, id: string, ...a: unknown[]) => Promise<T> | T, needId = true) =>
+    ipcMain.handle(ch, async (e, slug: unknown, id: unknown, ...a: unknown[]) => {
+      const s = stateOf(e)
+      if (!s?.project || !validSlug(slug) || s.project.slug !== slug) return { kind: 'error', message: 'Sessions are only available inside their project window' }
+      if (needId && (typeof id !== 'string' || !UUID.test(id))) return { kind: 'error', message: 'Invalid session' }
+      try { return { kind: 'ok', value: await fn(slug, id as string, ...a) } } catch (err) { return { kind: 'error', message: msg(err) } }
+    })
+  claudeIpc('claudeList', (slug) => claude.list(slug), false)
+  claudeIpc('claudeNew', (slug, _id, pick) => {
+    const p = (pick && typeof pick === 'object' ? pick : {}) as { model?: unknown; effort?: unknown }
+    return claude.create(slug, { model: MODELS.find((m) => m === p.model), effort: EFFORTS.find((x) => x === p.effort) })
+  }, false)
+  claudeIpc('claudeOpen', (slug, id) => claude.snap(slug, id))
+  claudeIpc('claudeSend', (slug, id, text) => claude.send(slug, id, typeof text === 'string' ? text : ''))
+  claudeIpc('claudeStop', (slug, id) => claude.stop(slug, id))
+  claudeIpc('claudeSetMode', (slug, id, mode) => claude.setMode(slug, id, mode))
+  claudeIpc('claudeSetModel', (slug, id, model, effort) => claude.setModel(slug, id, model, effort))
+  claudeIpc('claudeRename', (slug, id, title) => claude.rename(slug, id, title))
+  claudeIpc('claudeArchive', (slug, id, on) => claude.archive(slug, id, on === true))
+  // here `id` is the ask id (ask1, ask2...), not a session id
+  claudeIpc('claudeAnswer', (slug, askId, decision, message) => {
+    if (!['allow', 'always', 'deny'].includes(decision as string)) throw new Error('Invalid answer')
+    return claude.answer(slug, askId, decision as AskDecision, typeof message === 'string' ? message.slice(0, 500) : undefined)
+  }, false)
+  // settings: app-wide, plus this project's budget when asked from a project window
+  ipcMain.handle('claudeSettingsGet', (e) => {
+    const s = stateOf(e)
+    return { ...claudeSettings.view(), projectBudget: s?.project ? readBudget(projectDir(projectsRoot, s.project.slug)) : null }
+  })
+  ipcMain.handle('claudeSettingsSave', (e, input: unknown) => {
+    try {
+      const i = (input && typeof input === 'object' ? input : {}) as ClaudeSettingsInput
+      const s = stateOf(e)
+      const pb = i.projectBudget
+      if (s?.project && pb !== undefined && pb !== null && !(typeof pb === 'number' && pb >= 0.1 && pb <= 1000)) throw new Error('The budget must be between 0.10 and 1000 dollars')
+      claudeSettings.save(i)
+      if (s?.project && pb !== undefined) writeBudget(projectDir(projectsRoot, s.project.slug), pb)
+      return { kind: 'ok', value: undefined }
+    } catch (err) { return { kind: 'error', message: msg(err) } }
   })
 
   const closeWindow = (s: WinState) => {
@@ -241,6 +327,11 @@ if (!app.requestSingleInstanceLock({ paths })) {
         wc.toggleDevTools()
         e.preventDefault()
       }
+      // Alt-H: back to the home window (works while the terminal has focus too)
+      if (i.type === 'keyDown' && i.alt && !i.control && !i.shift && !i.meta && i.key.toLowerCase() === 'h') {
+        e.preventDefault()
+        openHome()
+      }
       // Ctrl-+ / Ctrl-- / Ctrl-0 change the editor and terminal font, never the page zoom
       const step = i.type === 'keyDown' && i.control && !i.alt && !i.meta ? FONT_KEYS[i.key] : undefined
       if (step) {
@@ -288,6 +379,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     })
     win.on('closed', () => {
       s.term.kill() // this window's shell only
+      if (project) claude.windowClosed(project.slug) // nobody is left to answer its permission asks
       if (s.search) s.search.cancelled = true
       states.delete(id)
       if (project) registry.forget(project.slug, win); else registry.clearHome(win)

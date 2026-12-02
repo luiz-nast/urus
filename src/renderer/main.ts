@@ -1,5 +1,6 @@
 import './styles.css'
 import './projects.css'
+import './sessions.css'
 import { App } from './app'
 import { setupVim } from './vim'
 import { View } from './view'

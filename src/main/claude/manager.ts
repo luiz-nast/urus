@@ -1,0 +1,307 @@
+import { randomUUID } from 'node:crypto'
+import type { Options, PermissionMode, SDKMessage, SDKSessionInfo, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk'
+import { askDetail, emptyChat, reduce, type ChatEvent, type ChatState } from '../../shared/chat'
+import { EFFORTS, MODELS, PERM_MODES, type AskDecision, type Badge, type Effort, type Model, type PermMode, type SessionRow, type SessionSnap } from '../../shared/claude'
+import { AskRegistry } from './asks'
+import { SessionMetaStore, type SessionMeta } from './meta'
+
+export interface QueryLike extends AsyncIterable<SDKMessage> {
+  interrupt(): Promise<unknown>
+  close(): void
+  setPermissionMode(m: PermissionMode): Promise<unknown>
+  setModel(m?: string): Promise<void>
+  accountInfo?(): Promise<{ subscriptionType?: string }>
+}
+export type QueryFn = (p: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => QueryLike
+export interface SdkFns {
+  listSessions(o: { dir: string; includeWorktrees: boolean }): Promise<SDKSessionInfo[]>
+  renameSession(id: string, title: string, o: { dir: string }): Promise<void>
+  archiveSession(id: string, o: { dir: string }): Promise<void>
+  getSessionMessages(id: string, o: { dir: string }): Promise<SessionMessage[]>
+}
+export interface ManagerDeps {
+  ready?(): Promise<void> // loads the SDK before the first query
+  query: QueryFn
+  sdk: SdkFns
+  dirOf(slug: string): string
+  env(): NodeJS.ProcessEnv
+  exe?: string // pathToClaudeCodeExecutable (the unpacked claude.exe when packaged)
+  windowOpen(slug: string): boolean
+  push(slug: string, channel: 'claude-update' | 'claude-sessions', payload: unknown): void
+  budget(slug: string): number
+  maxLive?: number
+  idleMs?: number
+  throttleMs?: number
+}
+
+// Streaming input: the chat keeps one process open and each message is pushed in.
+export class InputQueue implements AsyncIterable<SDKUserMessage> {
+  private q: SDKUserMessage[] = []
+  private waiters: ((r: IteratorResult<SDKUserMessage>) => void)[] = []
+  private done = false
+  push(m: SDKUserMessage): void {
+    const w = this.waiters.shift()
+    if (w) w({ value: m, done: false }); else this.q.push(m)
+  }
+  close(): void { this.done = true; for (const w of this.waiters.splice(0)) w({ value: undefined, done: true }) }
+  [Symbol.asyncIterator](): AsyncIterator<SDKUserMessage> {
+    return { next: () => (this.q.length ? Promise.resolve({ value: this.q.shift()!, done: false }) : this.done ? Promise.resolve({ value: undefined, done: true }) : new Promise((r) => this.waiters.push(r))) }
+  }
+}
+
+interface Live { key: string; slug: string; id: string; q: QueryLike; input: InputQueue; ac: AbortController; lastUsed: number; closing: boolean; idle?: NodeJS.Timeout; stderr: string }
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+export class SessionManager {
+  readonly asks = new AskRegistry()
+  private states = new Map<string, ChatState>()
+  private live = new Map<string, Live>()
+  private metas = new Map<string, SessionMetaStore>()
+  private timers = new Map<string, NodeJS.Timeout>()
+  private maxLive: number
+
+  constructor(private d: ManagerDeps) {
+    this.maxLive = d.maxLive ?? 4
+    this.asks.on('change', (slug: string) => this.pushList(slug))
+  }
+
+  private store(slug: string): SessionMetaStore { let s = this.metas.get(slug); if (!s) this.metas.set(slug, (s = new SessionMetaStore(this.d.dirOf(slug)))); return s }
+  private meta(slug: string, id: string): SessionMeta { return this.store(slug).get(id) ?? { created: Date.now(), started: false, mode: 'plan', model: 'opus', effort: 'high' } }
+  liveCount(): number { return this.live.size }
+
+  // ---- list, create, open ----
+  async list(slug: string): Promise<SessionRow[]> {
+    const dir = this.d.dirOf(slug)
+    const metas = this.store(slug).all()
+    let infos: SDKSessionInfo[] = []
+    try { infos = await this.d.sdk.listSessions({ dir, includeWorktrees: false }) } catch { /* no transcripts yet */ }
+    const rows = new Map<string, SessionRow>()
+    for (const i of infos) {
+      const m = metas[i.sessionId]
+      rows.set(i.sessionId, { id: i.sessionId, title: m?.title ?? i.customTitle ?? i.summary, modified: i.lastModified, badge: this.badge(slug, i.sessionId), archived: m?.archived ?? i.archived ?? false })
+    }
+    for (const [id, m] of Object.entries(metas)) if (!rows.has(id)) rows.set(id, { id, title: m.title ?? 'New chat', modified: m.created, badge: this.badge(slug, id), archived: m.archived ?? false })
+    return [...rows.values()].sort((a, b) => b.modified - a.modified)
+  }
+
+  create(slug: string, pick: { mode?: PermMode; model?: Model; effort?: Effort } = {}): string {
+    const id = randomUUID()
+    this.store(slug).put(id, { created: Date.now(), started: false, mode: pick.mode ?? 'plan', model: pick.model ?? 'opus', effort: pick.effort ?? 'high' })
+    this.states.set(`${slug}/${id}`, emptyChat())
+    this.pushList(slug)
+    return id
+  }
+
+  async snap(slug: string, id: string): Promise<SessionSnap> {
+    await this.hydrate(slug, id)
+    return this.build(slug, id)
+  }
+
+  private build(slug: string, id: string): SessionSnap {
+    const m = this.meta(slug, id)
+    return { id, title: m.title ?? 'New chat', badge: this.badge(slug, id), started: m.started, mode: m.mode, model: m.model, effort: m.effort, cap: this.d.budget(slug), state: this.states.get(`${slug}/${id}`) ?? emptyChat() }
+  }
+
+  private badge(slug: string, id: string): Badge {
+    if (this.asks.count(slug, id) > 0) return 'need'
+    return this.states.get(`${slug}/${id}`)?.running ? 'work' : 'idle'
+  }
+
+  // An old session shows its history, rebuilt from the transcript through the same reducer.
+  private async hydrate(slug: string, id: string): Promise<void> {
+    const key = `${slug}/${id}`
+    if (this.states.has(key)) return
+    let st: ChatState = { ...emptyChat(), cwd: this.d.dirOf(slug) }
+    if (this.meta(slug, id).started) {
+      let msgs: SessionMessage[] = []
+      try { msgs = await this.d.sdk.getSessionMessages(id, { dir: this.d.dirOf(slug) }) } catch { /* unreadable transcript: start empty */ }
+      for (const m of msgs) {
+        if (m.parent_tool_use_id) continue
+        const body = m.message as { content?: unknown } | undefined
+        if (m.type === 'assistant') st = reduce(st, { t: 'sdk', m: { type: 'assistant', message: m.message, parent_tool_use_id: null } as unknown as SDKMessage })
+        else if (m.type === 'user') {
+          const c = body?.content
+          if (typeof c === 'string') { if (!c.startsWith('<')) st = reduce(st, { t: 'user', text: c }) }
+          else if (Array.isArray(c) && c.some((b: { type?: string }) => b.type === 'tool_result')) st = reduce(st, { t: 'sdk', m: { type: 'user', message: m.message, parent_tool_use_id: null } as unknown as SDKMessage })
+          else if (Array.isArray(c)) { const t = c.filter((b: { type?: string }) => b.type === 'text').map((b: { text?: string }) => b.text ?? '').join('\n'); if (t && !t.startsWith('<')) st = reduce(st, { t: 'user', text: t }) }
+        }
+      }
+      st = { ...st, running: false }
+    }
+    if (!this.states.has(key)) this.states.set(key, st)
+  }
+
+  // ---- sending ----
+  async send(slug: string, id: string, text: string): Promise<void> {
+    const t = text.trim()
+    if (!t || t.length > 200_000) throw new Error('Write a message first')
+    await this.d.ready?.()
+    await this.hydrate(slug, id)
+    const key = `${slug}/${id}`
+    if (this.states.get(key)?.running) throw new Error('Claude is still replying. Wait, or press Stop.')
+    const l = this.ensureLive(slug, id)
+    const m = this.meta(slug, id)
+    this.store(slug).put(id, { started: true, archived: false, ...(m.title ? {} : { title: t.replace(/\s+/g, ' ').slice(0, 60) }) })
+    this.apply(key, { t: 'user', text: t })
+    clearTimeout(l.idle)
+    l.input.push({ type: 'user', message: { role: 'user', content: t }, parent_tool_use_id: null })
+    this.pushList(slug)
+  }
+
+  private ensureLive(slug: string, id: string): Live {
+    const key = `${slug}/${id}`
+    const have = this.live.get(key)
+    if (have) { have.lastUsed = Date.now(); return have }
+    if (this.live.size >= this.maxLive) {
+      // close the least recently used session that is neither replying nor waiting for an answer
+      const idle = [...this.live.values()].filter((x) => !this.states.get(x.key)?.running && this.asks.count(x.slug, x.id) === 0).sort((a, b) => a.lastUsed - b.lastUsed)[0]
+      if (!idle) throw new Error(`${this.maxLive} sessions are already working. Wait for one to finish, or stop it.`)
+      this.closeLive(idle)
+    }
+    const m = this.meta(slug, id)
+    const input = new InputQueue()
+    const ac = new AbortController()
+    const l: Live = { key, slug, id, q: undefined as unknown as QueryLike, input, ac, lastUsed: Date.now(), closing: false, stderr: '' }
+    const options: Options = {
+      cwd: this.d.dirOf(slug),
+      model: m.model,
+      effort: m.effort,
+      permissionMode: m.mode,
+      settingSources: ['user', 'project', 'local'],
+      maxBudgetUsd: this.d.budget(slug),
+      includePartialMessages: true,
+      env: this.d.env(),
+      abortController: ac,
+      stderr: (s) => { l.stderr = (l.stderr + s).slice(-1500) },
+      canUseTool: (tool, inp, o) => this.canUse(slug, id, tool, inp, o),
+      ...(m.started ? { resume: id } : { sessionId: id }),
+      ...(this.d.exe ? { pathToClaudeCodeExecutable: this.d.exe } : {}),
+    }
+    l.q = this.d.query({ prompt: input, options })
+    this.live.set(key, l)
+    void this.pump(l)
+    return l
+  }
+
+  private async pump(l: Live): Promise<void> {
+    try {
+      for await (const m of l.q) {
+        this.apply(l.key, { t: 'sdk', m })
+        if (m.type === 'system' && m.subtype === 'init') {
+          void l.q.accountInfo?.().then((a) => { if (a.subscriptionType) this.apply(l.key, { t: 'account', account: a.subscriptionType }) }, () => {})
+        }
+        if (m.type === 'result') { l.lastUsed = Date.now(); this.armIdle(l) }
+      }
+    } catch (e) {
+      if (!l.closing) this.apply(l.key, { t: 'notice', level: 'error', text: `Claude stopped: ${errText(e)}${l.stderr.trim() ? '\n' + l.stderr.trim().split('\n').slice(-3).join('\n') : ''}` })
+    } finally {
+      if (this.live.get(l.key) === l) this.live.delete(l.key)
+      clearTimeout(l.idle)
+      this.asks.denyWhere((a) => a.slug === l.slug && a.sessionId === l.id, 'The session ended.')
+      const st = this.states.get(l.key)
+      if (st?.running) this.apply(l.key, { t: 'running', on: false })
+      this.pushList(l.slug)
+    }
+  }
+
+  private armIdle(l: Live): void {
+    clearTimeout(l.idle)
+    l.idle = setTimeout(() => { if (this.asks.count(l.slug, l.id) === 0 && !this.states.get(l.key)?.running) this.closeLive(l) }, this.d.idleMs ?? 15 * 60_000)
+    l.idle.unref?.()
+  }
+
+  private closeLive(l: Live): void {
+    l.closing = true
+    l.input.close()
+    try { l.q.close() } catch { /* already gone */ }
+    if (this.live.get(l.key) === l) this.live.delete(l.key)
+  }
+
+  // ---- controls ----
+  async stop(slug: string, id: string): Promise<void> {
+    const l = this.live.get(`${slug}/${id}`)
+    if (!l) return
+    this.apply(l.key, { t: 'stopping' })
+    await l.q.interrupt()
+  }
+
+  async setMode(slug: string, id: string, mode: unknown): Promise<void> {
+    if (!PERM_MODES.includes(mode as PermMode)) throw new Error('That permission mode is not available')
+    this.store(slug).put(id, { mode: mode as PermMode })
+    const l = this.live.get(`${slug}/${id}`)
+    if (l) await l.q.setPermissionMode(mode as PermissionMode)
+    this.apply(`${slug}/${id}`, { t: 'mode', mode: mode as string })
+  }
+
+  // The model can change at any time; effort is fixed once the session has started.
+  async setModel(slug: string, id: string, model: unknown, effort: unknown): Promise<void> {
+    const m = this.meta(slug, id)
+    if (MODELS.includes(model as Model)) {
+      this.store(slug).put(id, { model: model as Model })
+      await this.live.get(`${slug}/${id}`)?.q.setModel(model as string)
+    }
+    if (EFFORTS.includes(effort as Effort) && !m.started) this.store(slug).put(id, { effort: effort as Effort })
+    this.push(slug, id)
+  }
+
+  async rename(slug: string, id: string, title: unknown): Promise<void> {
+    const t = typeof title === 'string' ? title.trim().slice(0, 80) : ''
+    if (!t) throw new Error('A title cannot be empty')
+    this.store(slug).put(id, { title: t })
+    if (this.meta(slug, id).started) { try { await this.d.sdk.renameSession(id, t, { dir: this.d.dirOf(slug) }) } catch { /* the title is kept by Urus anyway */ } }
+    this.pushList(slug)
+  }
+
+  async archive(slug: string, id: string, on: boolean): Promise<void> {
+    this.store(slug).put(id, { archived: on })
+    if (on && this.meta(slug, id).started) { try { await this.d.sdk.archiveSession(id, { dir: this.d.dirOf(slug) }) } catch { /* the mark is kept by Urus anyway */ } }
+    this.pushList(slug)
+  }
+
+  answer(slug: string, askId: string, decision: AskDecision, message?: string): boolean {
+    return this.asks.answer(slug, askId, decision, message)
+  }
+
+  // The project window closed: nobody can answer, so every open ask is denied with a reason.
+  windowClosed(slug: string): void {
+    this.asks.denyWhere((a) => a.slug === slug, 'The project window was closed. Ask again from an open window.')
+  }
+
+  closeAll(): void { for (const l of [...this.live.values()]) this.closeLive(l) }
+
+  // ---- permission asks ----
+  private async canUse(slug: string, id: string, tool: string, input: Record<string, unknown>, o: { signal: AbortSignal; suggestions?: import('@anthropic-ai/claude-agent-sdk').PermissionUpdate[]; title?: string }) {
+    if (tool === 'AskUserQuestion') return { behavior: 'deny' as const, message: 'Urus cannot show multiple-choice questions yet. Ask the question in plain text instead.' }
+    if (!this.d.windowOpen(slug)) return { behavior: 'deny' as const, message: 'The project window is closed, so nobody can approve this. Ask again when it is open.' }
+    const { id: askId, result } = this.asks.add({ slug, sessionId: id, tool, title: o.title ?? `Claude wants to use ${tool}`, detail: askDetail(tool, input), suggestions: o.suggestions, input })
+    const key = `${slug}/${id}`
+    this.apply(key, { t: 'ask', id: askId, tool, title: o.title ?? `Claude wants to use ${tool}`, detail: askDetail(tool, input) })
+    o.signal.addEventListener('abort', () => this.asks.denyWhere((a) => a.id === askId, 'Cancelled.'), { once: true })
+    const r = await result
+    this.apply(key, { t: 'askDone', id: askId, status: r.behavior === 'deny' ? 'denied' : r.updatedPermissions ? 'always' : 'allowed' })
+    return r
+  }
+
+  // ---- state and pushes ----
+  private apply(key: string, e: ChatEvent): void {
+    const [slug, id] = [key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1)]
+    const was = this.badge(slug, id)
+    this.states.set(key, reduce(this.states.get(key) ?? emptyChat(), e))
+    this.push(slug, id)
+    if (was !== this.badge(slug, id)) this.pushList(slug)
+  }
+
+  private push(slug: string, id: string): void {
+    const ms = this.d.throttleMs ?? 50
+    const key = `${slug}/${id}`
+    if (ms === 0) { this.d.push(slug, 'claude-update', this.build(slug, id)); return }
+    if (this.timers.has(key)) return
+    const t = setTimeout(() => { this.timers.delete(key); this.d.push(slug, 'claude-update', this.build(slug, id)) }, ms)
+    t.unref?.()
+    this.timers.set(key, t)
+  }
+
+  private pushList(slug: string): void {
+    void this.list(slug).then((rows) => this.d.push(slug, 'claude-sessions', rows), () => {})
+  }
+}

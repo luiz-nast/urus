@@ -1,5 +1,6 @@
 import type { Eol } from './codec'
 import type { CreateInput, CreateResult, Layout, LayoutOp, LayoutResult, ProjectsState, ProjectWindowInfo, SearchResult, Strip } from './projects'
+import type { AskDecision, ClaudeResult, ClaudeSettingsDto, ClaudeSettingsInput, Effort, Model, PermMode, SessionRow, SessionSnap } from './claude'
 import type { ConnectionDto, ConnectionInput, QueryResult, SaveResult, SchemaResult, TestResult } from './db'
 
 export type ReadResult =
@@ -71,4 +72,20 @@ export interface UrusApi {
   getProject(): Promise<ProjectWindowInfo | null> // null in the home window
   projectSearch(slug: string, query: string): Promise<SearchResult> // text search; a newer call cancels the older one
   pickDirectory(): Promise<string | null> // a folder chooser that changes nothing
+  homeOpen(): Promise<void> // focus the home window, or open it again when it was closed (Alt-H)
+  // Claude sessions (P2). Main runs the SDK; every call carries this window's project slug and is checked there.
+  claudeList(slug: string): Promise<ClaudeResult<SessionRow[]>>
+  claudeNew(slug: string, pick?: { model?: Model; effort?: Effort }): Promise<ClaudeResult<string>>
+  claudeOpen(slug: string, id: string): Promise<ClaudeResult<SessionSnap>>
+  claudeSend(slug: string, id: string, text: string): Promise<ClaudeResult>
+  claudeStop(slug: string, id: string): Promise<ClaudeResult>
+  claudeSetMode(slug: string, id: string, mode: PermMode): Promise<ClaudeResult>
+  claudeSetModel(slug: string, id: string, model: Model, effort: Effort): Promise<ClaudeResult>
+  claudeRename(slug: string, id: string, title: string): Promise<ClaudeResult>
+  claudeArchive(slug: string, id: string, on: boolean): Promise<ClaudeResult>
+  claudeAnswer(slug: string, askId: string, decision: AskDecision, message?: string): Promise<ClaudeResult<boolean>>
+  claudeSettingsGet(): Promise<ClaudeSettingsDto>
+  claudeSettingsSave(input: ClaudeSettingsInput): Promise<ClaudeResult>
+  onClaudeUpdate(cb: (snap: SessionSnap) => void): void
+  onClaudeSessions(cb: (rows: SessionRow[]) => void): void
 }

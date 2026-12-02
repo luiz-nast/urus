@@ -39,7 +39,22 @@ const api: UrusApi = {
   layoutRestore: (layout) => ipcRenderer.invoke('layoutRestore', layout),
   getProject: () => ipcRenderer.invoke('getProject'),
   projectSearch: (slug, query) => ipcRenderer.invoke('projectSearch', slug, query),
-  pickDirectory: () => ipcRenderer.invoke('pickDirectory')
+  pickDirectory: () => ipcRenderer.invoke('pickDirectory'),
+  homeOpen: () => ipcRenderer.invoke('homeOpen'),
+  claudeList: (slug) => ipcRenderer.invoke('claudeList', slug),
+  claudeNew: (slug, pick) => ipcRenderer.invoke('claudeNew', slug, null, pick),
+  claudeOpen: (slug, id) => ipcRenderer.invoke('claudeOpen', slug, id),
+  claudeSend: (slug, id, text) => ipcRenderer.invoke('claudeSend', slug, id, text),
+  claudeStop: (slug, id) => ipcRenderer.invoke('claudeStop', slug, id),
+  claudeSetMode: (slug, id, mode) => ipcRenderer.invoke('claudeSetMode', slug, id, mode),
+  claudeSetModel: (slug, id, model, effort) => ipcRenderer.invoke('claudeSetModel', slug, id, model, effort),
+  claudeRename: (slug, id, title) => ipcRenderer.invoke('claudeRename', slug, id, title),
+  claudeArchive: (slug, id, on) => ipcRenderer.invoke('claudeArchive', slug, id, on),
+  claudeAnswer: (slug, askId, decision, message) => ipcRenderer.invoke('claudeAnswer', slug, askId, decision, message),
+  claudeSettingsGet: () => ipcRenderer.invoke('claudeSettingsGet'),
+  claudeSettingsSave: (input) => ipcRenderer.invoke('claudeSettingsSave', input),
+  onClaudeUpdate: (cb) => void ipcRenderer.on('claude-update', (_e, snap) => cb(snap)),
+  onClaudeSessions: (cb) => void ipcRenderer.on('claude-sessions', (_e, rows) => cb(rows))
 }
 
 contextBridge.exposeInMainWorld('urus', api)
