@@ -47,6 +47,7 @@
   "description": "Vim-style text editor for Windows",
   "author": "luiz-nast",
   "build": {
+    "npmRebuild": false,
     "appId": "com.luiznast.urus",
     "productName": "Urus",
     "electronDist": "node_modules/electron/dist",
