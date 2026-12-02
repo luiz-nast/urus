@@ -2,17 +2,18 @@
 
 A Vim-style text editor for Windows, built with Electron and CodeMirror 6.
 
-## Status
+## Features
 
-Part 1 (editor core) is done:
+- **Vim editing** via `@replit/codemirror-vim`: modes, motions, operators, registers, search. Multiple tabs: `:e <file>`, `:tabnew`, `gt` / `gT`.
+- **Safe saving**: `:w`, `:w!`, `:w <file>`, `:q`, `:q!`, `:wq`, `:x`, `:e!`. Atomic writes with fsync, UTF-8 only, BOM and line endings preserved, no silent overwrite of a file changed on disk.
+- **Calm Night look**, dark and light (`:set background=light|dark` or the top-bar switch). The editor glow and the mode pill follow the Vim mode.
+- **File navigation**: side tree (`:Lex`), netrw-style listing as a tab (`-`, `:Ex`; `j` `k` `Enter` `-`), fuzzy picker (`Ctrl-O`).
+- **Integrated terminal** (PowerShell): `Ctrl-J` or `:term` opens it. In Visual / Visual line, `Ctrl-J` sends the selected lines and runs them (blank and comment-only lines are skipped).
+- **System clipboard**: `Shift-Y` copies (line in Normal, selection in Visual), `Shift-P` pastes.
+- **Databases tab on DuckDB**: saved connections (DuckDB file, SQLite, Postgres, MySQL, SQL Server) are attached to one DuckDB session, so the query panel runs DuckDB SQL across all of them and over CSV/Parquet/JSON files by path. Nested results (`histogram()`, lists, structs, maps) render inside the cell; click one for the full value. `Ctrl-Enter` runs the statement under the cursor, or the selection. Passwords are encrypted with Windows DPAPI (Electron `safeStorage`).
+  DuckDB downloads each extension (postgres, mysql, sqlite, mssql) once, on first use.
 
-- Vim modes, motions, operators, registers and search (via `@replit/codemirror-vim`).
-- Multiple tabs: `:e <file>`, `:tabnew`, `gt` / `gT`, `Ctrl-O` (open dialog, normal mode).
-- `:w`, `:w!`, `:w <file>`, `:q`, `:q!`, `:wq`, `:x`, `:e!`.
-- Safe saving: atomic writes with fsync, UTF-8 only, BOM and line endings preserved, refusal to overwrite a file changed on disk without `!`.
-- Syntax highlighting for JavaScript/TypeScript, JSON, Markdown, HTML, CSS, Python and SQL.
-
-Planned: file navigation (netrw and a side tree), integrated terminal, database connections and an MCP server. See `PROMPT.md`.
+Planned: an MCP server. See `PROMPT.md`.
 
 ## Run
 
