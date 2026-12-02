@@ -1,25 +1,15 @@
 import { basicSetup, EditorView } from 'codemirror'
-import { EditorState, type Extension } from '@codemirror/state'
+import { EditorState, Prec, type Extension } from '@codemirror/state'
 import { getCM, vim } from '@replit/codemirror-vim'
-import type { App, EditorHost } from './app'
+import { tabName, type App, type EditorHost } from './app'
+import { icon } from './icons'
+import { openPicker } from './picker'
+import { colorOf, Tree } from './tree'
+import type { Tab } from './tabs'
+import type { NavHost } from './vim'
 import { languageFor } from './languages'
 import { fades, FADE_MS, IDLE_HINT, isError, modeInfo, type ModeKey, type Theme } from './status'
 import { urusTheme } from './theme'
-
-const ICONS: Record<string, string> = {
-  code: '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/>',
-  db: '<ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
-  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
-  tree: '<path d="M4 5h6M7 5v14M7 12h6M7 19h6M15 12h5M15 19h5"/>',
-  list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
-  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
-  term: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m7.5 10 3 2.5-3 2.5M13 15.5h4"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  x: '<path d="m6 6 12 12M18 6 6 18"/>',
-}
-const icon = (n: string, size?: number): string =>
-  `<svg class="i" aria-hidden="true"${size ? ` style="width:${size}px;height:${size}px"` : ''} viewBox="0 0 24 24">${ICONS[n]}</svg>`
 
 const HINTS: Record<ModeKey, [string, string][]> = {
   normal: [['i', 'insert'], ['v', 'visual'], [':', 'command'], ['Ctrl-O', 'open']],
@@ -32,8 +22,9 @@ const HINTS: Record<ModeKey, [string, string][]> = {
 
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1)
 const THEME_KEY = 'urus-theme'
+const TIP_KEY = 'urus-tip-dismissed'
 
-export class View implements EditorHost {
+export class View implements EditorHost, NavHost {
   private app!: App
   private view: EditorView
   private states = new Map<number, EditorState>()
@@ -56,6 +47,15 @@ export class View implements EditorHost {
   private navTabs: Record<'editor' | 'db', HTMLElement>
   private themeBtns: Record<Theme, HTMLElement>
   private empty: HTMLElement
+  private treeEl: HTMLElement
+  private tree: Tree
+  private netrwEl: HTMLElement
+  private railBtns: Record<'tree' | 'netrw' | 'pick', HTMLElement>
+  private segBtns: Record<'tree' | 'netrw', HTMLElement>
+  private tipEl: HTMLElement
+  private projName: HTMLElement
+  private closePicker: (() => void) | null = null
+  private lastFileId: number | null = null
 
   constructor(root: HTMLElement) {
     this.root = root
@@ -75,11 +75,19 @@ export class View implements EditorHost {
       </header>
       <main class="editor-view" id="v-editor">
         <nav class="rail" aria-label="Tools">
-          <button disabled title="Coming soon" aria-label="File tree (coming soon)">${icon('tree')}</button>
-          <button disabled title="Coming soon" aria-label="Directory buffer (coming soon)">${icon('list')}</button>
-          <button disabled title="Coming soon" aria-label="Go to file (coming soon)">${icon('search')}</button>
+          <button id="r-tree" aria-pressed="true" title="File tree (:Lex)" aria-label="File tree">${icon('tree')}</button>
+          <button id="r-netrw" aria-pressed="false" title="Directory buffer (:Ex, -)" aria-label="Directory buffer">${icon('list')}</button>
+          <button id="r-pick" title="Go to file (Ctrl-O)" aria-label="Go to file">${icon('search')}</button>
           <button disabled title="Coming soon" aria-label="Terminal (coming soon)">${icon('term')}</button>
         </nav>
+        <aside class="tree" id="tree" aria-label="Files">
+          <div class="side-h"><div class="nseg" role="group" aria-label="File navigation">
+            <button id="sg-tree" aria-pressed="true">${icon('tree')}Tree</button>
+            <button id="sg-netrw" aria-pressed="false" title="Directory buffer (:Ex)">${icon('list')}Netrw</button></div></div>
+          <div class="proj"><span class="pn"></span><button id="open-folder" title="Open folder" aria-label="Open folder">${icon('folder', 16)}</button></div>
+          <div class="list" role="tree" aria-label="Files"></div>
+          <div class="tip" id="tip"><p><b>Tip.</b> Press <kbd>-</kbd> in any buffer to open its folder as a netrw listing.</p><button id="tip-x" aria-label="Dismiss tip">${icon('x', 14)}</button></div>
+        </aside>
         <section class="work">
           <div class="tabs" role="tablist" aria-label="Open files"></div>
           <div class="stage"></div>
@@ -102,6 +110,37 @@ export class View implements EditorHost {
     this.editorView = q('#v-editor'); this.dbView = q('#v-db')
     this.navTabs = { editor: q('#nav-editor'), db: q('#nav-db') }
     this.themeBtns = { dark: q('#th-dark'), light: q('#th-light') }
+    this.treeEl = q('#tree'); this.tipEl = q('#tip'); this.projName = q('.proj .pn')
+    this.railBtns = { tree: q('#r-tree'), netrw: q('#r-netrw'), pick: q('#r-pick') }
+    this.segBtns = { tree: q('#sg-tree'), netrw: q('#sg-netrw') }
+    this.netrwEl = document.createElement('div')
+    this.netrwEl.className = 'netrw'
+    this.netrwEl.hidden = true
+    this.stageEl.prepend(this.netrwEl)
+    this.tree = new Tree(q('.tree .list'), window.urus, (p) => { void this.app.openFile(p) }, () => this.view.focus())
+    this.railBtns.tree.onclick = () => this.toggleTree()
+    this.railBtns.netrw.onclick = this.segBtns.netrw.onclick = () => { void this.app.openNetrw() }
+    this.railBtns.pick.onclick = () => this.openPicker()
+    this.segBtns.tree.onclick = () => this.showTree()
+    q('#open-folder').onclick = () => { void window.urus.pickFolder().then((w) => w && this.setWorkspace(w)) }
+    q('#tip-x').onclick = () => {
+      this.tipEl.hidden = true
+      try { localStorage.setItem(TIP_KEY, '1') } catch { /* storage unavailable */ }
+      this.segBtns.netrw.focus()
+    }
+    try { if (localStorage.getItem(TIP_KEY) === '1') this.tipEl.hidden = true } catch { /* storage unavailable */ }
+    this.netrwEl.addEventListener('click', (e) => {
+      const ent = (e.target as HTMLElement).closest<HTMLElement>('[data-ne]')
+      if (ent) this.app.netrwSelect(Number(ent.dataset.ne))
+      this.view.focus()
+    })
+    // Ctrl-O outside the editor (tree, buttons); inside it the Vim mapping applies
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === 'o' && !(e.target as HTMLElement).closest('.cm-editor, .scrim')) {
+        e.preventDefault()
+        this.openPicker()
+      }
+    })
     this.empty = document.createElement('div')
     this.empty.className = 'empty'
     this.empty.innerHTML = '<b>Nothing open</b><span>Press : then e to open a file</span>'
@@ -132,6 +171,30 @@ export class View implements EditorHost {
 
   getTheme(): Theme { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark' }
 
+  toggleTree(): void {
+    this.treeEl.hidden = !this.treeEl.hidden
+    this.railBtns.tree.setAttribute('aria-pressed', String(!this.treeEl.hidden))
+  }
+
+  private showTree(): void {
+    if (this.treeEl.hidden) this.toggleTree()
+    if (this.app.store.active?.kind !== 'netrw') return
+    const back = this.app.store.tabs.find((t) => t.id === this.lastFileId)
+    if (back) { this.app.store.activate(back.id); this.show(back.id) } else this.openPicker()
+  }
+
+  openPicker(): void {
+    if (this.closePicker) return
+    this.closePicker = openPicker(this.app, document.activeElement, (restored) => { this.closePicker = null; if (!restored) this.view.focus() })
+  }
+
+  setWorkspace(root: string): void {
+    this.app.workspace = root
+    this.projName.textContent = baseName(root.replace(/[\\/]+$/, '')) || root
+    this.projName.title = root
+    void this.tree.setRoot(root)
+  }
+
   private setView(v: 'editor' | 'db'): void {
     this.editorView.hidden = v !== 'editor'
     this.dbView.hidden = v !== 'db'
@@ -142,7 +205,32 @@ export class View implements EditorHost {
 
   private baseExt(): Extension[] { return [vim(), basicSetup, urusTheme] }
 
+  // netrw tab: empty read-only doc. List keys run before Vim; ":" "/" and "gt" still reach it.
+  private netrwExt(): Extension[] {
+    const pass = new Set([':', '/', '?', 'g', 'G', 't', 'T'])
+    const keys: Record<string, () => void> = {
+      j: () => this.app.netrwMove(1), ArrowDown: () => this.app.netrwMove(1),
+      k: () => this.app.netrwMove(-1), ArrowUp: () => this.app.netrwMove(-1),
+      Enter: () => { void this.app.netrwEnter() }, '-': () => { void this.app.netrwUp() },
+    }
+    return [
+      Prec.highest(EditorView.domEventHandlers({
+        keydown: (e) => {
+          if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('.cm-vim-panel')) return false
+          const act = keys[e.key]
+          if (act) { e.preventDefault(); act(); return true }
+          if (e.key.length > 1 || pass.has(e.key)) return false
+          e.preventDefault() // read-only listing: swallow printable keys (no insert, visual, delete)
+          return true
+        },
+      })),
+      ...this.baseExt(),
+      EditorState.readOnly.of(true),
+    ]
+  }
+
   private newState(tabId: number, doc: string, path: string | null): EditorState {
+    if (this.app.store.tabs.find((t) => t.id === tabId)?.kind === 'netrw') return EditorState.create({ doc: '', extensions: this.netrwExt() })
     const ext: Extension[] = [
       ...this.baseExt(),
       EditorView.updateListener.of((u) => {
@@ -239,11 +327,31 @@ export class View implements EditorHost {
     if (fades(m)) this.fadeTimer = setTimeout(() => { if (this.app.message === m) { this.app.message = ''; this.message() } }, FADE_MS)
   }
 
+  private renderNetrw(t: Tab): void {
+    const bar = '" ' + '= '.repeat(19)
+    const ban = document.createElement('div')
+    ban.className = 'ban'
+    ban.textContent = [bar, '" Netrw Directory Listing', '"   ' + t.dir, '"   Sorted by      name', '"   Quick Help: j k move   Enter open   - up   : command', bar].join('\n')
+    const rows = t.entries.map((e, i) => {
+      const r = document.createElement('div')
+      r.className = 'ent' + (e.isDir ? ' dir' : '') + (i === t.sel ? ' on' : '')
+      r.dataset.ne = String(i)
+      r.innerHTML = e.isDir ? `<span class="fi dir">${icon('folder')}</span>` : `<span class="fi" style="--c:${colorOf(e.name)}"></span>`
+      const nm = document.createElement('span')
+      nm.className = 'nm'
+      nm.textContent = e.isDir && e.name !== '../' ? e.name + '/' : e.name
+      r.append(nm)
+      return r
+    })
+    this.netrwEl.replaceChildren(ban, ...rows)
+    this.netrwEl.querySelector('.on')?.scrollIntoView({ block: 'nearest' })
+  }
+
   render(): void {
     if (!this.app) return
     const { tabs, activeId, active } = this.app.store
     this.tabsEl.replaceChildren(...tabs.map((t) => {
-      const name = t.path ? baseName(t.path) : '[No Name]'
+      const name = tabName(t)
       const on = t.id === activeId
       const el = document.createElement('div')
       el.className = 'tab' + (on ? ' on' : '') + (t.dirty ? ' dirty' : '')
@@ -253,7 +361,7 @@ export class View implements EditorHost {
       el.innerHTML = `<span class="nm"></span><button class="x" tabindex="-1">${t.dirty ? '<span class="mod"></span>' : ''}${icon('x')}</button>`
       el.querySelector('.nm')!.textContent = name
       el.querySelector('.x')!.setAttribute('aria-label', `Close ${name}${t.dirty ? ' (unsaved)' : ''}`)
-      el.title = t.path ?? name
+      el.title = t.kind === 'netrw' ? t.dir : t.path ?? name
       const activate = () => { this.app.store.activate(t.id); this.show(t.id) }
       el.onclick = (e) => {
         if ((e.target as HTMLElement).closest('.x')) this.app.closeTab(t.id, false)
@@ -272,14 +380,24 @@ export class View implements EditorHost {
     plus.onclick = () => this.app.tabNew()
     this.tabsEl.append(plus)
 
+    const netrw = active?.kind === 'netrw'
+    this.view.dom.classList.toggle('strip', netrw)
+    this.netrwEl.hidden = !netrw
+    if (netrw) this.renderNetrw(active)
+    if (active?.kind === 'file') this.lastFileId = active.id
+    this.tree.setCurrent(active?.kind === 'file' ? active.path : null)
+    this.railBtns.netrw.setAttribute('aria-pressed', String(netrw))
+    this.segBtns.netrw.setAttribute('aria-pressed', String(netrw))
+    this.segBtns.tree.setAttribute('aria-pressed', String(!netrw))
+
     if (active) {
       const head = this.view.state.selection.main.head
       const line = this.view.state.doc.lineAt(head)
-      this.posEl.textContent = `${line.number}:${head - line.from + 1}`
+      this.posEl.textContent = netrw ? `${active.sel + 1}` : `${line.number}:${head - line.from + 1}`
       this.pathEl.replaceChildren()
       const nm = document.createElement('b')
       nm.className = 'nm'
-      nm.textContent = active.path ?? '[No Name]'
+      nm.textContent = netrw ? `netrw / ${active.dir}` : active.path ?? '[No Name]'
       this.pathEl.append(nm)
       if (active.dirty) this.pathEl.insertAdjacentHTML('beforeend', '<span class="mod" title="Unsaved changes"></span><span class="unsaved">unsaved</span>')
       this.view.dom.hidden = false

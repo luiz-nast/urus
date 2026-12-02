@@ -1,7 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 import { join, win32 } from 'node:path'
 import { pathsFromArgv } from './launch'
+import { statSync } from 'node:fs'
 import { readTextFile, writeTextFile } from './fileio'
+import { listDir, listFiles } from './files'
 import type { WriteRequest } from '../shared/api'
 
 const cwd = process.env.INIT_CWD ?? process.cwd()
@@ -25,6 +27,20 @@ if (!app.requestSingleInstanceLock({ paths })) {
   ipcMain.handle('readFile', (_e, path: string) => readTextFile(path))
   ipcMain.handle('writeFile', (_e, req: WriteRequest) => writeTextFile(req))
   ipcMain.handle('resolvePath', (_e, input: string, baseDir: string | null) => win32.resolve(baseDir ?? cwd, input))
+  // workspace: folder of the first file from argv, else the launch cwd
+  let workspace = cwd
+  if (paths[0]) {
+    try { workspace = statSync(paths[0]).isDirectory() ? paths[0] : win32.dirname(paths[0]) } catch { workspace = win32.dirname(paths[0]) }
+  }
+  ipcMain.handle('listDir', (_e, path: unknown) => listDir(path))
+  ipcMain.handle('listFiles', (_e, root: unknown) => listFiles(root))
+  ipcMain.handle('getWorkspace', () => workspace)
+  ipcMain.handle('pickFolder', async () => {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'], defaultPath: workspace })
+    if (r.canceled || r.filePaths.length === 0) return null
+    workspace = r.filePaths[0]
+    return workspace
+  })
   ipcMain.handle('showOpenDialog', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'] })
     return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0]

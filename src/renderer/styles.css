@@ -128,7 +128,8 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 /* ---- Urus shell additions ---- */
 #app[data-mode=replace]{--mode:var(--coral)}
 #app[data-mode=replace] .pill .gl{height:3px;margin-top:8px}
-.editor-view{grid-template-columns:56px minmax(0,1fr)}
+.editor-view{grid-template-columns:56px auto minmax(0,1fr)}
+.rail{grid-column:1} .work{grid-column:3}
 .rail button:disabled{opacity:.4;cursor:not-allowed}
 .rail button:disabled:hover{background:none;color:var(--text-3)}
 .brand .mark{width:12px;height:12px;border-radius:4px;background:linear-gradient(135deg,var(--apricot),var(--rose));box-shadow:0 0 14px color-mix(in srgb,var(--rose) 60%,transparent)}
@@ -167,3 +168,61 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 .work .cm-editor .cm-matchingBracket{background:color-mix(in srgb,var(--mode) 25%,transparent)!important;color:inherit!important}
 .work .cm-editor .cm-searchMatch{background:color-mix(in srgb,var(--butter) 30%,transparent)}
 .work .cm-editor .cm-tooltip{background:var(--ink-3);border:1px solid var(--line-2);border-radius:var(--r-sm);color:var(--text)}
+
+/* ---- file navigation (from the prototype) ---- */
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+@keyframes fade{from{opacity:0}}
+.tree{grid-column:2;width:252px;margin-right:10px;border-radius:var(--r-lg);background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.tree .side-h{padding:12px 12px 6px}
+.nseg{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--ink-3);border:1px solid var(--line)}
+.nseg button{flex:1;padding:5px 8px;border-radius:999px;font-weight:600;color:var(--text-2);display:flex;gap:6px;align-items:center;justify-content:center;transition:background-color .2s,color .2s}
+.nseg button:hover{color:var(--text)}
+.nseg button[aria-pressed=true]{background:var(--ink-2);color:var(--text);box-shadow:var(--shadow-sm)}
+.tree .proj{padding:6px 8px 4px 18px;font-weight:600;color:var(--text-2);display:flex;align-items:center;gap:8px}
+.tree .proj .pn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree .proj button{padding:4px;border-radius:var(--r-sm);color:var(--text-3)} .tree .proj button:hover{color:var(--text);background:var(--hover)}
+.tip{margin:8px 10px 10px;padding:12px 12px 12px 14px;border-radius:var(--r-md);background:color-mix(in srgb,var(--mint) 14%,transparent);color:var(--text-2);font-size:var(--t-sm);display:flex;gap:8px;align-items:flex-start;animation:pop .22s var(--ease)}
+.tip b{color:var(--text)} .tip p{margin:0;flex:1}
+.tip button{color:var(--text-2);padding:4px;border-radius:var(--r-sm);margin:-4px -4px 0 0} .tip button:hover{color:var(--text);background:var(--hover)}
+.tree .list{overflow:auto;padding:0 8px 10px;flex:1}
+.tree .list .note{padding:8px 10px;color:var(--text-3);font-size:var(--t-sm)}
+.trow{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:var(--r-sm);color:var(--text-2);cursor:pointer;white-space:nowrap;width:100%}
+.trow:hover{background:var(--hover);color:var(--text)}
+.trow.on{background:color-mix(in srgb,var(--peri) 18%,transparent);color:var(--text)}
+.trow:focus-visible{outline-offset:-2px}
+.trow .chev{width:14px;color:var(--text-3);transition:transform .15s}
+.trow .chev.open{transform:rotate(90deg)}
+.trow .nm{overflow:hidden;text-overflow:ellipsis}
+.fi{width:16px;height:16px;border-radius:5px;flex:none;background:var(--c,var(--text-3));opacity:.9}
+.fi.dir{background:none;color:var(--apricot);opacity:1;display:grid;place-items:center}
+.fi.dir svg{width:16px;height:16px;fill:color-mix(in srgb,var(--apricot) 30%,transparent);stroke:currentColor;stroke-width:1.6}
+/* netrw tab: list above, the (empty, read-only) editor shrinks to its ex prompt */
+.netrw{flex:1;min-height:0;overflow:auto;padding:18px 24px 60px;font-family:var(--font-mono);font-size:var(--t-md)}
+.netrw .ban{color:var(--text-3);white-space:pre;line-height:1.55;margin-bottom:12px;font-size:var(--t-sm)}
+.netrw .ent{display:flex;align-items:center;gap:12px;height:34px;padding:0 14px;border-radius:var(--r-sm);cursor:pointer;color:var(--text-2);max-width:760px}
+.netrw .ent:hover{background:var(--hover)}
+.netrw .ent.on{background:color-mix(in srgb,var(--mode) 20%,transparent);color:var(--text);box-shadow:inset 3px 0 0 var(--mode)}
+.netrw .ent .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.netrw .ent.dir .nm{color:var(--apricot)}
+.work .cm-editor.strip{flex:none}
+.work .cm-editor.strip .cm-scroller{height:0;min-height:0;overflow:hidden;padding:0}
+.work .cm-editor.strip .cm-gutters{display:none}
+
+/* picker */
+.scrim{position:fixed;inset:0;z-index:70;background:color-mix(in srgb,var(--ink-0) 62%,transparent);backdrop-filter:blur(6px);display:grid;justify-items:center;align-content:start;padding-top:110px;animation:fade .18s}
+.picker{width:min(880px,92vw);border-radius:var(--r-lg);background:var(--ink-2);border:1px solid var(--line-2);box-shadow:var(--shadow),0 0 80px -30px var(--peri);overflow:hidden;animation:pop .22s var(--ease)}
+.picker .inp{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);color:var(--text-3)}
+.picker input{flex:1;background:none;border:0;outline:0;font-size:var(--t-xl);color:var(--text);caret-color:var(--apricot)}
+.picker .body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:340px}
+.picker .res{overflow:auto;padding:8px;border-right:1px solid var(--line)}
+.picker .it{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:var(--r-sm);color:var(--text-2);cursor:pointer}
+.picker .it .pa{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picker .it.on{background:color-mix(in srgb,var(--peri) 22%,transparent);color:var(--text)}
+.picker .it mark{background:none;color:var(--apricot);font-weight:700}
+.picker .prev{padding:14px 0;overflow:hidden;font-family:var(--font-mono);font-size:var(--t-sm);background:var(--ink-1)}
+.picker .prev .row{display:flex;height:22px;line-height:22px}
+.picker .prev .num{width:40px;padding-right:12px;text-align:right;color:var(--text-3);flex:none}
+.picker .prev .txt{white-space:pre;padding-right:40px;color:var(--text-2)}
+.picker .foot{display:flex;gap:16px;align-items:center;padding:10px 18px;border-top:1px solid var(--line);color:var(--text-3);font-size:var(--t-xs)}
+.picker .foot .browse{margin-left:auto;padding:4px 10px;border-radius:var(--r-sm);color:var(--text-2)} .picker .foot .browse:hover{background:var(--hover);color:var(--text)}
+.picker .empty{height:auto;padding:40px 0}

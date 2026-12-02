@@ -3,11 +3,12 @@ import type { App } from './app'
 import { parseSet, type Theme } from './status'
 
 export interface ThemeHost { getTheme(): Theme; setTheme(t: Theme): void }
+export interface NavHost { toggleTree(): void; openPicker(): void }
 
 let app: App
 
 // Ex commands are global in the vim library, hence one module-level App.
-export function setupVim(a: App, themeHost: ThemeHost): void {
+export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
   app = a
   // "!" arrives as the start of argString (the command name matches \w+ only)
   const parse = (argString: string | undefined) => {
@@ -25,6 +26,8 @@ export function setupVim(a: App, themeHost: ThemeHost): void {
   ex('xit', 'x', () => app.exit())
   ex('edit', 'e', (arg, bang) => app.edit(arg, bang))
   ex('tabnew', 'tabnew', () => app.tabNew())
+  ex('Explore', 'Ex', (arg) => app.explore(arg))
+  ex('Lexplore', 'Lex', () => nav.toggleTree())
   // replaces the library's :set; shortcut: other options go straight to Vim.setOption (name, noname, name=val)
   ex('set', 'se', (arg) => {
     const r = parseSet(arg)
@@ -40,8 +43,10 @@ export function setupVim(a: App, themeHost: ThemeHost): void {
 
   Vim.defineAction('urusNextTab', () => app.nextTab())
   Vim.defineAction('urusPrevTab', () => app.prevTab())
-  Vim.defineAction('urusOpenDialog', () => { void app.openDialog() })
+  Vim.defineAction('urusPicker', () => nav.openPicker())
+  Vim.defineAction('urusNetrw', () => { void app.openNetrw() })
   Vim.mapCommand('gt', 'action', 'urusNextTab', {}, { context: 'normal' })
   Vim.mapCommand('gT', 'action', 'urusPrevTab', {}, { context: 'normal' })
-  Vim.mapCommand('<C-o>', 'action', 'urusOpenDialog', {}, { context: 'normal' })
+  Vim.mapCommand('<C-o>', 'action', 'urusPicker', {}, { context: 'normal' })
+  Vim.mapCommand('-', 'action', 'urusNetrw', {}, { context: 'normal' })
 }

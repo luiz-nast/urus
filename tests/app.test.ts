@@ -325,3 +325,81 @@ test(':w em aba de arquivo inexistente usa mustNotExist; :w! sobrescreve', async
   await s.app.write(null, true)
   expect(s.api.writes[1].mustNotExist).toBe(false)
 })
+
+// ---- netrw ----
+function withDirs(s: ReturnType<typeof setup>, dirs: Record<string, { name: string; isDir: boolean }[]>) {
+  Object.assign(s.api, {
+    listDir: async (p: string) => (dirs[p] ? { kind: 'ok', entries: dirs[p] } : { kind: 'error', message: 'Cannot read: EACCES' }),
+  })
+}
+const DIRS = {
+  'C:\\d': [{ name: 'sub', isDir: true }, { name: 'x.txt', isDir: false }],
+  'C:\\d\\sub': [{ name: 'z.txt', isDir: false }],
+  'C:\\': [{ name: 'd', isDir: true }],
+}
+
+test('netrw lists ../ first, preselects the current file, reuses one tab', async () => {
+  const s = setup()
+  withDirs(s, DIRS)
+  await open(s)
+  await s.app.openNetrw()
+  const t = s.app.store.active!
+  expect(t.kind).toBe('netrw')
+  expect(t.dir).toBe('C:\\d')
+  expect(t.entries.map((e) => e.name)).toEqual(['../', 'sub', 'x.txt'])
+  expect(t.sel).toBe(2)
+  await s.app.openNetrw('C:\\d\\sub')
+  expect(s.app.store.tabs.filter((x) => x.kind === 'netrw').length).toBe(1)
+  expect(s.app.store.active!.dir).toBe('C:\\d\\sub')
+})
+
+test('netrw: j/k clamp, Enter enters folders, - goes up and preselects the folder we left', async () => {
+  const s = setup()
+  withDirs(s, DIRS)
+  await s.app.openNetrw('C:\\d')
+  s.app.netrwMove(-5)
+  expect(s.app.store.active!.sel).toBe(0)
+  s.app.netrwMove(1) // sub
+  await s.app.netrwEnter()
+  expect(s.app.store.active!.dir).toBe('C:\\d\\sub')
+  await s.app.netrwUp()
+  expect(s.app.store.active!.dir).toBe('C:\\d')
+  expect(s.app.store.active!.entries[s.app.store.active!.sel].name).toBe('sub')
+  s.app.netrwMove(99)
+  expect(s.app.store.active!.sel).toBe(2)
+})
+
+test('netrw: Enter on a file goes through the shared open path (no duplicate tab)', async () => {
+  const s = setup()
+  withDirs(s, DIRS)
+  const x = 'C:\\d\\x.txt'
+  s.api.files.set(x, ok(x, 'hi'))
+  await s.app.openNetrw('C:\\d')
+  s.app.netrwMove(2)
+  await s.app.netrwEnter()
+  await s.app.openNetrw('C:\\d')
+  s.app.netrwMove(2)
+  await s.app.netrwEnter()
+  expect(s.app.store.tabs.filter((t) => t.path === x).length).toBe(1)
+  expect(s.app.store.active!.path).toBe(x)
+})
+
+test('netrw: :w gives E382, :q closes it without the dirty check', async () => {
+  const s = setup()
+  withDirs(s, DIRS)
+  await open(s)
+  await s.app.openNetrw()
+  expect(await s.app.write(null, false)).toBe(false)
+  expect(s.app.message).toBe("E382: Cannot write, 'buftype' option is set")
+  expect(s.api.writes.length).toBe(0)
+  s.app.quit(false)
+  expect(s.app.store.tabs.map((t) => t.kind)).toEqual(['file'])
+})
+
+test('netrw: listing errors become a message, no tab', async () => {
+  const s = setup()
+  withDirs(s, DIRS)
+  await s.app.openNetrw('C:\\nope')
+  expect(s.app.message).toBe('Cannot read: EACCES')
+  expect(s.app.store.tabs.length).toBe(0)
+})

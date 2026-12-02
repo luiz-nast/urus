@@ -1,5 +1,5 @@
 import type { ReadResult, UrusApi, WriteRequest } from '../shared/api'
-import { pathKey } from '../shared/paths'
+import { joinPath, parentDir, pathKey } from '../shared/paths'
 import { TabStore, type Tab } from './tabs'
 
 export interface EditorHost {
@@ -13,12 +13,14 @@ export interface EditorHost {
 
 const E37 = 'E37: No write since last change (add ! to override)'
 const E32 = 'E32: No file name'
+const E382 = "E382: Cannot write, 'buftype' option is set"
 const E13 = 'E13: File exists (add ! to override)'
 const WARN = 'WARNING: The file has been changed since reading it (add ! to override)'
 
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1)
 const dirName = (p: string) => p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')))
-const nameOf = (t: Tab) => (t.path ? baseName(t.path) : '[No Name]')
+export const tabName = (t: Tab) => (t.kind === 'netrw' ? `netrw ${baseName(t.dir) || t.dir}/` : t.path ? baseName(t.path) : '[No Name]')
+const nameOf = tabName
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
 function lineCount(text: string): number {
   if (text === '') return 0
@@ -29,8 +31,73 @@ function lineCount(text: string): number {
 export class App {
   readonly store = new TabStore()
   message = ''
+  workspace = ''
 
-  constructor(private api: UrusApi, private host: EditorHost) {}
+  constructor(readonly api: UrusApi, private host: EditorHost) {}
+
+  // the one door for tree, netrw and picker: an open file is activated, never duplicated
+  openFile(path: string): Promise<void> { return this.edit(path, false) }
+
+  // netrw: one read-only listing tab; `focus` names the entry to preselect
+  async openNetrw(dir?: string | null, focus?: string): Promise<void> {
+    const a = this.store.active
+    const target = dir ?? (a?.kind === 'netrw' ? a.dir : a?.path ? parentDir(a.path) : this.workspace)
+    if (!target) return this.say('E480: No folder to list')
+    const r = await this.api.listDir(target)
+    if (r.kind === 'error') return this.say(r.message)
+    const up = parentDir(target) !== target ? [{ name: '../', isDir: true }] : []
+    const entries = [...up, ...r.entries]
+    const want = focus ?? (dir == null && a?.path ? baseName(a.path) : '')
+    const sel = Math.max(0, entries.findIndex((e) => e.name.replace(/\/$/, '') === want))
+    const tab = this.store.tabs.find((t) => t.kind === 'netrw')
+    if (tab) {
+      this.store.update(tab.id, { dir: target, entries, sel })
+      this.store.activate(tab.id)
+      this.host.show(tab.id)
+    } else {
+      const t = this.store.add({ kind: 'netrw', dir: target, entries, sel })
+      this.host.createDoc(t.id, '', null)
+      this.host.show(t.id)
+    }
+    this.say('')
+  }
+
+  // :Ex [dir]
+  async explore(arg: string | null): Promise<void> {
+    if (arg === null) return this.openNetrw()
+    const a = this.store.active
+    try {
+      return await this.openNetrw(await this.api.resolvePath(arg, a?.kind === 'netrw' ? a.dir : a?.path ? dirName(a.path) : this.workspace || null))
+    } catch (e) {
+      this.say(errMsg(e))
+    }
+  }
+
+  netrwMove(delta: number): void {
+    const t = this.store.active
+    if (t?.kind !== 'netrw' || t.entries.length === 0) return
+    this.store.update(t.id, { sel: Math.min(t.entries.length - 1, Math.max(0, t.sel + delta)) })
+    this.host.render()
+  }
+
+  netrwSelect(i: number): void {
+    const t = this.store.active
+    if (t?.kind === 'netrw' && i >= 0 && i < t.entries.length) { this.store.update(t.id, { sel: i }); void this.netrwEnter() }
+  }
+
+  async netrwEnter(): Promise<void> {
+    const t = this.store.active
+    const e = t?.kind === 'netrw' ? t.entries[t.sel] : undefined
+    if (!t || !e) return
+    if (e.name === '../') return this.netrwUp()
+    const p = joinPath(t.dir, e.name)
+    return e.isDir ? this.openNetrw(p) : this.openFile(p)
+  }
+
+  async netrwUp(): Promise<void> {
+    const t = this.store.active
+    if (t?.kind === 'netrw' && parentDir(t.dir) !== t.dir) return this.openNetrw(parentDir(t.dir), baseName(t.dir))
+  }
 
   async openPaths(paths: string[]): Promise<void> {
     for (const p of paths) await this.edit(p, false)
@@ -41,6 +108,7 @@ export class App {
     const tab = this.store.active
     if (arg === null) {
       if (!tab) return
+      if (tab.kind === 'netrw') return this.openNetrw(tab.dir) // :e refreshes the listing
       if (!tab.path) return this.say(E32)
       if (tab.dirty && !bang) return this.say(E37)
       const r = await this.read(tab.path)
@@ -55,7 +123,7 @@ export class App {
     }
     let path: string
     try {
-      path = await this.api.resolvePath(arg, tab?.path ? dirName(tab.path) : null)
+      path = await this.api.resolvePath(arg, tab?.kind === 'netrw' ? tab.dir : tab?.path ? dirName(tab.path) : null)
     } catch (e) {
       return this.say(errMsg(e))
     }
@@ -80,6 +148,7 @@ export class App {
   async write(arg: string | null, bang: boolean): Promise<boolean> {
     const tab = this.store.active
     if (!tab) return false
+    if (tab.kind === 'netrw') { this.say(E382); return false }
     let target = tab.path
     if (arg !== null) {
       try {

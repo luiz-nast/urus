@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { UrusApi } from '../shared/api'
 
 const api: UrusApi = {
+  listDir: (path) => ipcRenderer.invoke('listDir', path),
+  listFiles: (root) => ipcRenderer.invoke('listFiles', root),
+  getWorkspace: () => ipcRenderer.invoke('getWorkspace'),
+  pickFolder: () => ipcRenderer.invoke('pickFolder'),
   readFile: (path) => ipcRenderer.invoke('readFile', path),
   writeFile: (req) => ipcRenderer.invoke('writeFile', req),
   resolvePath: (input, baseDir) => ipcRenderer.invoke('resolvePath', input, baseDir),

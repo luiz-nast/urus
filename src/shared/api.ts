@@ -22,7 +22,16 @@ export type WriteResult =
   | { kind: 'exists' }
   | { kind: 'error'; message: string }
 
+export interface DirEntry { name: string; isDir: boolean }
+export type ListDirResult = { kind: 'ok'; entries: DirEntry[] } | { kind: 'error'; message: string }
+// files: paths relative to the root, "/" separated
+export type ListFilesResult = { kind: 'ok'; files: string[]; truncated: boolean } | { kind: 'error'; message: string }
+
 export interface UrusApi {
+  listDir(path: string): Promise<ListDirResult>
+  listFiles(root: string): Promise<ListFilesResult>
+  getWorkspace(): Promise<string>
+  pickFolder(): Promise<string | null> // also becomes the new workspace root
   readFile(path: string): Promise<ReadResult>
   writeFile(req: WriteRequest): Promise<WriteResult>
   resolvePath(input: string, baseDir: string | null): Promise<string>

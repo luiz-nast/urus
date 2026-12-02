@@ -1,9 +1,12 @@
+import type { DirEntry } from '../shared/api'
 import type { Eol } from '../shared/codec'
 import { pathKey } from '../shared/paths'
 
 export interface Tab {
   id: number; path: string | null; eol: Eol; bom: boolean
   mtimeMs: number | null; dirty: boolean; mixedEol: boolean
+  // netrw tab: a read-only folder listing, never saved (path stays null)
+  kind: 'file' | 'netrw'; dir: string; entries: DirEntry[]; sel: number
 }
 
 export class TabStore {
@@ -17,6 +20,7 @@ export class TabStore {
   add(init: Partial<Omit<Tab, 'id'>>): Tab {
     const tab: Tab = {
       path: null, eol: '\n', bom: false, mtimeMs: null, dirty: false, mixedEol: false,
+      kind: 'file', dir: '', entries: [], sel: 0,
       ...init, id: this.nextId++,
     }
     const i = this.list.findIndex((t) => t.id === this.activeId)
