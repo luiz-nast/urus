@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Urus projects, mission control prototype: shelves, project windows, sessions, agents and kanban in Calm Night.">
+<title>Urus Mission Control</title>
+<style>
+/* Hallmark · v2.0.0 · theme: custom (Calm Night, round 2, dark default with Soft Glass light twin) · genre: modern-minimal · shape: app screen · posture: committed · surface: dark ink or frosted pastel · hero: n/a (app) · nav: window tabs + task strip · footer: status bar */
+/* critique: a kanban plus chat can read as a generic project tool; here the attention lane on top, the live lobby and the warm apricot-to-rose signal make "what needs me" the one loud thing and everything else calm */
+/* Hallmark · waive 24b · every padding and gap rule · dense multi-pane tool tuned to a 4px rhythm with 6, 10 and 14 px steps */
+/* Hallmark · waive 47a · .tb .wc and .task · the brief asks for a second project window simulated on screen, so a minimal title bar and a task strip exist as prototype scaffolding */
+:root{
+  color-scheme:dark;
+  --ink-0:#0a0b1a; --ink-1:#0f1126; --ink-2:#151833; --ink-3:#1c2043; --ink-4:#2a2f5c;
+  --text:#eceeff; --text-2:#a7acd6; --text-3:#8a90c0;
+  --peri:#93a6ff; --mint:#74e6c0; --apricot:#ffb987; --rose:#ff91b4; --butter:#ffdb8a; --sky:#82cbff; --coral:#ff7a8a;
+  --on-accent:#14163a; --on-mode:#14163a;
+  --wash-1:color-mix(in srgb,var(--peri) 17%,transparent); --wash-2:color-mix(in srgb,var(--apricot) 9%,transparent); --wash-3:color-mix(in srgb,var(--mint) 7%,transparent);
+  --shadow-ink:var(--ink-0);
+  --s-key:#ff9fbd; --s-str:#8febc8; --s-num:#ffc891; --s-com:#a3abdf; --s-fn:#a4b4ff; --s-prop:#85cdff;
+  --t-bg:#0d0e22; --t-ink:#eceeff; --t-dim:#a7acd6; --t-ok:#74e6c0; --t-er:#ff7a8a; --t-line:#2a2f5c;
+  --line:color-mix(in srgb,var(--text) 8%,transparent);
+  --line-2:color-mix(in srgb,var(--text) 14%,transparent);
+  --line-ctl:color-mix(in srgb,var(--text) 38%,transparent);
+  --glass:color-mix(in srgb,var(--ink-2) 72%,transparent);
+  --glass-2:color-mix(in srgb,var(--ink-3) 60%,transparent);
+  --hover:color-mix(in srgb,var(--text) 7%,transparent);
+  --shadow:0 24px 60px -18px color-mix(in srgb,var(--shadow-ink) 90%,transparent),0 4px 14px -4px color-mix(in srgb,var(--shadow-ink) 70%,transparent);
+  --shadow-sm:0 6px 18px -8px color-mix(in srgb,var(--shadow-ink) 85%,transparent);
+  --font-ui:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --font-mono:"Cascadia Code","Cascadia Mono",Consolas,monospace;
+  --t-xs:12px; --t-sm:13px; --t-md:14px; --t-lg:16px; --t-xl:20px; --t-2xl:28px;
+  --r-sm:8px; --r-md:12px; --r-lg:18px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+:root[data-theme=light]{
+  color-scheme:light;
+  --ink-0:#ece5ff; --ink-1:#fcfaff; --ink-2:#fefcff; --ink-3:#f3eeff; --ink-4:#ddd4f7;
+  --text:#2a2443; --text-2:#4d4770; --text-3:#5f5982;
+  --peri:#6d4ee6; --mint:#0b7c5c; --apricot:#b8481a; --rose:#c42a7c; --butter:#8a5600; --sky:#1f6fc0; --coral:#c42a65;
+  --on-accent:#fffaf3; --on-mode:#fffaf3;
+  --s-key:#6f35cc; --s-str:#0a6b4f; --s-num:#983c06; --s-com:#5f5985; --s-fn:#1f55b0; --s-prop:#4f4a74;
+  --wash-1:#e4d9ff; --wash-2:#ffe6d6; --wash-3:#d9f6e8;
+  --shadow-ink:#50389a;
+  --t-bg:#2b2446; --t-ink:#efeafe; --t-dim:#b9b1dc; --t-ok:#7fe3be; --t-er:#ff8db3; --t-line:#4a4170;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow-x:clip}
+body{background:var(--ink-0);color:var(--text);font:var(--t-md)/1.45 var(--font-ui);-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(1100px 560px at 12% -8%,var(--wash-1),transparent 70%),radial-gradient(900px 520px at 100% 0%,var(--wash-2),transparent 70%),radial-gradient(900px 500px at 50% 120%,var(--wash-3),transparent 70%);background-attachment:fixed}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0;text-align:left}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--peri);outline-offset:2px;border-radius:var(--r-sm)}
+::placeholder{color:var(--text-3);opacity:1}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{text-wrap:balance}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.s{width:15px;height:15px}
+kbd{font:var(--t-xs) var(--font-mono);padding:1px 6px;border-radius:6px;background:var(--glass-2);border:1px solid var(--line-2);color:var(--text-2)}
+.mono{font-family:var(--font-mono)}
+.dim{color:var(--text-2)} .dim3{color:var(--text-3)}
+.row{display:flex;align-items:center;gap:8px} .grow{flex:1;min-width:0}
+.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#desk{height:100vh;min-height:620px;max-width:1920px;margin:0 auto;display:grid;grid-template-rows:minmax(0,1fr) 40px}
+.win{display:grid;grid-template-rows:32px 48px minmax(0,1fr) 28px;min-height:0;background:color-mix(in srgb,var(--ink-1) 55%,transparent);border:1px solid var(--line-2);border-radius:var(--r-md) var(--r-md) 0 0;overflow:hidden;margin:8px 8px 0}
+/* title bar and task strip */
+.tb{display:flex;align-items:center;gap:10px;padding:0 0 0 12px;font-size:var(--t-sm);color:var(--text-2);background:var(--glass)}
+.tb svg.logo{width:18px;height:18px}
+.tb .wc{display:flex;margin-left:auto}
+.tb .wc button{width:42px;height:32px;display:grid;place-items:center;color:var(--text-2)}
+.tb .wc button:hover{background:var(--hover);color:var(--text)}
+.tb .wc button.cl:hover{background:var(--coral);color:var(--on-accent)}
+.task{display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--glass);border-top:1px solid var(--line-2);backdrop-filter:blur(14px)}
+.task .tw{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:var(--r-sm);color:var(--text-2);font-size:var(--t-sm)}
+.task .tw:hover{background:var(--hover);color:var(--text)}
+.task .tw[aria-pressed=true]{background:var(--ink-3);color:var(--text);box-shadow:inset 0 -2px 0 var(--apricot)}
+.task .hint{margin-left:auto;font-size:var(--t-xs);color:var(--text-3)}
+/* badges and buttons */
+.badge{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:var(--t-xs);font-weight:600;background:var(--glass-2);color:var(--text-2);border:1px solid var(--line-2);white-space:nowrap}
+.badge.need{background:color-mix(in srgb,var(--apricot) 20%,transparent);color:var(--apricot);border-color:color-mix(in srgb,var(--apricot) 45%,transparent)}
+.badge.ok{background:color-mix(in srgb,var(--mint) 16%,transparent);color:var(--mint);border-color:color-mix(in srgb,var(--mint) 40%,transparent)}
+.badge.run{background:color-mix(in srgb,var(--peri) 18%,transparent);color:var(--peri);border-color:color-mix(in srgb,var(--peri) 40%,transparent)}
+.badge.bad{background:color-mix(in srgb,var(--coral) 16%,transparent);color:var(--coral);border-color:color-mix(in srgb,var(--coral) 40%,transparent)}
+.model{font-size:var(--t-xs);padding:0 7px;border-radius:6px;font-weight:600;border:1px solid var(--line-2);color:var(--text-2)}
+.model.opus{color:var(--rose);border-color:color-mix(in srgb,var(--rose) 50%,transparent)}
+.model.sonnet{color:var(--peri);border-color:color-mix(in srgb,var(--peri) 50%,transparent)}
+.model.haiku{color:var(--mint);border-color:color-mix(in srgb,var(--mint) 50%,transparent)}
+.primary,.sec,.ghost,.danger{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:var(--r-md);font-weight:600;white-space:nowrap;transition:transform .15s var(--ease),background-color .15s,box-shadow .15s}
+.primary{background:linear-gradient(135deg,var(--apricot),var(--rose));color:var(--on-accent);box-shadow:0 8px 20px -8px color-mix(in srgb,var(--rose) 70%,transparent)}
+.primary:hover{transform:translateY(-1px)} .primary:active{transform:none}
+.primary:disabled{background:var(--ink-4);color:var(--text-3);box-shadow:none;cursor:not-allowed;transform:none}
+.sec{background:var(--glass-2);border:1px solid var(--line-ctl)} .sec:hover{background:var(--hover)}
+.ghost{color:var(--text-2);padding:6px 10px} .ghost:hover{background:var(--hover);color:var(--text)}
+.danger{color:var(--coral);border:1px solid color-mix(in srgb,var(--coral) 50%,transparent)} .danger:hover{background:color-mix(in srgb,var(--coral) 12%,transparent)}
+.btn-sm{padding:4px 10px;font-size:var(--t-sm);border-radius:var(--r-sm)}
+.icon-btn{width:30px;height:30px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--text-2)}
+.icon-btn:hover{background:var(--hover);color:var(--text)}
+.seg{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px)}
+.seg button{padding:5px 14px;border-radius:999px;color:var(--text-2);display:flex;gap:8px;align-items:center;transition:background-color .2s,color .2s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button[aria-selected=true],.seg button[aria-pressed=true]{background:linear-gradient(135deg,var(--apricot),var(--rose));color:var(--on-accent);font-weight:600;box-shadow:0 4px 14px -4px color-mix(in srgb,var(--rose) 60%,transparent)}
+.seg.sm button{padding:3px 12px;font-size:var(--t-sm)}
+.inp{width:100%;padding:8px 12px;border-radius:var(--r-sm);background:var(--glass);border:1px solid var(--line-ctl)}
+.inp:focus{outline:2px solid var(--peri);outline-offset:1px}
+textarea.inp{resize:vertical;min-height:80px;font-family:var(--font-mono);font-size:var(--t-sm);line-height:1.5}
+.field{display:grid;gap:6px;margin-bottom:12px} .field>label,.lbl{font-size:var(--t-sm);color:var(--text-2)}
+.sw{width:36px;height:20px;border-radius:999px;background:var(--ink-4);position:relative;flex:none;border:1px solid var(--line-ctl);transition:background-color .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--text);transition:transform .2s var(--ease)}
+.sw[aria-checked=true]{background:var(--mint);border-color:var(--mint)} .sw[aria-checked=true]::after{transform:translateX(16px);background:var(--on-accent)}
+/* top bar */
+.top{display:flex;align-items:center;gap:14px;padding:0 14px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:var(--t-lg)}
+.projchip{display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;background:var(--glass-2);border:1px solid var(--line-2);font-size:var(--t-sm)}
+.meter{width:84px;height:6px;border-radius:99px;background:var(--ink-4);overflow:hidden} .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),var(--apricot));border-radius:99px}
+.chipline{display:flex;align-items:center;gap:8px;font-size:var(--t-sm);color:var(--text-2)}
+/* status bar */
+.sb{display:flex;align-items:center;gap:16px;padding:0 14px;font-size:var(--t-xs);color:var(--text-2);background:var(--glass);border-top:1px solid var(--line)}
+.sb .pill{padding:0 10px;border-radius:999px;background:var(--peri);color:var(--on-mode);font-weight:700;box-shadow:0 0 14px -2px var(--peri)}
+.body{min-height:0;display:flex;flex-direction:column}
+/* home */
+.home{overflow:auto;padding:18px 22px 28px;scrollbar-gutter:stable}
+.strip{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;margin-bottom:20px}
+.panel{background:var(--glass);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 16px;backdrop-filter:blur(14px)}
+.panel.hot{border-color:color-mix(in srgb,var(--apricot) 45%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--apricot) 20%,transparent),0 14px 40px -18px color-mix(in srgb,var(--apricot) 55%,transparent)}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:10px} .ph h2{font-size:var(--t-lg);font-weight:650}
+.need-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.nitem{display:grid;gap:6px;padding:10px 12px;border-radius:var(--r-md);background:var(--glass-2);border:1px solid var(--line-2);width:100%}
+.nitem:hover{border-color:var(--apricot)}
+.nitem b{font-weight:650}
+.doing-row{display:flex;align-items:center;gap:10px;padding:6px 0;width:100%}
+.doing-row+.doing-row{border-top:1px solid var(--line)}
+.shelf{margin-bottom:14px;border-radius:var(--r-lg);transition:background-color .2s}
+.shelf.over{background:color-mix(in srgb,var(--mint) 10%,transparent);outline:2px dashed var(--mint);outline-offset:4px}
+.shead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.shead .tg{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border-radius:var(--r-sm);font-size:var(--t-lg);font-weight:650}
+.shead .tg:hover{background:var(--hover)}
+.shead svg.chev{transition:transform .2s var(--ease)} .shead .tg[aria-expanded=false] svg.chev{transform:rotate(-90deg)}
+.count{font-size:var(--t-sm);color:var(--text-2);font-weight:500}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.pc{position:relative;display:grid;gap:8px;padding:14px 16px;border-radius:var(--r-lg);background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow-sm);transition:transform .2s var(--ease),border-color .2s;cursor:grab}
+.pc:hover{transform:translateY(-2px);border-color:var(--line-2)}
+.pc.dragging{opacity:.4} .pc.fresh{animation:pop .9s var(--ease)}
+.pc.needs{border-color:color-mix(in srgb,var(--apricot) 55%,transparent)}
+.pc .pn{font-size:var(--t-lg);font-weight:650} .pc .pw{font-size:var(--t-sm);color:var(--text-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.9em}
+.pc .open{position:absolute;inset:0;border-radius:var(--r-lg)} .pc .open:focus-visible{outline-offset:-2px}
+.pc .more{position:relative;z-index:2}
+.empty{display:grid;place-items:center;text-align:center;gap:6px;padding:22px;border:1.5px dashed var(--line-ctl);border-radius:var(--r-lg);color:var(--text-2)}
+@keyframes pop{0%{transform:scale(.96);box-shadow:0 0 0 0 var(--mint)}60%{box-shadow:0 0 0 8px transparent}}
+/* popover and modal */
+#pop{position:fixed;z-index:60;min-width:200px;padding:6px;border-radius:var(--r-md);background:var(--ink-3);border:1px solid var(--line-2);box-shadow:var(--shadow)}
+#pop button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:var(--r-sm)} #pop button:hover,#pop button:focus-visible{background:var(--hover)}
+#pop hr{border:0;border-top:1px solid var(--line);margin:4px 0} #pop .ph2{padding:4px 10px;font-size:var(--t-xs);color:var(--text-3)}
+#pop kbd{margin-left:auto}
+#scrim{position:fixed;inset:0;z-index:70;background:color-mix(in srgb,var(--ink-0) 70%,transparent);backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px}
+.modal{width:min(560px,100%);max-height:90vh;overflow:auto;padding:22px;border-radius:var(--r-lg);background:var(--ink-2);border:1px solid var(--line-2);box-shadow:var(--shadow)}
+.modal.wide{width:min(900px,100%)} .modal h2{font-size:var(--t-xl);margin-bottom:4px} .modal .sub{color:var(--text-2);margin-bottom:16px}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.toast{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:90;padding:10px 18px;border-radius:999px;background:var(--ink-3);border:1px solid var(--line-2);box-shadow:var(--shadow);display:flex;gap:10px;align-items:center;animation:toast .25s var(--ease)}
+@keyframes toast{from{opacity:0;transform:translate(-50%,8px)}}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin-bottom:14px} .keys h3{grid-column:1/-1;font-size:var(--t-md);margin-top:6px}
+/* project window */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0;position:relative}
+.main{display:flex;flex-direction:column;min-height:0;padding:12px 16px 14px;gap:12px;position:relative}
+.mhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mhead .state{display:flex;align-items:center;gap:8px;font-size:var(--t-sm);color:var(--text-2)}
+.bars{display:inline-flex;gap:2px;align-items:flex-end;height:12px} .bars i{width:3px;height:12px;transform-origin:bottom;background:var(--mint);border-radius:2px;animation:eq 1s ease-in-out infinite} .bars i:nth-child(2){animation-delay:.2s}.bars i:nth-child(3){animation-delay:.4s}
+@keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+.lane{border-radius:var(--r-lg);padding:12px 14px;background:color-mix(in srgb,var(--apricot) 9%,var(--glass));border:1px solid color-mix(in srgb,var(--apricot) 50%,transparent);box-shadow:0 14px 44px -22px color-mix(in srgb,var(--apricot) 60%,transparent)}
+.lane.calm{background:var(--glass);border-color:var(--line);box-shadow:none;display:flex;align-items:center;gap:10px;color:var(--text-2)}
+.lane h2{font-size:var(--t-md);font-weight:650;display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.lcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.lc{min-width:0;display:grid;gap:6px;padding:10px 12px;border-radius:var(--r-md);background:var(--ink-2);border:1px solid var(--line-2);align-content:start}
+.lc .t{font-weight:650} .lc .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.board{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.col{display:flex;flex-direction:column;min-height:0;border-radius:var(--r-lg);background:color-mix(in srgb,var(--ink-1) 60%,transparent);border:1px solid var(--line);padding:8px}
+.col h3{display:flex;align-items:center;gap:8px;font-size:var(--t-sm);font-weight:650;padding:4px 6px 8px} .col h3 .count{margin-left:auto}
+.col .cs{display:grid;gap:8px;align-content:start;overflow:auto;min-height:0;padding:2px}
+.kc{display:grid;gap:6px;padding:10px;border-radius:var(--r-md);background:var(--glass);border:1px solid var(--line);width:100%;transition:transform .15s var(--ease),border-color .15s;box-shadow:var(--shadow-sm)}
+.kc:hover{transform:translateY(-1px);border-color:var(--line-ctl)} .kc.new{animation:pop .9s var(--ease)}
+.kc .t{font-weight:600;font-size:var(--t-sm);line-height:1.35}
+.kc .act{font-size:var(--t-xs);color:var(--text-2);display:flex;gap:6px;align-items:center;min-height:16px}
+.kc .ft{display:flex;align-items:center;gap:6px;font-size:var(--t-xs);color:var(--text-2)}
+.kc.run{border-color:color-mix(in srgb,var(--peri) 45%,transparent)}
+.av{width:22px;height:22px;border-radius:7px;display:inline-grid;place-items:center;flex:none;font-size:var(--t-xs);font-weight:800;color:var(--on-accent);background:var(--c,var(--peri))}
+.av.lg{width:34px;height:34px;border-radius:11px;font-size:var(--t-md)}
+.sub-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stuck{border-radius:var(--r-md);background:color-mix(in srgb,var(--ink-1) 60%,transparent);border:1px solid var(--line);padding:6px 12px;font-size:var(--t-sm)}
+.stuck summary{cursor:pointer;display:flex;gap:10px;align-items:center;list-style:none;color:var(--text-2)} .stuck summary::-webkit-details-marker{display:none}
+.stuck .lst{display:flex;gap:8px;flex-wrap:wrap;padding-top:8px}
+/* agents */
+.ag-wrap{flex:1;min-height:0;overflow:auto;display:grid;gap:14px;align-content:start;padding-right:4px}
+.lobby{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.lb{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:12px 14px;border-radius:var(--r-lg);background:var(--glass);border:1px solid color-mix(in srgb,var(--peri) 40%,transparent)}
+.lb .a1{grid-column:2;font-size:var(--t-sm);color:var(--text-2)} .lb .ft{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin-top:6px;font-size:var(--t-sm);color:var(--text-2)}
+.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.mold{display:grid;gap:8px;padding:14px;border-radius:var(--r-lg);background:var(--glass);border:1px solid var(--line)}
+.mold.prop{border-color:color-mix(in srgb,var(--apricot) 55%,transparent);background:color-mix(in srgb,var(--apricot) 8%,var(--glass))}
+.tools{display:flex;gap:5px;flex-wrap:wrap} .tools span{font:var(--t-xs) var(--font-mono);padding:0 6px;border-radius:5px;background:var(--glass-2);border:1px solid var(--line-2);color:var(--text-2)}
+.idle{color:var(--text-2);font-size:var(--t-sm);padding:14px;border:1.5px dashed var(--line-ctl);border-radius:var(--r-lg)}
+/* chat */
+.chat{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line-2);background:color-mix(in srgb,var(--ink-1) 70%,transparent)}
+.chead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.sesbtn{display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:var(--r-sm);font-weight:650;min-width:0;flex:1}
+.sesbtn:hover{background:var(--hover)}
+.msgs{flex:1;min-height:0;overflow:auto;padding:14px 14px 6px;display:grid;gap:12px;align-content:start;scroll-behavior:auto}
+.m-u{justify-self:end;max-width:88%;padding:8px 12px;border-radius:var(--r-md) var(--r-md) 4px var(--r-md);background:var(--ink-4)}
+.m-b{display:grid;gap:4px} .m-b .who{display:flex;gap:8px;align-items:center;font-size:var(--t-xs);color:var(--text-2)} .m-b p{line-height:1.5}
+.caret{display:inline-block;width:7px;height:14px;background:var(--peri);vertical-align:-2px;margin-left:2px;animation:blink 1s steps(1) infinite} @keyframes blink{50%{opacity:0}}
+details.tc{border-radius:var(--r-sm);background:var(--glass-2);border:1px solid var(--line);padding:4px 10px;font-size:var(--t-sm);color:var(--text-2)}
+details.tc summary{cursor:pointer;display:flex;gap:8px;align-items:center;list-style:none} details.tc summary::-webkit-details-marker{display:none}
+details.tc ul{margin:6px 0 4px;padding-left:4px;list-style:none;font:var(--t-xs)/1.7 var(--font-mono)}
+.appr{display:grid;gap:8px;padding:12px;border-radius:var(--r-md);background:var(--ink-2);border:1px solid color-mix(in srgb,var(--apricot) 55%,transparent);box-shadow:0 10px 30px -18px var(--apricot)}
+.appr.done{border-color:var(--line);box-shadow:none;opacity:.85}
+.appr h4{margin:0;font-size:var(--t-md);display:flex;gap:8px;align-items:center}
+.appr ol{margin:0;padding-left:20px;display:grid;gap:3px;font-size:var(--t-sm)}
+.appr code,.cmd{font:var(--t-sm) var(--font-mono);padding:6px 10px;border-radius:var(--r-sm);background:var(--t-bg);color:var(--t-ink);display:block;overflow-wrap:anywhere}
+.appr .acts{display:flex;gap:6px;flex-wrap:wrap}
+.composer{padding:10px 12px 12px;border-top:1px solid var(--line);display:grid;gap:8px}
+.composer .box{display:flex;gap:8px;align-items:flex-end;padding:6px 6px 6px 12px;border-radius:var(--r-md);background:var(--glass);border:1px solid var(--line-ctl)}
+.composer .box:focus-within{outline:2px solid var(--peri)}
+.composer textarea{flex:1;border:0;background:none;resize:none;outline:0;min-height:22px;max-height:96px;padding:5px 0;line-height:1.4}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{padding:2px 10px;border-radius:999px;font-size:var(--t-sm);border:1px solid var(--line-2);color:var(--text-2)} .chips button:hover{background:var(--hover);color:var(--text)}
+/* drawer */
+.drawer{position:absolute;top:0;bottom:0;right:400px;width:min(540px,calc(100% - 40px));z-index:20;display:flex;flex-direction:column;background:var(--ink-2);border:1px solid var(--line-2);border-radius:var(--r-lg) 0 0 var(--r-lg);box-shadow:var(--shadow);animation:slide .25s var(--ease)}
+@keyframes slide{from{opacity:0;transform:translateX(24px)}}
+.drawer .dh{padding:16px 18px 10px;border-bottom:1px solid var(--line)} .drawer .db{overflow:auto;padding:14px 18px;display:grid;gap:16px;align-content:start;flex:1} .drawer .df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+.drawer h3{font-size:var(--t-sm);font-weight:650;color:var(--text-2);margin-bottom:6px}
+.crit{list-style:none;margin:0;padding:0;display:grid;gap:5px} .crit li{display:flex;gap:8px;align-items:flex-start}
+.crit .ck{width:18px;height:18px;border-radius:6px;border:1.5px solid var(--line-ctl);display:grid;place-items:center;flex:none;margin-top:1px;color:var(--on-accent)} .crit .ck.y{background:var(--mint);border-color:var(--mint)}
+.tl{list-style:none;margin:0;padding:0 0 0 12px;border-left:2px solid var(--line-2);display:grid;gap:8px} .tl li{display:grid;grid-template-columns:48px 1fr;gap:8px;font-size:var(--t-sm)} .tl time{color:var(--text-3);font:var(--t-xs) var(--font-mono);padding-top:2px}
+.files{display:grid;gap:3px;font:var(--t-sm) var(--font-mono)} .files div{display:flex;gap:8px;align-items:center} .files .add{color:var(--mint);margin-left:auto} .files .del{color:var(--coral)}
+.note{padding:10px 12px;border-radius:var(--r-md);background:var(--glass-2);border:1px solid color-mix(in srgb,var(--sky) 50%,transparent);font-size:var(--t-sm)}
+/* editor tab */
+.ed{display:grid;grid-template-columns:340px minmax(0,1fr) 300px;min-height:0;flex:1}
+.sr{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line-2);background:color-mix(in srgb,var(--ink-1) 70%,transparent)}
+.sr .qh{padding:12px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+.qbox{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:var(--r-sm);background:var(--glass);border:1px solid var(--line-ctl)} .qbox:focus-within{outline:2px solid var(--peri)} .qbox input{flex:1;background:none;border:0;outline:0;min-width:0}
+.res{overflow:auto;padding:8px;flex:1}
+.rf{margin-bottom:8px} .rfh{display:flex;gap:8px;align-items:center;padding:4px 6px;font-size:var(--t-sm);font-weight:600;width:100%;border-radius:var(--r-sm)} .rfh:hover{background:var(--hover)}
+.rl{display:flex;gap:8px;padding:2px 6px 2px 26px;width:100%;font:var(--t-xs)/1.6 var(--font-mono);color:var(--text-2);border-radius:6px} .rl:hover,.rl.sel,.rfh.sel{background:color-mix(in srgb,var(--peri) 16%,transparent);color:var(--text)}
+.rl .ln{color:var(--text-3);min-width:24px;text-align:right}
+mark{background:color-mix(in srgb,var(--butter) 40%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+.code{overflow:auto;padding:10px 0;font:var(--t-md)/24px var(--font-mono);background:color-mix(in srgb,var(--ink-1) 40%,transparent);min-height:0}
+.code .cl{display:flex;padding:0 16px 0 0;white-space:pre} .code .cl i{font-style:normal;width:48px;text-align:right;padding-right:16px;color:var(--text-3);flex:none} .code .cl.hit{background:color-mix(in srgb,var(--peri) 12%,transparent);box-shadow:inset 3px 0 var(--peri)}
+.ftab{display:flex;gap:6px;align-items:center;padding:8px 14px;font-size:var(--t-sm);border-bottom:1px solid var(--line)}
+.edmain{display:flex;flex-direction:column;min-height:0}
+.term{background:var(--t-bg);color:var(--t-ink);font:var(--t-sm)/1.6 var(--font-mono);padding:12px 14px;overflow:auto;border-left:1px solid var(--t-line);min-height:0}
+.term .ok{color:var(--t-ok)} .term .er{color:var(--t-er)} .term .dm{color:var(--t-dim)}
+.s-k{color:var(--s-key)} .s-s{color:var(--s-str)} .s-n{color:var(--s-num)} .s-c{color:var(--s-com)} .s-f{color:var(--s-fn)}
+/* misc tab bodies */
+.plain{padding:20px 24px;overflow:auto;display:grid;gap:14px;align-content:start}
+table.g{border-collapse:collapse;width:100%;font-size:var(--t-sm)} table.g th,table.g td{padding:6px 12px;text-align:left;border-bottom:1px solid var(--line)} table.g th{color:var(--text-2);font-weight:600}
+.cols2{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.caret{animation:none}}
+</style>
+</head>
+<body>
+<div id="desk"><div id="win" class="win" role="region" aria-label="Urus window"></div><nav id="task" class="task" aria-label="Open windows"></nav></div>
+<div id="pop" hidden></div>
+<div id="scrim" hidden></div>
+<div id="live" aria-live="polite" role="status"></div>
+<noscript>This prototype needs scripting.</noscript>
+
+<script>
+(function(){
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const P={chev:'<path d="m6 9 6 6 6-6"/>',plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4-4"/>',check:'<path d="m5 12 5 5 9-10"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',file:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',folder:'<path d="M3 6h6l2 2h10v11H3z"/>',send:'<path d="M5 12 20 5l-5 15-3-6z"/>',stop:'<rect x="7" y="7" width="10" height="10" rx="2"/>',shield:'<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/>',clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',term:'<path d="m5 7 5 5-5 5M12 18h7"/>',user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',db:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3 3 7 3s7-1.3 7-3"/>',edit:'<path d="m4 20 1-4L16 5l3 3L8 19z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',pause:'<path d="M9 6v12M15 6v12"/>',agents:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1 6 4"/>',board:'<rect x="4" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="16" y="4" width="4" height="13" rx="1"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',min:'<path d="M6 12h12"/>',max:'<rect x="6" y="6" width="12" height="12" rx="1"/>',home:'<path d="m4 11 8-7 8 7v9H4z"/>',key:'<circle cx="8" cy="14" r="4"/><path d="m11 11 8-8M16 6l3 3"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',wrench:'<path d="M14 6a4 4 0 0 0 5 5l-9 9-4-4 9-9a4 4 0 0 0-1-1z"/>',grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const logo=`<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb987"/><stop offset="1" stop-color="#ff91b4"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="#1c2043"/><path d="M5 20l2-5 4-3h9l4 3 3 1v4H5z" fill="url(#lg)"/><circle cx="11" cy="21" r="3" fill="#0a0b1a"/><circle cx="23" cy="21" r="3" fill="#0a0b1a"/></svg>`;
+
+/* ---------- data ---------- */
+const AG={
+ scout:{id:'scout',name:'Scout',role:'Finds where things live in the code and reports back',model:'haiku',tools:['Read','Grep','Glob'],on:true,c:'--mint',ch:'S'},
+ builder:{id:'builder',name:'Builder',role:'Writes the change and runs the tests',model:'sonnet',tools:['Read','Edit','Write','Bash','Grep'],on:true,c:'--peri',ch:'B'},
+ reviewer:{id:'reviewer',name:'Reviewer',role:'Reads the diff like a strict colleague. Cannot edit',model:'opus',tools:['Read','Grep','Glob'],on:true,c:'--rose',ch:'R'},
+ tester:{id:'tester',name:'Tester',role:'Writes and runs tests, reports what breaks',model:'sonnet',tools:['Read','Write','Bash'],on:true,c:'--apricot',ch:'T'},
+ scribe:{id:'scribe',name:'Scribe',role:'Keeps the README and notes honest',model:'haiku',tools:['Read','Edit'],on:false,c:'--sky',ch:'W'}
+};
+const S={
+ win:'home',wins:['home'],homeTab:'projects',projTab:'sessions',sub:'board',q:'',theme:'dark',
+ shelves:[{id:'now',name:'Now',open:true},{id:'paused',name:'Paused',open:true},{id:'ideas',name:'Ideas',open:true}],defShelf:'now',
+ projects:[
+  {id:'urus',name:'urus',shelf:'now',where:'Project search is half built. Excel export waits on one permission.'},
+  {id:'pulsar',name:'pulsar',shelf:'now',where:'Brain drafted a 5 card plan for the live metrics page. Waiting for you.',needs:'Approve plan: 5 cards',st:'needs'},
+  {id:'notes-cli',name:'notes-cli',shelf:'now',where:'Merge ready. Tests pass, Reviewer found nothing blocking.',needs:'Review ready to merge',st:'needs',doing:'Scribe is writing the README'},
+  {id:'quiet-hours',name:'quiet-hours',shelf:'now',where:'Idle since Monday. Last idea: mute notifications after 22:00.',st:'idle'},
+  {id:'dotfiles-sync',name:'dotfiles-sync',shelf:'paused',where:'Syncs vimrc and shell config over git. Stopped at Windows symlinks.',st:'idle'},
+  {id:'recipe-box',name:'recipe-box',shelf:'paused',where:'Local recipe search. UI done, import from photos not started.',st:'idle'},
+  {id:'kanji-drill',name:'kanji-drill',shelf:'paused',where:'Flashcards with spaced repetition. Deck format undecided.',st:'idle'},
+  {id:'blog-engine',name:'blog-engine',shelf:'paused',where:'Markdown to static site. Needs a theme and an RSS feed.',st:'idle'}
+ ],
+ agents:AG,
+ proposed:{id:'duckdb-spec',name:'duckdb-specialist',role:'Knows DuckDB types, nested cells and export quirks',model:'sonnet',tools:['Read','Edit','Bash'],c:'--butter',ch:'D',why:'Brain wants it for the Excel export card: nested values need special handling.',state:'open'},
+ plan:{state:'open',items:[['Open a PTY per session','builder'],['Session tab strip in the terminal','builder'],['Remember sessions after restart','builder'],['Tests for spawn and close','tester']]},
+ boards:{},chats:{},sess:'brain',spend:{urus:4.82,cap:15},seq:20,drawer:null,streamT:null,sendBack:false,
+ q2:'openFile',scope:{names:true,text:true},sel:0,pshelf:{}
+};
+const card=(id,t,col,o={})=>Object.assign({id,t,col,ag:null,act:'',cost:0,ev:'',goal:'',crit:[],tl:[],files:[],diff:'',notes:'',acts:[],ai:0,el:0},o);
+S.boards.urus=[
+ card('c1','Dark theme for the file picker','inbox'),
+ card('c2','Show spend per card in the title bar','inbox'),
+ card('c3','Drag a project between shelves with the keyboard','ready',{goal:'Move a focused project card to another shelf with m and a number.',crit:[['Menu opens on m',0],['Number picks the shelf',0],['Screen reader hears the move',0]]}),
+ card('c4','Window per project remembers its size','blocked',{act:'Waits for Shelves state',goal:'Reopen every project window where it was.'}),
+ card('c5','Search inside project folders by name and text','doing',{ag:'builder',act:'Editing src/shared/search.ts',cost:1.12,el:754,acts:['Editing src/shared/search.ts','Running npm test search','Reading tests/netrwsearch.test.ts','Editing src/renderer/app.ts'],
+   goal:'Inside a project there is no file picker. Search by file name and by text, across subfolders, without leaving the project folder.',
+   crit:[['Name matches rank first',1],['Text matches grouped by file',1],['Never leaves the project folder',0],['Preview shows the matching line',0],['Tests pass',0]],
+   tl:[['11:02','Brain created the card and picked Builder'],['11:04','Scout mapped 3 places that use the picker'],['11:09','Builder started search.ts'],['11:21','Builder ran 14 tests, 2 failing'],['11:26','Builder fixing the 2 failures']],
+   files:[['src/shared/search.ts','+96','-4'],['src/renderer/app.ts','+41','-22'],['tests/netrwsearch.test.ts','+58','-0']],diff:'3 files, +195 -26. Not finished.'}),
+ card('c6','Map every place that opens a file','doing',{ag:'scout',act:'Searching for openFile callers',cost:0.06,el:212,acts:['Searching for openFile callers','Reading src/renderer/app.ts','Summarising 9 callers'],
+   goal:'List every caller of the picker so Builder can remove it safely.',crit:[['All callers listed',0],['Risk noted per caller',0]],tl:[['11:03','Scout started'],['11:06','Found 9 callers']],files:[],diff:'Read only. No changes.'}),
+ card('c7','Export the result grid to Excel','needs',{ag:'builder',act:'Paused, waiting for you',cost:0.41,el:300,ask:{cmd:'npm install exceljs',res:null},
+   goal:'Add an Export to Excel button on the DuckDB result grid. Nested cells become text.',
+   crit:[['Button on the grid toolbar',1],['Opens in Excel without a warning',0],['Nested cells readable',0]],
+   tl:[['11:12','Builder started'],['11:15','Builder asked to run npm install exceljs']],files:[['src/renderer/db.ts','+22','-0']],diff:'1 file, +22 -0.'}),
+ card('c8','Home as a packaged workspace','review',{ag:'reviewer',cost:0.88,ev:'42 tests pass',
+   goal:'The home folder ships inside the installer as a workspace you can edit.',crit:[['Folder created on first run',1],['Survives an update',1],['Tests pass',1]],
+   tl:[['10:12','Builder implemented'],['10:40','Tester ran 42 tests, all pass'],['10:52','Reviewer read the diff']],files:[['src/main/home.ts','+64','-9'],['package.json','+3','-1'],['tests/home.test.ts','+81','-0']],diff:'3 files, +148 -10.',
+   notes:'Looks right. One nit: the first-run message says "workspace" and the menu says "home". Pick one word. Nothing blocks the merge.'}),
+ card('c9','Gate Ctrl-J and Ctrl-O on the Editor view','done',{ag:'builder',cost:0.52,ev:'merged'}),
+ card('c10','Bounded preview in the picker','done',{ag:'builder',cost:0.38,ev:'merged'}),
+ card('c11','Slimmer installer package','done',{ag:'builder',cost:1.9,ev:'merged'})
+];
+S.chats.urus=[
+ {k:'u',t:'Search inside the project folders by name and by text. Fix the Excel export while you are at it.'},
+ {k:'b',t:'On it. I read the picker and the grid code first. Name search is a small change. Text search needs a worker so typing stays smooth.'},
+ {k:'tool',n:'Read 6 files, searched 3 times',l:['src/renderer/app.ts','src/shared/layout.ts','src/shared/search.ts','grep "openFile" 9 hits','grep "ExcelJS" 0 hits','tests/netrwsearch.test.ts']},
+ {k:'b',t:'Scout is mapping the 9 places that open files. Builder is writing search. The Excel export needs a new package, so Builder is asking you below. I also drafted the next job: terminal tabs per session.'},
+ {k:'plan'},{k:'perm',card:'c7'}
+];
+const FILES=[
+ {p:'src/shared/search.ts',l:['import { walk } from "./walk";','','// search a project folder by file name and by text','export async function searchProject(root: string, q: string) {','  const names = await walk(root, n => n.includes(q));','  const text = await grepFiles(root, q);','  return { names, text };','}','','export function rank(hits: Hit[]) {','  return hits.sort((a, b) => b.score - a.score);','}']},
+ {p:'src/renderer/app.ts',l:['function openFile(path: string) {','  const tab = tabs.find(t => t.path === path);','  if (tab) return focusTab(tab);','  tabs.push(createTab(path));','}','','// Ctrl-O now focuses project search','keys.on("Ctrl-O", () => focusSearch());']},
+ {p:'src/shared/layout.ts',l:['export const SPLIT_MIN = 240;','export function clampSplit(x: number) {','  return Math.max(SPLIT_MIN, x);','}']},
+ {p:'tests/netrwsearch.test.ts',l:['test("name match ranks first", async () => {','  const r = await searchProject(fx, "openFile");','  expect(r.names[0]).toContain("openFile");','});','','test("never leaves the project folder", async () => {','  const r = await searchProject(fx, "../");','  expect(r.text).toEqual([]);','});']},
+ {p:'src/main/projects.ts',l:['const ROOT = join(homedir(), "urus-projects");','','export function listProjects() {','  return readdirSync(ROOT).filter(isProject);','}','','export function openFileInProject(id: string, rel: string) {','  return join(ROOT, id, rel);','}']},
+ {p:'README.md',l:['# urus','','A calm Vim editor with a team of agents.','','Press Ctrl-O to search the project.']}
+];
+const T=()=>`<span class="dm">PS ~/urus-projects/urus&gt;</span> npm test search\n<span class="ok">PASS</span> tests/netrwsearch.test.ts\n  <span class="ok">ok</span> name match ranks first\n  <span class="ok">ok</span> text match grouped by file\n  <span class="er">fail</span> never leaves the project folder\n<span class="dm">12 passed, 2 failed (Builder is on it)</span>`;
+
+/* ---------- helpers ---------- */
+const B=()=>S.boards[S.win]||(S.boards[S.win]=[]);
+const CH=()=>S.chats[S.win]||(S.chats[S.win]=[{k:'b',t:'Hi. I looked at the folder and it is empty, so we can start clean. Tell me what you want to build, in your own words. I will turn it into cards and pick the right agents.'},{k:'brief'}]);
+const P_=id=>S.projects.find(p=>p.id===id);
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const money=n=>'$'+n.toFixed(2);
+const av=(a,lg)=>a?`<span class="av ${lg?'lg':''}" style="--c:var(${a.c})" title="${esc(a.name)}">${a.ch}</span>`:'';
+const model=m=>`<span class="model ${m}">${m[0].toUpperCase()+m.slice(1)}</span>`;
+const toast=(h)=>{const t=document.createElement('div');t.className='toast';t.innerHTML=h;document.body.appendChild(t);$('#live').textContent=t.textContent;setTimeout(()=>t.remove(),3200)};
+function queue(){ // everything that needs the owner in the open project
+  const q=[];B().filter(c=>c.col==='needs').forEach(c=>q.push({k:'perm',c}));
+  if(S.win==='urus'){if(S.plan.state==='open')q.push({k:'plan'});if(S.proposed.state==='open')q.push({k:'mold'})}
+  return q;
+}
+const needsOf=id=>{const p=P_(id);if(id==='urus'){const n=(S.boards.urus.filter(c=>c.col==='needs').length)+(S.plan.state==='open'?1:0)+(S.proposed.state==='open'?1:0);return n}return p.st==='needs'&&!p.cleared?1:0};
+const doingOf=id=>id==='urus'?S.boards.urus.filter(c=>c.col==='doing').length:(P_(id).doing&&!P_(id).cleared?1:0);
+
+/* ---------- popover / modal ---------- */
+let popFrom=null,modalFrom=null;
+function pop(btn,html){const p=$('#pop');p.innerHTML=html;p.hidden=false;popFrom=btn;const r=btn.getBoundingClientRect();const w=p.offsetWidth,h=p.offsetHeight;p.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';p.style.top=(r.bottom+h+8>innerHeight?Math.max(8,r.top-h-4):r.bottom+4)+'px';const f=$('#pop button');f&&f.focus()}
+function closePop(back){const p=$('#pop');if(p.hidden)return;p.hidden=true;if(back&&popFrom&&document.contains(popFrom))popFrom.focus()}
+function modal(html,wide){const s=$('#scrim');modalFrom=document.activeElement;s.innerHTML=`<div class="modal ${wide?'wide':''}" role="dialog" aria-modal="true">${html}</div>`;s.hidden=false;const f=$('input,textarea,button',s);f&&f.focus()}
+function closeModal(){const s=$('#scrim');if(s.hidden)return;s.hidden=true;s.innerHTML='';if(modalFrom&&document.contains(modalFrom))modalFrom.focus()}
+
+/* ---------- frame ---------- */
+function frame(){
+  const home=S.win==='home',p=home?null:P_(S.win);
+  const need=home?0:needsOf(S.win);
+  $('#win').innerHTML=`
+  <div class="tb">${logo}<span>${home?'Urus':esc(p.name)+' - Urus'}</span>${need?`<span class="badge need">${need} needs you</span>`:''}
+    <div class="wc"><button aria-label="Minimise">${ic('min','s')}</button><button aria-label="Maximise">${ic('max','s')}</button><button class="cl" aria-label="${home?'Close window (disabled in prototype)':'Close this project window'}" data-a="closeWin">${ic('x','s')}</button></div></div>
+  <div class="top" id="top"></div><div class="body" id="body"></div><div class="sb" id="sb"></div>`;
+  top_();sb_();
+  home?homeBody():projBody();
+  taskbar();
+}
+const themeSw=()=>`<div class="seg sm" role="group" aria-label="Theme"><button data-a="theme" data-v="dark" aria-pressed="${S.theme==='dark'}">${ic('moon','s')}Dark</button><button data-a="theme" data-v="light" aria-pressed="${S.theme==='light'}">${ic('sun','s')}Light</button></div>`;
+function top_(){
+  if(S.win==='home'){
+    $('#top').innerHTML=`<span class="brand">${logo}Urus</span>
+    <div class="seg" role="tablist" aria-label="Home">${[['projects','Projects','folder'],['editor','Editor','file'],['db','Databases','db']].map(([k,l,i])=>`<button role="tab" data-a="htab" data-v="${k}" aria-selected="${S.homeTab===k}">${ic(i,'s')}${l}</button>`).join('')}</div>
+    <span class="grow"></span>
+    ${S.homeTab==='projects'?`<label class="qbox" style="width:260px">${ic('search','s')}<input id="pq" type="search" placeholder="Find a project" aria-label="Find a project" value="${esc(S.q)}"><kbd>/</kbd></label><button class="primary" data-a="newProj">${ic('plus','s')}New project <kbd style="background:transparent;border-color:currentColor;color:inherit">n</kbd></button>`:''}
+    ${themeSw()}`;
+  }else{
+    const p=P_(S.win),sp=S.spend.urus;
+    $('#top').innerHTML=`<span class="brand">${logo}</span><span class="projchip">${ic('folder','s')}<b>${esc(p.name)}</b><span class="dim3 mono">~/urus-projects/${esc(p.id)}</span></span>
+    <div class="seg" role="tablist" aria-label="Project">${[['sessions','Sessions','chat'],['editor','Editor','file'],['db','Databases','db']].map(([k,l,i])=>`<button role="tab" data-a="ptab" data-v="${k}" aria-selected="${S.projTab===k}">${ic(i,'s')}${l}</button>`).join('')}</div>
+    <span class="grow"></span>
+    <span class="chipline" title="Urus uses your own Claude Code login. Switch to an API key in Settings.">${ic('key','s')}Claude Code login</span>
+    <span class="chipline" title="Spend this month for this project, with the cap you set">${ic('clock','s')}<b id="spend">${S.win==='urus'?money(sp):'$0.00'}</b><span class="meter" aria-hidden="true"><i id="spendbar" style="width:${S.win==='urus'?sp/S.spend.cap*100:0}%"></i></span><span class="dim3">of $${S.spend.cap}</span></span>
+    ${themeSw()}`;
+  }
+}
+function sb_(){
+  const home=S.win==='home';
+  $('#sb').innerHTML=home?`<span class="pill">Normal</span><span>~/urus-projects</span><span class="grow"></span><span>${S.projects.length} projects on ${S.shelves.length} shelves</span><span><kbd>?</kbd> keys</span>`
+  :`<span class="pill">Normal</span><span class="mono">~/urus-projects/${esc(S.win)}</span><span>Brain: Opus</span><span class="grow"></span><span id="sbstate">${S.win==='urus'?doingOf('urus')+' agents working':'Idle'}</span><span><kbd>?</kbd> keys</span>`;
+}
+function taskbar(){
+  $('#task').innerHTML=S.wins.map(w=>{const p=w==='home'?null:P_(w);const n=p?needsOf(w):0;return `<button class="tw" data-a="win" data-v="${w}" aria-pressed="${S.win===w}">${w==='home'?ic('home','s')+'Home':ic('folder','s')+esc(p.name)}${n?`<span class="badge need">${n}</span>`:''}</button>`}).join('')+`<span class="hint">Alt+Left or Alt+Right switches window. These strips only simulate the desktop.</span>`;
+}
+
+/* ---------- home ---------- */
+function homeBody(){
+  const b=$('#body');
+  if(S.homeTab==='editor'){b.innerHTML=`<div class="ed" style="grid-template-columns:260px minmax(0,1fr) 300px"><div class="sr"><div class="qh"><b>Home folder</b><span class="dim" style="font-size:var(--t-sm)">The home keeps its file picker. Press <kbd>Ctrl-O</kbd> to jump to a file.</span></div><div class="res">${FILES.slice(0,5).map(f=>`<div class="rfh">${ic('file','s')}<span class="clip">${esc(f.p.split('/').pop())}</span></div>`).join('')}</div></div>${codeView(FILES[1],[])}<div class="term"><div class="dm">Terminal</div><pre style="margin:0;font:inherit;white-space:pre-wrap">${T()}</pre></div></div>`;return}
+  if(S.homeTab==='db'){b.innerHTML=`<div class="plain"><h2 style="font-size:var(--t-xl)">Databases</h2><p class="dim">Unchanged from the approved identity: not tied to any project. Local DuckDB is connected.</p><div class="panel"><table class="g"><tr><th>id</th><th>name</th><th>plan</th><th>last seen</th></tr><tr><td class="mono">1</td><td>Ana</td><td><span class="badge ok">pro</span></td><td class="mono">2026-12-01</td></tr><tr><td class="mono">2</td><td>Bruno</td><td><span class="badge">free</span></td><td class="mono">2026-11-29</td></tr><tr><td class="mono">3</td><td>Carla</td><td><span class="badge ok">pro</span></td><td class="mono">2026-12-02</td></tr></table><p class="dim3" style="margin-top:8px;font-size:var(--t-sm)">3 rows in 16 ms</p></div></div>`;return}
+  b.innerHTML=`<div class="home" id="home"><div class="strip" id="strip"></div><div id="shelves"></div></div>`;
+  strip();shelves();
+}
+function strip(){
+  const need=[],doing=[];
+  S.projects.forEach(p=>{
+    if(p.id==='urus'){const q=needsOf('urus');if(q)need.push({p,t:`${q} thing${q>1?'s':''} waiting: permission, plan, new agent`});S.boards.urus.filter(c=>c.col==='doing').forEach(c=>doing.push({p,t:`${AG[c.ag].name}: ${c.acts[c.ai%c.acts.length]}`,cid:c.id}))}
+    else{if(p.st==='needs'&&!p.cleared)need.push({p,t:p.needs});if(p.doing&&!p.cleared)doing.push({p,t:p.doing})}
+  });
+  const el=$('#strip');if(!el)return;
+  el.innerHTML=`<section class="panel ${need.length?'hot':''}" aria-labelledby="hn"><div class="ph"><h2 id="hn">${need.length?`Needs you in ${need.length} project${need.length>1?'s':''}`:'Nothing needs you'}</h2><span class="dim" style="font-size:var(--t-sm)">across all projects</span></div>
+    ${need.length?`<div class="need-list">${need.map(n=>`<button class="nitem" data-a="openProj" data-v="${n.p.id}"><span class="row"><b>${esc(n.p.name)}</b><span class="badge need">Needs you</span></span><span class="dim" style="font-size:var(--t-sm)">${esc(n.t)}</span></button>`).join('')}</div>`:`<div class="empty" style="padding:14px">The team is working on its own. Check back later or start something new.</div>`}</section>
+    <section class="panel" aria-labelledby="hd"><div class="ph"><h2 id="hd">Working now</h2><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span></div>
+    ${doing.length?doing.map(d=>`<button class="doing-row" data-a="openProj" data-v="${d.p.id}"><b style="min-width:84px">${esc(d.p.name)}</b><span class="dim clip" style="font-size:var(--t-sm)" ${d.cid?`data-act="${d.cid}"`:''}>${esc(d.t)}</span></button>`).join(''):'<span class="dim">No agent is running.</span>'}</section>`;
+}
+function projCard(p){
+  const n=needsOf(p.id),d=doingOf(p.id);
+  const st=n?`<span class="badge need">${ic('bell','s')}${n} needs you</span>`:d?`<span class="badge run"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>${d} working</span>`:p.st==='new'?'<span class="badge ok">New</span>':`<span class="badge">${p.shelf==='paused'?'Paused':'Idle'}</span>`;
+  return `<article class="pc ${n?'needs':''} ${p.fresh?'fresh':''}" draggable="true" data-id="${p.id}"><div class="row"><span class="pn grow clip">${esc(p.name)}</span>${st}</div>
+    <p class="pw">${esc(p.where)}</p><div class="row"><span class="dim3" style="font-size:var(--t-xs)">${ic('grip','s')} drag or press m</span><span class="grow"></span><button class="icon-btn more" data-a="cardMenu" data-v="${p.id}" aria-label="Actions for ${esc(p.name)}" aria-haspopup="menu">${ic('more')}</button></div>
+    <button class="open" data-a="openProj" data-v="${p.id}" aria-label="Open ${esc(p.name)} in a new window"></button></article>`;
+}
+function shelves(){
+  const el=$('#shelves');if(!el)return;const q=S.q.trim().toLowerCase();let shown=0;
+  const html=S.shelves.map(sh=>{
+    let ps=S.projects.filter(p=>p.shelf===sh.id);const all=ps.length;
+    if(q){ps=ps.filter(p=>(p.name+' '+p.where).toLowerCase().includes(q));if(!ps.length)return ''}
+    shown+=ps.length;
+    return `<section class="shelf" data-shelf="${sh.id}" aria-label="${esc(sh.name)} shelf"><div class="shead"><button class="tg" data-a="toggleShelf" data-v="${sh.id}" aria-expanded="${sh.open}">${ic('chev','chev')}${esc(sh.name)}<span class="count">${q?ps.length+' of '+all:all}</span></button>${sh.id===S.defShelf?'<span class="badge" title="New projects land here">Default shelf</span>':''}<span class="grow"></span><button class="icon-btn" data-a="shelfMenu" data-v="${sh.id}" aria-label="Shelf options for ${esc(sh.name)}" aria-haspopup="menu">${ic('more')}</button></div>
+    ${sh.open?(ps.length?`<div class="pgrid">${ps.map(projCard).join('')}</div>`:`<div class="empty"><b>This shelf is empty</b><span>Drag a project here, or press <kbd>m</kbd> on a project and pick ${esc(sh.name)}.</span></div>`):''}</section>`;
+  }).join('');
+  el.innerHTML=html+(q&&!shown?`<div class="empty"><b>No project matches "${esc(S.q)}"</b><span>Search looks at names and at the "where I left off" line. <button class="ghost btn-sm" data-a="clearQ">Clear search</button></span></div>`:'')+`<button class="ghost" data-a="newShelf">${ic('plus','s')}New shelf</button>`;
+  $$('.pc').forEach(c=>{c.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',c.dataset.id);c.classList.add('dragging')});c.addEventListener('dragend',()=>c.classList.remove('dragging'))});
+  $$('.shelf').forEach(s=>{s.addEventListener('dragover',e=>{e.preventDefault();s.classList.add('over')});s.addEventListener('dragleave',e=>{if(!s.contains(e.relatedTarget))s.classList.remove('over')});s.addEventListener('drop',e=>{e.preventDefault();s.classList.remove('over');moveProj(e.dataTransfer.getData('text/plain'),s.dataset.shelf)})});
+}
+function moveProj(id,sh){const p=P_(id);if(!p||p.shelf===sh)return;p.shelf=sh;p.fresh=true;const s=S.shelves.find(x=>x.id===sh);if(!s.open)s.open=true;shelves();setTimeout(()=>{p.fresh=false},1000);toast(`Moved <b>${esc(p.name)}</b> to ${esc(s.name)}`);const f=$(`.pc[data-id="${id}"] .open`);f&&f.focus()}
+
+/* ---------- project window ---------- */
+function projBody(){
+  const b=$('#body');
+  if(S.projTab==='editor'){b.innerHTML=`<div class="ed" id="ed"></div>`;editor();return}
+  if(S.projTab==='db'){b.innerHTML=`<div class="plain"><h2 style="font-size:var(--t-xl)">Databases</h2><p class="dim">Same Databases as home, opened inside this project. Connections here are saved with the project.</p><div class="panel"><b>Local DuckDB</b><p class="dim" style="font-size:var(--t-sm)">urus.duckdb, 4 tables</p></div></div>`;return}
+  b.innerHTML=`<div class="stage"><div class="main" id="main"></div><aside class="chat" id="chat" aria-label="Chat with the brain"></aside></div>`;
+  main();chat();drawer();
+}
+function main(){
+  const m=$('#main');if(!m)return;const bd=B(),doing=bd.filter(c=>c.col==='doing');
+  const fresh=!bd.length;
+  m.innerHTML=`<div class="mhead"><div class="seg" role="tablist" aria-label="Sessions view"><button role="tab" data-a="sub" data-v="board" aria-selected="${S.sub==='board'}">${ic('board','s')}Kanban</button><button role="tab" data-a="sub" data-v="agents" aria-selected="${S.sub==='agents'}">${ic('agents','s')}Agents</button></div>
+    <div class="state" id="mstate">${fresh?'No cards yet':state_()}</div><span class="grow"></span>
+    ${S.sub==='agents'?`<button class="primary" data-a="moldNew">${ic('plus','s')}New agent</button>`:`<button class="sec" data-a="focusChat">${ic('plus','s')}Add a card <kbd>c</kbd></button>`}</div><div id="stagebody" style="display:contents"></div>`;
+  S.sub==='board'?board():agents();
+}
+function state_(){const d=doingOf(S.win);return `<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Brain is orchestrating, ${d} agent${d===1?'':'s'} working`}
+function board(){
+  const bd=B(),el=$('#stagebody');const q=queue();
+  const lane=q.length?`<section class="lane" aria-label="Needs you"><h2>${ic('bell','s')}Needs you <span class="badge need">${q.length}</span></h2><div class="lcards">${q.map(laneItem).join('')}</div></section>`
+   :`<section class="lane calm">${ic('check')}<span><b>Nothing needs you.</b> The team is working. You will see a card here the moment that changes.</span></section>`;
+  const cols=[['inbox','Inbox'],['ready','Ready'],['doing','Doing'],['review','Review'],['done','Done']];
+  const stuck=bd.filter(c=>c.col==='blocked'||c.col==='failed');
+  if(!bd.length){el.innerHTML=`<div class="empty" style="flex:1;align-content:center"><h2 style="font-size:var(--t-xl)">Your board is empty</h2><p>Tell the brain what you want in the chat on the right. It will turn your words into cards, pick agents, and ask you before anything risky.</p></div>`;return}
+  el.innerHTML=lane+`<div class="board">${cols.map(([k,l])=>{const cs=bd.filter(c=>c.col===k);return `<section class="col" aria-label="${l}"><h3>${l}<span class="count">${cs.length}</span></h3><div class="cs">${cs.map(kc).join('')||'<span class="dim3" style="font-size:var(--t-xs);padding:6px">Nothing here</span>'}</div></section>`}).join('')}</div>
+  <details class="stuck"><summary>${ic('wrench','s')}<b>Blocked and failed</b><span class="badge ${stuck.length?'bad':''}">${stuck.length}</span><span class="dim3">${stuck.length?'Open to see why':'All clear'}</span></summary><div class="lst">${stuck.map(kc).join('')}</div></details>`;
+}
+function kc(c){
+  const a=AG[c.ag];
+  const act=c.col==='doing'?`<span class="act">${ic('spark','s')}<span class="clip" data-act="${c.id}">${esc(c.acts[c.ai%c.acts.length])}</span></span>`:c.act?`<span class="act">${esc(c.act)}</span>`:'';
+  return `<button class="kc ${c.col==='doing'?'run':''} ${c.isNew?'new':''}" data-a="openCard" data-v="${c.id}" aria-label="${esc(c.t)}, ${c.col}">
+    <span class="t">${esc(c.t)}</span>${act}<span class="ft">${av(a)}${a?`<span>${a.name}</span>`:'<span class="dim3">No agent yet</span>'}<span class="grow"></span>${c.cost?`<span data-cost="${c.id}">${money(c.cost)}</span>`:''}${c.ev?`<span class="badge ok">${ic('check','s')}${esc(c.ev)}</span>`:''}</span></button>`;
+}
+function laneItem(it){
+  if(it.k==='perm'){const c=it.c;return `<div class="lc"><div class="row">${av(AG[c.ag])}<span class="t grow clip">${esc(c.t)}</span><span class="badge need">Permission</span></div><span class="dim" style="font-size:var(--t-sm)">${AG[c.ag].name} wants to run</span><span class="cmd">${esc(c.ask.cmd)}</span><div class="acts"><button class="primary btn-sm" data-a="perm" data-v="allow" data-c="${c.id}">Allow once</button><button class="sec btn-sm" data-a="perm" data-v="always" data-c="${c.id}">Always for this project</button><button class="danger btn-sm" data-a="perm" data-v="deny" data-c="${c.id}">Deny</button><button class="ghost btn-sm" data-a="openCard" data-v="${c.id}">Details</button></div></div>`}
+  if(it.k==='plan')return `<div class="lc"><div class="row">${av({c:'--rose',ch:'O',name:'Brain'})}<span class="t grow">Plan: ${S.plan.items.length} cards for terminal tabs</span><span class="badge need">Plan</span></div><span class="dim" style="font-size:var(--t-sm)">Brain will pull Builder and Tester. About $1.60.</span><div class="acts"><button class="primary btn-sm" data-a="planOk">Approve</button><button class="sec btn-sm" data-a="planEdit">Edit</button><button class="ghost btn-sm" data-a="focusChat">Read in chat</button></div></div>`;
+  return `<div class="lc"><div class="row">${av(S.proposed)}<span class="t grow clip">New agent: ${esc(S.proposed.name)}</span><span class="badge need">Agent</span></div><span class="dim" style="font-size:var(--t-sm)">${esc(S.proposed.why)}</span><div class="acts"><button class="primary btn-sm" data-a="moldOk">Approve</button><button class="sec btn-sm" data-a="moldEditProp">Edit</button><button class="ghost btn-sm" data-a="moldNo">Not now</button></div></div>`;
+}
+function agents(){
+  const el=$('#stagebody'),bd=B();const run=bd.filter(c=>c.col==='doing'&&c.ag);
+  const molds=Object.values(S.agents);
+  el.innerHTML=`<div class="ag-wrap"><section aria-label="Working now"><div class="ph"><h2 style="font-size:var(--t-lg)">Working now</h2><span class="dim" style="font-size:var(--t-sm)">Version 1 runs one at a time. Several at once will appear side by side here.</span></div>
+   ${run.length?`<div class="lobby">${run.map(c=>{const a=AG[c.ag];return `<div class="lb">${av(a,1)}<div class="row"><b>${a.name}</b>${model(a.model)}<span class="grow"></span><button class="ghost btn-sm" data-a="stopAgent" data-v="${c.id}" aria-label="Stop ${a.name}">${ic('stop','s')}Stop</button></div>
+   <div class="a1"><span class="clip" style="display:block"><button class="ghost btn-sm" style="padding:0" data-a="openCard" data-v="${c.id}">${esc(c.t)}</button></span><span class="row">${ic('spark','s')}<span data-act="${c.id}">${esc(c.acts[c.ai%c.acts.length])}</span></span></div>
+   <div class="ft"><span>${ic('clock','s')} <span data-el="${c.id}">${fmt(c.el)}</span></span><span data-cost="${c.id}">${money(c.cost)}</span></div></div>`}).join('')}</div>`:'<div class="idle">Nobody is working. Ask the brain for a job, or move a Ready card to Doing.</div>'}</section>
+   <section aria-label="Agent molds"><div class="ph"><h2 style="font-size:var(--t-lg)">Your team</h2><span class="dim" style="font-size:var(--t-sm)">Molds the brain can pull, as many copies as it needs. Saved in <span class="mono">.claude/agents</span></span></div><div class="roster">
+   ${S.proposed.state==='open'&&S.win==='urus'?moldCard(S.proposed,true):''}${molds.map(a=>moldCard(a)).join('')}</div></section></div>`;
+}
+function moldCard(a,prop){
+  return `<div class="mold ${prop?'prop':''}"><div class="row">${av(a,1)}<div class="grow"><b>${esc(a.name)}</b><div class="dim clip" style="font-size:var(--t-sm)">${prop?'Proposed by the brain':''}${prop?'':esc(a.role.split('.')[0])}</div></div>${model(a.model)}</div>
+  ${prop?`<p style="font-size:var(--t-sm)">${esc(a.why)}</p>`:`<p class="dim" style="font-size:var(--t-sm)">${esc(a.role)}</p>`}<div class="tools">${a.tools.map(t=>`<span>${t}</span>`).join('')}</div>
+  <div class="row">${prop?`<button class="primary btn-sm" data-a="moldOk">Approve</button><button class="sec btn-sm" data-a="moldEditProp">Edit</button><button class="ghost btn-sm" data-a="moldNo">Not now</button>`
+   :`<label class="row" style="gap:8px;cursor:pointer" title="When off, the brain cannot pull this agent by itself"><button class="sw" role="switch" aria-checked="${a.on}" aria-label="Brain may use ${esc(a.name)}" data-a="brainUse" data-v="${a.id}"></button><span style="font-size:var(--t-sm)">Brain may use</span></label><span class="grow"></span><button class="ghost btn-sm" data-a="moldEdit" data-v="${a.id}">${ic('edit','s')}Edit</button>`}</div></div>`;
+}
+function moldForm(a,isNew,isProp){
+  const all=['Read','Grep','Glob','Edit','Write','Bash','WebFetch'];
+  const d=a||{name:'',role:'',model:'sonnet',tools:['Read','Grep'],on:true,prompt:''};
+  modal(`<form id="mf" data-id="${isProp?'__prop':(a&&a.id)||''}"><h2>${isNew?'New agent':'Edit '+esc(d.name)}</h2><p class="sub">This writes a file in the project. The brain reads it when it picks a team.</p>
+  <div class="cols2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><div>
+   <div class="field"><label for="mn">Name</label><input class="inp mono" id="mn" value="${esc(d.name)}" placeholder="api-tester" autocomplete="off"></div>
+   <div class="field"><label for="mr">What it does, in one line</label><input class="inp" id="mr" value="${esc(d.role)}" placeholder="Tests the API and reports what breaks"></div>
+   <div class="field"><span class="lbl">Model</span><div class="seg sm" role="group" aria-label="Model">${['opus','sonnet','haiku'].map(m=>`<button type="button" data-a="mfModel" data-v="${m}" aria-pressed="${d.model===m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div><span class="dim3" style="font-size:var(--t-xs)">Opus plans and judges, Sonnet builds, Haiku looks things up. Smaller models cost less.</span></div>
+   <div class="field"><span class="lbl">Tools it may use</span><div class="tools" id="mt">${all.map(t=>`<label class="badge" style="cursor:pointer"><input type="checkbox" value="${t}" ${d.tools.includes(t)?'checked':''}> ${t}</label>`).join('')}</div></div>
+   <div class="field"><label for="mp">How it should work</label><textarea class="inp" id="mp" rows="4" placeholder="Read the card first. Report evidence, not opinions.">${esc(d.prompt||'')}</textarea></div></div>
+   <div><span class="lbl">File preview</span><pre class="cmd" id="mprev" style="margin-top:6px;min-height:240px;white-space:pre-wrap"></pre></div></div>
+  <div class="acts"><button type="button" class="ghost" data-a="closeModal">Cancel</button><button type="submit" class="primary">Save agent</button></div></form>`,true);
+  mfPrev();
+}
+function mfPrev(){const f=$('#mf');if(!f)return;const n=($('#mn').value||'new-agent').trim().toLowerCase().replace(/[^a-z0-9-]+/g,'-');const m=$('.seg [aria-pressed=true]',f).dataset.v;const t=$$('#mt input:checked').map(i=>i.value).join(', ');
+  $('#mprev').textContent=`.claude/agents/${n}.md\n---\nname: ${n}\ndescription: ${$('#mr').value||'(one line)'}\nmodel: ${m}\ntools: ${t||'(none)'}\n---\n${$('#mp').value||'Instructions go here.'}`}
+
+/* chat */
+function chat(){
+  const c=$('#chat');if(!c)return;const sess=sessions().find(s=>s.id===S.sess);
+  c.innerHTML=`<div class="chead"><button class="sesbtn" data-a="sessMenu" aria-haspopup="menu" aria-label="Switch session">${ic('chat','s')}<span class="clip">${esc(sess.t)}</span>${ic('chev','s')}</button>${model('opus')}<span class="badge ${sess.cls}">${sess.b}</span></div>
+  <div class="msgs" id="msgs" tabindex="0" aria-label="Conversation"></div>
+  <div class="composer"><div class="chips" id="cchips">${S.win==='urus'?'<button data-a="chip" data-v="What needs me right now?">What needs me?</button><button data-a="chip" data-v="Add a card: show spend per agent in the title bar">Add a card</button>':''}</div><div class="box"><textarea id="cin" rows="1" placeholder="${S.sess==='brain'?'Tell the brain what to do':'Reply to this agent'}" aria-label="Message"></textarea><button class="primary btn-sm" id="csend" data-a="send" aria-label="Send">${ic('send','s')}Send</button></div><span class="dim3" style="font-size:var(--t-xs)"><kbd>Enter</kbd> sends, <kbd>Shift+Enter</kbd> new line, <kbd>c</kbd> focuses here</span></div>`;
+  msgs();
+}
+function sessions(){return S.win==='urus'?[
+  {id:'brain',t:'Brain: search and export',b:'Orchestrating',cls:'run',card:'Cards c5 to c7'},
+  {id:'s2',t:'Excel export',b:'Needs you',cls:'need',card:'Export the result grid to Excel'},
+  {id:'s3',t:'Home as a packaged workspace',b:'In review',cls:'ok',card:'Home as a packaged workspace'},
+  {id:'s4',t:'Roadmap brief',b:'Idle',cls:'',card:'No card'},
+  {id:'s5',t:'Ctrl-J fix',b:'Done',cls:'ok',card:'Gate Ctrl-J and Ctrl-O'}]:[{id:'brain',t:'First session: brief',b:'Waiting for you',cls:'need',card:'No card yet'}]}
+function msgs(){
+  const m=$('#msgs');if(!m)return;
+  if(S.sess!=='brain'){const s=sessions().find(x=>x.id===S.sess);m.innerHTML=`<div class="m-b"><div class="who">${av(AG.builder)}Agent session, read from its log</div><p>This session belongs to the card <b>${esc(s.card)}</b>. You can read along or reply. The brain keeps the board in sync.</p></div><details class="tc" open><summary>${ic('wrench','s')}Last steps</summary><ul><li>Read src/renderer/db.ts</li><li>Edit src/renderer/db.ts</li><li>Bash npm install exceljs, waiting</li></ul></details><button class="sec" data-a="pickSess" data-v="brain">Back to the brain</button>`;return}
+  const near=m.scrollHeight-m.scrollTop-m.clientHeight<80;
+  m.innerHTML=CH().map((x,i)=>{
+    if(x.k==='u')return `<div class="m-u">${esc(x.t)}</div>`;
+    if(x.k==='b')return `<div class="m-b"><div class="who">${av({c:'--rose',ch:'O'})}Brain</div><p>${esc(x.t)}${x.stream?'<span class="caret"></span>':''}</p></div>`;
+    if(x.k==='tool')return `<details class="tc"><summary>${ic('search','s')}${esc(x.n)}</summary><ul>${x.l.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>`;
+    if(x.k==='plan'){const p=S.plan;return `<div class="appr ${p.state!=='open'?'done':''}"><h4>${ic('board','s')}Plan: ${p.items.length} cards ${p.state==='ok'?'<span class="badge ok">Approved</span>':''}</h4><ol>${p.items.map(([t,a])=>`<li>${esc(t)} <span class="dim3">(${AG[a].name})</span></li>`).join('')}</ol>${p.state==='open'?'<div class="acts"><button class="primary btn-sm" data-a="planOk">Approve</button><button class="sec btn-sm" data-a="planEdit">Edit</button></div>':'<span class="dim" style="font-size:var(--t-sm)">Cards are in Ready. Builder starts when the current run ends.</span>'}</div>`}
+    if(x.k==='perm'){const c=B().find(y=>y.id===x.card),r=c.ask.res;return `<div class="appr ${r?'done':''}"><h4>${ic('shield','s')}Permission request ${r?`<span class="badge ${r==='deny'?'bad':'ok'}">${{allow:'Allowed once',always:'Always allowed',deny:'Denied'}[r]}</span>`:''}</h4><span class="dim" style="font-size:var(--t-sm)">${AG[c.ag].name} wants to run this on your computer, for the card "${esc(c.t)}".</span><span class="cmd">${esc(c.ask.cmd)}</span>${r?'':`<div class="acts"><button class="primary btn-sm" data-a="perm" data-v="allow" data-c="${c.id}">Allow once</button><button class="sec btn-sm" data-a="perm" data-v="always" data-c="${c.id}">Always for this project</button><button class="danger btn-sm" data-a="perm" data-v="deny" data-c="${c.id}">Deny</button></div>`}</div>`}
+    if(x.k==='brief')return `<div class="appr"><h4>${ic('spark','s')}Pick a starting point</h4><div class="chips">${['A small command line tool','A web app with a database','Bring in the code I already have'].map(t=>`<button data-a="chip" data-v="${t}">${t}</button>`).join('')}</div><span class="dim" style="font-size:var(--t-sm)">Or just type what you imagine.</span></div>`;
+    return '';
+  }).join('');
+  if(near||!m.dataset.init){m.scrollTop=m.scrollHeight;m.dataset.init=1}
+  const s=$('#csend');if(s){const st=!!S.streamT;s.innerHTML=st?ic('stop','s')+'Stop':ic('send','s')+'Send';s.dataset.a=st?'stopStream':'send';s.setAttribute('aria-label',st?'Stop generating':'Send')}
+}
+function send(text){
+  text=(text||'').trim();if(!text||S.streamT)return;const ch=CH();ch.push({k:'u',t:text});
+  const reply=/need/i.test(text)?'Three things wait for you: a permission for Builder to install exceljs, the plan for terminal tabs, and my suggestion for a DuckDB specialist. Each one is at the top of the board.':'Got it. I will add that as a card in Inbox and ask Scout to check how big it is. I will not start anything that costs real money without asking you.';
+  const msg={k:'b',t:'',stream:true};ch.push(msg);let i=0;S.sess='brain';msgs();
+  S.streamT=setInterval(()=>{i+=3;msg.t=reply.slice(0,i);if(i>=reply.length){clearInterval(S.streamT);S.streamT=null;msg.stream=false;msg.t=reply;if(!/need/i.test(text)){const c=card('n'+(++S.seq),text.replace(/^Add a card:\s*/i,'').slice(0,60),'inbox',{isNew:true});B().unshift(c);toast('Added to <b>Inbox</b>');if(S.sub==='board')board();setTimeout(()=>c.isNew=false,1200)}}msgs();},28);
+}
+function stopStream(){clearInterval(S.streamT);S.streamT=null;const m=CH().slice(-1)[0];if(m)m.stream=false;msgs()}
+
+/* drawer */
+function drawer(){
+  const old=$('#drawer');old&&old.remove();if(!S.drawer||S.projTab!=='sessions')return;
+  const c=B().find(x=>x.id===S.drawer);if(!c)return;const a=AG[c.ag];const stage=$('.stage');
+  const st={inbox:'Inbox',ready:'Ready',doing:'Doing',needs:'Needs you',review:'Review',done:'Done',blocked:'Blocked',failed:'Failed'}[c.col];
+  const d=document.createElement('aside');d.id='drawer';d.className='drawer';d.setAttribute('role','dialog');d.setAttribute('aria-label','Card details');
+  d.innerHTML=`<div class="dh"><div class="row"><span class="badge ${c.col==='needs'?'need':c.col==='doing'?'run':c.col==='review'||c.col==='done'?'ok':c.col==='blocked'?'bad':''}">${st}</span><span class="grow"></span><button class="icon-btn" data-a="closeDrawer" aria-label="Close card">${ic('x')}</button></div><h2 style="font-size:var(--t-xl);margin:6px 0">${esc(c.t)}</h2><div class="row dim">${a?av(a)+a.name+model(a.model):'No agent assigned yet'}${c.cost?`<span class="grow"></span><span data-cost="${c.id}">${money(c.cost)}</span>`:''}</div></div>
+  <div class="db">
+   <section><h3>Goal</h3><p>${esc(c.goal||'The brain has not written this yet. Ask it to fill in a goal and acceptance criteria.')}</p></section>
+   ${c.crit.length?`<section><h3>Done means</h3><ul class="crit">${c.crit.map(([t,y])=>`<li><span class="ck ${y?'y':''}">${y?ic('check','s'):''}</span><span>${esc(t)}${y?'':''}</span></li>`).join('')}</ul></section>`:''}
+   ${c.tl.length?`<section><h3>What happened</h3><ol class="tl">${c.tl.map(([t,x])=>`<li><time>${t}</time><span>${esc(x)}</span></li>`).join('')}</ol></section>`:''}
+   ${c.files.length?`<section><h3>Files touched</h3><div class="files">${c.files.map(([f,ad,de])=>`<div>${ic('file','s')}${esc(f)}<span class="add">${ad}</span><span class="del">${de}</span></div>`).join('')}</div><p class="dim" style="font-size:var(--t-sm);margin-top:6px">${esc(c.diff)}</p></section>`:''}
+   ${c.notes?`<section><h3>Reviewer notes</h3><div class="note">${esc(c.notes)}</div></section>`:''}
+   ${c.col==='needs'?`<section><h3>Waiting for you</h3><span class="cmd">${esc(c.ask.cmd)}</span></section>`:''}
+   ${S.sendBack?`<section><h3>What should change?</h3><textarea class="inp" id="sbtxt" style="font-family:var(--font-ui)" placeholder="One or two lines. Builder will read this first."></textarea></section>`:''}
+  </div>
+  <div class="df">${footer(c)}</div>`;
+  stage.appendChild(d);
+}
+function footer(c){
+  if(c.col==='review')return S.sendBack?`<button class="ghost" data-a="cancelBack">Cancel</button><button class="primary" data-a="confirmBack" data-v="${c.id}">Send back</button>`:`<span class="dim" style="font-size:var(--t-sm);margin-right:auto">Accepting merges the branch.</span><button class="sec" data-a="sendBack">Send back</button><button class="primary" data-a="accept" data-v="${c.id}">${ic('check','s')}Accept</button>`;
+  if(c.col==='needs')return `<button class="danger" data-a="perm" data-v="deny" data-c="${c.id}">Deny</button><button class="sec" data-a="perm" data-v="always" data-c="${c.id}">Always for this project</button><button class="primary" data-a="perm" data-v="allow" data-c="${c.id}">Allow once</button>`;
+  if(c.col==='doing')return `<button class="sec" data-a="stopAgent" data-v="${c.id}">${ic('stop','s')}Stop this agent</button>`;
+  if(c.col==='ready'||c.col==='inbox')return `<button class="primary" data-a="startCard" data-v="${c.id}">Start with the brain</button>`;
+  return '<button class="ghost" data-a="closeDrawer">Close</button>';
+}
+
+/* editor with project search */
+function editor(){
+  const ed=$('#ed');if(!ed)return;const q=S.q2.trim();
+  const rs=run(q);const flat=[];rs.forEach(r=>{if(r.name)flat.push({f:r.f,ln:0});r.hits.forEach(h=>flat.push({f:r.f,ln:h}))});
+  if(S.sel>=flat.length)S.sel=0;const cur=flat[S.sel]||{f:FILES[1],ln:0};
+  const hits=rs.find(r=>r.f===cur.f);
+  ed.innerHTML=`<div class="sr"><div class="qh"><label class="qbox">${ic('search','s')}<input id="q2" type="search" placeholder="Search names and text in urus" aria-label="Search this project" value="${esc(S.q2)}"><kbd>Ctrl-O</kbd></label>
+   <div class="row"><button class="badge" data-a="scope" data-v="names" aria-pressed="${S.scope.names}" style="${S.scope.names?'':'opacity:.55'}">${S.scope.names?ic('check','s'):''}File names</button><button class="badge" data-a="scope" data-v="text" aria-pressed="${S.scope.text}" style="${S.scope.text?'':'opacity:.55'}">${S.scope.text?ic('check','s'):''}Inside files</button><span class="grow"></span><span class="dim3" style="font-size:var(--t-xs)" id="rc"></span></div></div>
+   <div class="res" id="res" role="listbox" aria-label="Results"></div></div>
+  <div class="edmain"><div class="ftab">${ic('file','s')}<b>${esc(cur.f.p)}</b><span class="grow"></span><span class="dim3" style="font-size:var(--t-xs)">The project folder is the root. Search never leaves it.</span></div>${codeView(cur.f,hits?hits.hits:[],true)}</div>
+  <div class="term"><div class="dm">Terminal</div><pre style="margin:0;font:inherit;white-space:pre-wrap">${T()}</pre></div>`;
+  let n=0,tot=0;const res=$('#res');
+  res.innerHTML=!q?`<div class="dim3" style="padding:8px;font-size:var(--t-sm)">Where you left off</div>`+FILES.slice(0,4).map(f=>`<button class="rfh" data-a="pickFile" data-v="${f.p}">${ic('file','s')}<span class="clip">${esc(f.p)}</span></button>`).join(''):
+  rs.length?rs.map(r=>{const base=r.f.p.split('/').pop(),dir=r.f.p.slice(0,r.f.p.length-base.length);let h='';const idx=flat.findIndex(x=>x.f===r.f&&x.ln===0);
+   h+=`<div class="rf"><button class="rfh ${r.name&&flat[S.sel]===flat[idx]?'sel':''}" data-a="pickRes" data-v="${r.name?idx:flat.findIndex(x=>x.f===r.f)}">${ic('file','s')}<span class="clip"><span class="dim3">${esc(dir)}</span>${hl(base,q)}</span>${r.name?'<span class="badge ok">name</span>':''}<span class="grow"></span><span class="dim3" style="font-size:var(--t-xs)">${r.hits.length||''}</span></button>`;
+   r.hits.forEach(l=>{const i=flat.findIndex(x=>x.f===r.f&&x.ln===l);tot++;h+=`<button class="rl ${i===S.sel?'sel':''}" data-a="pickRes" data-v="${i}" role="option" aria-selected="${i===S.sel}"><span class="ln">${l+1}</span><span class="clip">${hl(r.f.l[l].trim(),q)}</span></button>`});return h+'</div>'}).join(''):
+  `<div class="empty" style="margin:8px"><b>Nothing matches "${esc(q)}"</b><span>Try a shorter word, or switch on both File names and Inside files.</span></div>`;
+  const rc=$('#rc');if(rc&&q)rc.textContent=`${tot} lines in ${rs.length} file${rs.length===1?'':'s'}`;
+  const sel=$('.sel',res);sel&&sel.scrollIntoView({block:'nearest'});
+}
+function run(q){if(!q)return [];const lq=q.toLowerCase();return FILES.map(f=>({f,name:S.scope.names&&f.p.toLowerCase().includes(lq),hits:S.scope.text?f.l.map((t,i)=>t.toLowerCase().includes(lq)?i:-1).filter(i=>i>=0).slice(0,5):[]})).filter(r=>r.name||r.hits.length).sort((a,b)=>(b.name-a.name)||(b.hits.length-a.hits.length))}
+function hl(s,q){if(!q)return esc(s);const re=new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');return s.split(re).map((p,i)=>i%2?`<mark>${esc(p)}</mark>`:esc(p)).join('')}
+function codeView(f,hits){
+  const q=S.q2.trim();
+  return `<div class="code" tabindex="0" aria-label="File preview">${f.l.map((t,i)=>`<div class="cl ${hits.includes(i)?'hit':''}"><i>${i+1}</i><span>${hits.includes(i)?hl(t,q):syn(t)}</span></div>`).join('')}</div>`;
+}
+function syn(t){return esc(t).replace(/(\/\/.*$)/,'<span class="s-c">$1</span>').replace(/\b(import|export|function|const|return|async|await|from|test|if)\b/g,'<span class="s-k">$1</span>').replace(/(&quot;[^&]*?&quot;)/g,'<span class="s-s">$1</span>')}
+
+/* ---------- actions ---------- */
+function openProj(id){if(!S.wins.includes(id))S.wins.push(id);S.win=id;S.projTab='sessions';S.sub='board';S.sess='brain';S.drawer=null;frame();toast(`Opened <b>${esc(P_(id).name)}</b> in its own window`)}
+function setWin(id){S.win=id;S.drawer=null;frame()}
+function resolve(cid,r){
+  const c=B().find(x=>x.id===cid);if(!c||c.col!=='needs')return;c.ask.res=r;
+  if(r==='deny'){c.col='blocked';c.act='You denied npm install. Builder needs another way.';c.tl.push(['now','You denied the permission'])}
+  else{c.col='doing';c.acts=['Running npm install exceljs','Editing src/renderer/db.ts','Wiring the Export button'];c.ai=0;c.tl.push(['now',r==='always'?'You allowed npm install for this project':'You allowed npm install once'])}
+  refresh();toast(r==='deny'?'Denied. Card moved to <b>Blocked</b>':'Allowed. Builder is back to <b>Doing</b>');
+}
+function refresh(){const w=S.win;if(w==='home'){strip();shelves()}else if(S.projTab==='sessions'){main();msgs();drawer();$('#mstate')&&($('#mstate').innerHTML=B().length?state_():'No cards yet')}top_();sb_();taskbar()}
+const ACT={
+ win:d=>setWin(d.v),closeWin:()=>{if(S.win==='home'){toast('Home stays open in this prototype');return}S.wins=S.wins.filter(w=>w!==S.win);setWin('home')},
+ htab:d=>{S.homeTab=d.v;frame()},ptab:d=>{S.projTab=d.v;S.drawer=null;frame()},sub:d=>{S.sub=d.v;S.drawer=null;main();drawer()},
+ theme:d=>{S.theme=d.v;document.documentElement.dataset.theme=d.v;try{localStorage.setItem('urus-theme',d.v)}catch(e){}top_()},
+ openProj:d=>openProj(d.v),toggleShelf:d=>{const s=S.shelves.find(x=>x.id===d.v);s.open=!s.open;shelves();$(`[data-a=toggleShelf][data-v="${d.v}"]`).focus()},
+ clearQ:()=>{S.q='';top_();shelves()},
+ newShelf:()=>modal(`<form id="sf" data-mode="new"><h2>New shelf</h2><p class="sub">Shelves group projects the way you think about them.</p><div class="field"><label for="sn">Name</label><input class="inp" id="sn" placeholder="Client work" autocomplete="off"></div><div class="acts"><button type="button" class="ghost" data-a="closeModal">Cancel</button><button class="primary">Create shelf</button></div></form>`),
+ shelfMenu:(d,b)=>pop(b,`<button data-a="shelfRename" data-v="${d.v}">${ic('edit','s')}Rename</button><button data-a="shelfDefault" data-v="${d.v}">${ic('check','s')}Make default shelf</button><hr><button data-a="shelfDelete" data-v="${d.v}" style="color:var(--coral)">${ic('x','s')}Delete shelf</button>`),
+ shelfRename:d=>{closePop();const s=S.shelves.find(x=>x.id===d.v);modal(`<form id="sf" data-mode="rename" data-id="${s.id}"><h2>Rename shelf</h2><div class="field"><label for="sn">Name</label><input class="inp" id="sn" value="${esc(s.name)}" autocomplete="off"></div><div class="acts"><button type="button" class="ghost" data-a="closeModal">Cancel</button><button class="primary">Rename</button></div></form>`)},
+ shelfDefault:d=>{closePop(1);S.defShelf=d.v;shelves();toast(`New projects now land on <b>${esc(S.shelves.find(s=>s.id===d.v).name)}</b>`)},
+ shelfDelete:d=>{closePop();const s=S.shelves.find(x=>x.id===d.v),n=S.projects.filter(p=>p.shelf===s.id).length;if(S.shelves.length<2){toast('Keep at least one shelf');return}
+  modal(`<h2>Delete the shelf "${esc(s.name)}"?</h2><p class="sub">${n?`Its ${n} project${n>1?'s':''} will move to ${esc(S.shelves.find(x=>x.id===(S.defShelf===s.id?S.shelves.find(y=>y.id!==s.id).id:S.defShelf)).name)}. No project folder is touched.`:'It is empty, so nothing moves. No folder is touched.'}</p><div class="acts"><button class="ghost" data-a="closeModal">Keep shelf</button><button class="danger" data-a="shelfDeleteOk" data-v="${s.id}">Delete shelf</button></div>`)},
+ shelfDeleteOk:d=>{const rest=S.shelves.filter(s=>s.id!==d.v);if(S.defShelf===d.v)S.defShelf=rest[0].id;S.projects.forEach(p=>{if(p.shelf===d.v)p.shelf=S.defShelf});S.shelves=rest;closeModal();shelves();toast('Shelf deleted')},
+ cardMenu:(d,b)=>{const p=P_(d.v);pop(b,`<button data-a="openProj" data-v="${p.id}">${ic('folder','s')}Open in new window</button><div class="ph2">Move to shelf</div>${S.shelves.map((s,i)=>`<button data-a="moveTo" data-v="${p.id}" data-s="${s.id}" ${s.id===p.shelf?'aria-current="true"':''}>${ic(s.id===p.shelf?'check':'chev','s')}${esc(s.name)}<kbd>${i+1}</kbd></button>`).join('')}`)},
+ moveTo:d=>{closePop();moveProj(d.v,d.s)},
+ newProj:()=>newProj(),
+ closeModal:()=>closeModal(),
+ closeDrawer:()=>{S.drawer=null;S.sendBack=false;drawer()},
+ openCard:d=>{S.drawer=d.v;S.sendBack=false;drawer();$('#drawer .icon-btn').focus()},
+ perm:d=>resolve(d.c,d.v),
+ planOk:()=>{S.plan.state='ok';S.plan.items.forEach(([t,a])=>B().push(card('n'+(++S.seq),t,'ready',{ag:a,isNew:true})));refresh();toast('Plan approved. <b>'+S.plan.items.length+' cards</b> added to Ready')},
+ planEdit:()=>modal(`<form id="pf"><h2>Edit the plan</h2><p class="sub">One card per line. Brain keeps the agents it picked.</p><textarea class="inp" id="pt" rows="6" style="font-family:var(--font-ui)">${esc(S.plan.items.map(i=>i[0]).join('\n'))}</textarea><div class="acts"><button type="button" class="ghost" data-a="closeModal">Cancel</button><button class="primary">Save plan</button></div></form>`),
+ moldOk:()=>{const p=S.proposed;S.agents[p.id]=Object.assign({},p,{on:true,prompt:''});p.state='ok';refresh();agentsRedraw();toast(`Saved <b>.claude/agents/${p.name}.md</b>`)},
+ moldNo:()=>{S.proposed.state='no';refresh();agentsRedraw();toast('Brain will not use it')},
+ moldEditProp:()=>moldForm(S.proposed,false,true),moldEdit:d=>moldForm(S.agents[d.v]),moldNew:()=>moldForm(null,true),
+ mfModel:(d,b)=>{$$('[data-a=mfModel]').forEach(x=>x.setAttribute('aria-pressed',x===b));mfPrev()},
+ brainUse:(d,b)=>{const a=S.agents[d.v];a.on=!a.on;b.setAttribute('aria-checked',a.on);toast(a.on?`Brain may pull <b>${a.name}</b>`:`Brain will not pull <b>${a.name}</b>`)},
+ stopAgent:d=>{const c=B().find(x=>x.id===d.v);c.col='ready';c.act='Stopped by you';refresh();agentsRedraw();toast('Agent stopped. Card is back in <b>Ready</b>')},
+ startCard:d=>{const c=B().find(x=>x.id===d.v);c.col='doing';c.ag=c.ag||'builder';c.acts=['Reading the card','Planning the change'];c.ai=0;S.drawer=null;refresh();toast('Card moved to <b>Doing</b>')},
+ accept:d=>{const c=B().find(x=>x.id===d.v);c.col='done';c.ev='merged';S.drawer=null;refresh();toast('Accepted and merged: <b>'+esc(c.t)+'</b>')},
+ sendBack:()=>{S.sendBack=true;drawer();$('#sbtxt').focus()},cancelBack:()=>{S.sendBack=false;drawer()},
+ confirmBack:d=>{const c=B().find(x=>x.id===d.v);c.col='ready';c.ev='';c.tl.push(['now','You sent it back: '+($('#sbtxt').value||'no note')]);S.sendBack=false;S.drawer=null;refresh();toast('Sent back to <b>Ready</b> with your note')},
+ focusChat:()=>{const i=$('#cin');i&&i.focus()},chip:d=>{S.sess='brain';send(d.v);if(S.win!=='urus'&&S.sub==='board')setTimeout(board,3000)},
+ send:()=>{const i=$('#cin');send(i.value);i.value=''},stopStream:()=>stopStream(),
+ sessMenu:(d,b)=>pop(b,sessions().map(s=>`<button data-a="pickSess" data-v="${s.id}" style="align-items:flex-start;flex-direction:column;gap:2px"><span class="row" style="width:100%"><b class="grow clip">${esc(s.t)}</b><span class="badge ${s.cls}">${s.b}</span></span><span class="dim3" style="font-size:var(--t-xs)">Linked card: ${esc(s.card)}</span></button>`).join('')),
+ pickSess:d=>{closePop();S.sess=d.v;chat()},
+ scope:d=>{S.scope[d.v]=!S.scope[d.v];editor()},pickRes:d=>{S.sel=+d.v;editor()},pickFile:d=>{S.q2=d.v.split('/').pop();S.sel=0;editor()},
+ help:()=>help()
+};
+function newProj(){
+  modal(`<form id="np"><h2>New project</h2><p class="sub">It becomes a folder in <span class="mono">~/urus-projects</span> and lands on your default shelf.</p>
+  <div class="field"><label for="pn">Name</label><input class="inp" id="pn" placeholder="my-next-thing" autocomplete="off" aria-describedby="pnh"><span class="dim3 mono" id="pnh" style="font-size:var(--t-sm)">~/urus-projects/</span></div>
+  <div class="field"><span class="lbl">Start from</span><div class="seg sm" role="group" aria-label="Template">${[['blank','Blank'],['git','Git URL'],['folder','Existing folder']].map(([k,l],i)=>`<button type="button" data-a="tpl" data-v="${k}" aria-pressed="${i===0}">${l}</button>`).join('')}</div></div>
+  <div class="field" id="tplf" hidden><label for="tpv" id="tpl">Git URL</label><input class="inp mono" id="tpv" placeholder="https://github.com/you/repo.git" autocomplete="off"></div>
+  <div class="field"><label for="psh">Shelf</label><select class="inp" id="psh">${S.shelves.map(s=>`<option value="${s.id}" ${s.id===S.defShelf?'selected':''}>${esc(s.name)}${s.id===S.defShelf?' (default)':''}</option>`).join('')}</select></div>
+  <p class="dim" style="font-size:var(--t-sm)">After it is created, the first session opens with the brain suggesting a short brief, so you never face an empty page.</p>
+  <div class="acts"><button type="button" class="ghost" data-a="closeModal">Cancel</button><button class="primary" id="npb" disabled>Create project</button></div></form>`);
+}
+ACT.tpl=(d,b)=>{$$('[data-a=tpl]').forEach(x=>x.setAttribute('aria-pressed',x===b));const f=$('#tplf');f.hidden=d.v==='blank';$('#tpl').textContent=d.v==='git'?'Git URL':'Folder to copy from';$('#tpv').placeholder=d.v==='git'?'https://github.com/you/repo.git':'C:\\Users\\you\\code\\old-project'};
+function agentsRedraw(){if(S.sub==='agents')agents()}
+function help(){modal(`<h2>Keys</h2><p class="sub">Every action has a key. Nothing needs the mouse.</p><div class="keys">
+ <h3>Everywhere</h3><span><kbd>?</kbd></span><span>This list</span><span><kbd>Esc</kbd></span><span>Close the top thing and return where you were</span><span><kbd>Alt</kbd> <kbd>Left</kbd> <kbd>Right</kbd></span><span>Switch window</span>
+ <h3>Home</h3><span><kbd>/</kbd></span><span>Find a project</span><span><kbd>n</kbd></span><span>New project</span><span><kbd>j</kbd> <kbd>k</kbd></span><span>Next, previous project</span><span><kbd>Enter</kbd></span><span>Open in a new window</span><span><kbd>m</kbd> then <kbd>1</kbd> to <kbd>9</kbd></span><span>Move project to a shelf</span><span><kbd>g</kbd> <kbd>p</kbd> <kbd>e</kbd> <kbd>d</kbd></span><span>Go to Projects, Editor, Databases</span>
+ <h3>Project</h3><span><kbd>g</kbd> <kbd>s</kbd> <kbd>e</kbd> <kbd>d</kbd></span><span>Go to Sessions, Editor, Databases</span><span><kbd>b</kbd> <kbd>a</kbd></span><span>Kanban, Agents</span><span><kbd>c</kbd></span><span>Talk to the brain</span><span><kbd>y</kbd></span><span>Allow once, on the first permission</span><span><kbd>Ctrl-O</kbd></span><span>Search this project</span><span><kbd>j</kbd> <kbd>k</kbd></span><span>Next, previous search result</span></div><div class="acts"><button class="primary" data-a="closeModal">Got it</button></div>`)}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');
+  if(!$('#pop').hidden&&!e.target.closest('#pop')&&!(b&&b.dataset.a.match(/Menu$/)))closePop();
+  if(!$('#scrim').hidden&&e.target.id==='scrim'){closeModal();return}
+  if(!b)return;const f=ACT[b.dataset.a];if(f){e.preventDefault();f(b.dataset,b,e)}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='pq'){S.q=t.value;shelves()}
+  if(t.id==='q2'){S.q2=t.value;S.sel=0;const pos=t.selectionStart;editor();const n=$('#q2');n.focus();n.setSelectionRange(pos,pos)}
+  if(t.id==='pn'){const s=t.value.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');$('#pnh').textContent='~/urus-projects/'+s;const dup=S.projects.some(p=>p.name===s);$('#npb').disabled=!s||dup;if(dup)$('#pnh').textContent+='   That name is taken'}
+  if(t.closest('#mf'))mfPrev();
+  if(t.id==='cin'){t.style.height='auto';t.style.height=Math.min(96,t.scrollHeight)+'px'}
+});
+document.addEventListener('submit',e=>{
+  e.preventDefault();const f=e.target;
+  if(f.id==='sf'){const v=$('#sn').value.trim();if(!v)return;if(f.dataset.mode==='new'){S.shelves.push({id:'s'+(++S.seq),name:v,open:true});toast(`Shelf <b>${esc(v)}</b> created`)}else{S.shelves.find(s=>s.id===f.dataset.id).name=v}closeModal();shelves()}
+  if(f.id==='pf'){const L=$('#pt').value.split('\n').map(s=>s.trim()).filter(Boolean);S.plan.items=L.map((t,i)=>[t,(S.plan.items[i]||['','builder'])[1]]);closeModal();refresh()}
+  if(f.id==='mf'){const n=$('#mn').value.trim().toLowerCase().replace(/[^a-z0-9-]+/g,'-');if(!n){$('#mn').focus();return}const m=$('.seg [aria-pressed=true]',f).dataset.v,tools=$$('#mt input:checked').map(i=>i.value);const id=f.dataset.id;
+   if(id==='__prop'){Object.assign(S.proposed,{name:n,role:$('#mr').value,model:m,tools})}
+   else if(id&&S.agents[id])Object.assign(S.agents[id],{name:n,role:$('#mr').value||S.agents[id].role,model:m,tools,prompt:$('#mp').value});
+   else S.agents[n]={id:n,name:n,role:$('#mr').value||'New agent',model:m,tools,on:true,c:'--sky',ch:n[0].toUpperCase(),prompt:$('#mp').value};
+   closeModal();refresh();agentsRedraw();toast(`Saved <b>.claude/agents/${n}.md</b>`)}
+  if(f.id==='np'){const name=$('#pn').value.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');const sh=$('#psh').value;const p={id:name,name,shelf:sh,where:'Just created. The first session will suggest a brief.',st:'new',fresh:true};S.projects.push(p);S.shelves.find(s=>s.id===sh).open=true;
+   $('#scrim .modal').innerHTML=`<h2>Created ${esc(name)}</h2><p class="sub mono">~/urus-projects/${esc(name)}</p><div class="appr"><h4>${ic('spark','s')}First session suggests a brief</h4><p style="font-size:var(--t-sm)">The brain will ask three things: what it does, who uses it, and what "done" looks like. You can answer in one sentence.</p></div><div class="acts"><button class="ghost" data-a="closeModal">Stay on home</button><button class="primary" data-a="openNew" data-v="${esc(name)}">Open project</button></div>`;shelves();setTimeout(()=>p.fresh=false,1000)}
+});
+ACT.openNew=d=>{closeModal();openProj(d.v)};
+let gp=0;
+document.addEventListener('keydown',e=>{
+  const tag=(e.target.tagName||'').toLowerCase(),typing=tag==='input'||tag==='textarea'||tag==='select';
+  if(e.key==='Escape'){if(!$('#pop').hidden){closePop(1);return}if(!$('#scrim').hidden){closeModal();return}if(S.drawer){ACT.closeDrawer();return}if(typing)e.target.blur();return}
+  if(e.altKey&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();const i=S.wins.indexOf(S.win),n=S.wins.length;setWin(S.wins[(i+(e.key==='ArrowRight'?1:n-1))%n]);return}
+  if(e.key==='Enter'&&tag==='textarea'&&e.target.id==='cin'&&!e.shiftKey){e.preventDefault();ACT.send();return}
+  if(e.key==='Enter'&&e.target.id==='q2'){e.preventDefault();return}
+  if(tag==='input'&&e.target.id==='q2'&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();S.sel=Math.max(0,S.sel+(e.key==='ArrowDown'?1:-1));editor();$('#q2').focus();return}
+  if(e.ctrlKey&&e.key.toLowerCase()==='o'&&S.win!=='home'&&S.projTab==='editor'){e.preventDefault();const q=$('#q2');q&&q.focus();return}
+  if(!$('#pop').hidden){const n=parseInt(e.key);if(n&&$$('#pop button[data-s]')[n-1]){const b=$$('#pop button[data-s]')[n-1];ACT.moveTo(b.dataset)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const bs=$$('#pop button'),i=bs.indexOf(document.activeElement);bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus()}return}
+  if(typing||e.ctrlKey||e.metaKey||e.altKey||!$('#scrim').hidden)return;
+  const k=e.key;
+  if(gp){gp=0;const m=S.win==='home'?{p:'projects',e:'editor',d:'db'}:{s:'sessions',e:'editor',d:'db'};if(m[k]){S.win==='home'?S.homeTab=m[k]:S.projTab=m[k];S.drawer=null;frame()}return}
+  if(k==='g'){gp=1;setTimeout(()=>gp=0,900);return}
+  if(k==='?'){help();return}
+  if(S.win==='home'&&S.homeTab==='projects'){
+    if(k==='/'){e.preventDefault();$('#pq').focus()}
+    else if(k==='n')newProj();
+    else if(k==='j'||k==='k'){const o=$$('.pc .open'),i=o.indexOf(document.activeElement);const nx=o[Math.max(0,Math.min(o.length-1,i+(k==='j'?1:-1)))];nx&&nx.focus()}
+    else if(k==='m'){const pc=document.activeElement.closest&&document.activeElement.closest('.pc');if(pc)ACT.cardMenu({v:pc.dataset.id},$('.more',pc))}
+  }else if(S.win!=='home'&&S.projTab==='sessions'){
+    if(k==='b'){S.sub='board';main()}else if(k==='a'){S.sub='agents';main()}
+    else if(k==='c'){e.preventDefault();ACT.focusChat()}
+    else if(k==='y'){const c=B().find(x=>x.col==='needs');if(c)resolve(c.id,'allow')}
+  }else if(S.win!=='home'&&S.projTab==='editor'&&k==='/'){e.preventDefault();$('#q2').focus()}
+  else if(S.win!=='home'&&S.projTab==='editor'&&(k==='j'||k==='k')){S.sel=Math.max(0,S.sel+(k==='j'?1:-1));editor()}
+});
+document.addEventListener('keydown',e=>{if(e.target.id==='q2'&&e.key==='Enter'){S.sel=Math.max(0,S.sel)}});
+
+/* live lobby: elapsed, cost and one-liners tick without redrawing */
+setInterval(()=>{
+  const bd=S.boards.urus;let changed=false;
+  bd.filter(c=>c.col==='doing'&&c.ag).forEach(c=>{c.el++;const rate=AG[c.ag].model==='haiku'?.0004:.0022;c.cost+=rate;S.spend.urus+=rate;changed=true;
+    $$(`[data-el="${c.id}"]`).forEach(n=>n.textContent=fmt(c.el));$$(`[data-cost="${c.id}"]`).forEach(n=>n.textContent=money(c.cost));
+    if(c.el%6===0){c.ai++;$$(`[data-act="${c.id}"]`).forEach(n=>n.textContent=c.acts[c.ai%c.acts.length])}});
+  if(changed&&S.win==='urus'){const s=$('#spend');if(s){s.textContent=money(S.spend.urus);$('#spendbar').style.width=S.spend.urus/S.spend.cap*100+'%'}}
+},1000);
+
+try{const t=localStorage.getItem('urus-theme');if(t==='light'||t==='dark'){S.theme=t;document.documentElement.dataset.theme=t}}catch(e){}
+frame();
+})();
+</script>
+</body>
+</html>
