@@ -11,6 +11,9 @@ const ICONS: Record<string, string> = {
   chev: '<path d="m9 6 6 6-6 6"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  play: '<path d="M7 5.5v13l11-6.5z"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   send: '<path d="M5 12h12M12 6l6 6-6 6"/>',
 }
 export const icon = (n: string, size?: number, cls = ''): string =>

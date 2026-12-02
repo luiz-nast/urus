@@ -2,6 +2,12 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { UrusApi } from '../shared/api'
 
 const api: UrusApi = {
+  dbList: () => ipcRenderer.invoke('dbList'),
+  dbSave: (input) => ipcRenderer.invoke('dbSave', input),
+  dbDelete: (id) => ipcRenderer.invoke('dbDelete', id),
+  dbTest: (input) => ipcRenderer.invoke('dbTest', input),
+  dbSchema: (id) => ipcRenderer.invoke('dbSchema', id),
+  dbQuery: (id, sql) => ipcRenderer.invoke('dbQuery', id, sql),
   termStart: (cols, rows) => ipcRenderer.invoke('termStart', cols, rows),
   termWrite: (data) => ipcRenderer.send('termWrite', data),
   termResize: (cols, rows) => ipcRenderer.send('termResize', cols, rows),

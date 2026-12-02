@@ -11,6 +11,7 @@ import { languageFor } from './languages'
 import { fades, FADE_MS, IDLE_HINT, isError, modeInfo, type ModeKey, type Theme } from './status'
 import { urusTheme } from './theme'
 import { flashExt, flashLines, TermPanel, toast } from './terminal'
+import { DbView } from './dbview'
 import { linesToSend, payload, sentMessage } from '../shared/send'
 
 type Hint = [string, string, boolean?] // key, text, highlighted
@@ -47,6 +48,8 @@ export class View implements EditorHost, NavHost {
   private msgEl: HTMLElement
   private editorView: HTMLElement
   private dbView: HTMLElement
+  private db: DbView
+  private edMode: [ModeKey, string] = ['normal', 'Normal']
   private navTabs: Record<'editor' | 'db', HTMLElement>
   private themeBtns: Record<Theme, HTMLElement>
   private empty: HTMLElement
@@ -98,7 +101,7 @@ export class View implements EditorHost, NavHost {
         </section>
       </main>
       <main class="db-view" id="v-db" hidden>
-        <section class="panel"><div class="empty"><b>Databases</b><span>Databases arrive in the next update</span></div></section>
+        
       </main>
       <footer class="status">
         <div class="pillwrap"><div class="pill"><span class="gl"></span><span class="lb" role="status">Normal</span></div></div>
@@ -156,6 +159,7 @@ export class View implements EditorHost, NavHost {
         this.toggleTerminal()
       }
     })
+    this.db = new DbView(this.dbView, window.urus, { mode: (k, l) => this.setMode(k, l), cmd: (o) => this.setCmd(o), toast })
     this.empty = document.createElement('div')
     this.empty.className = 'empty'
     this.empty.innerHTML = '<b>Nothing open</b><span>Press : then e to open a file</span>'
@@ -210,6 +214,8 @@ export class View implements EditorHost, NavHost {
   }
 
   // Ctrl-J in Visual modes: whole lines touched by the selection go to the shell. False = nothing sent.
+  inSql(cm: { cm6?: EditorView }): boolean { return this.db.ownsEditor(cm?.cm6?.dom) }
+
   runSelection(): boolean {
     const st = this.view.state
     const { from, to } = st.selection.main
@@ -250,7 +256,7 @@ export class View implements EditorHost, NavHost {
     this.dbView.hidden = v !== 'db'
     this.navTabs.editor.setAttribute('aria-selected', String(v === 'editor'))
     this.navTabs.db.setAttribute('aria-selected', String(v === 'db'))
-    if (v === 'editor') this.view.focus()
+    if (v === 'editor') { this.setMode(...this.edMode); this.view.focus() } else void this.db.activate()
   }
 
   private baseExt(): Extension[] { return [vim(), basicSetup, urusTheme, flashExt] }
@@ -328,9 +334,11 @@ export class View implements EditorHost, NavHost {
   // setState recreates the vim plugin, so the mode listener must be re-attached
   private apply(s: EditorState): void {
     this.view.setState(s)
+    this.edMode = ['normal', 'Normal']
     this.setMode('normal', 'Normal')
     getCM(this.view)?.on('vim-mode-change', (e: { mode: string; subMode?: string }) => {
       const m = modeInfo(e.mode, e.subMode)
+      this.edMode = [m.key, m.label]
       this.setMode(m.key, m.label)
       this.render()
     })

@@ -10,6 +10,7 @@ export interface NavHost {
   openPicker(): void
   openTerminal(): void
   toggleTerminal(): void
+  inSql(cm: any): boolean // the Vim instance is the Databases SQL editor
   runSelection(): boolean // sends the selected lines; false when nothing was sendable
 }
 
@@ -25,8 +26,14 @@ export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
     const arg = (bang ? s.slice(1) : s).trim()
     return { bang, arg: arg === '' ? null : arg }
   }
-  const ex = (name: string, prefix: string | undefined, run: (arg: string | null, bang: boolean) => unknown) =>
-    Vim.defineEx(name, prefix, (_cm, p) => { const { bang, arg } = parse(p.argString); void run(arg, bang) })
+  // Ex commands act on files and tabs of the Editor view; in the SQL editor they only explain themselves.
+  const sqlMsg: Record<string, string> = { write: 'E32: No file name', wq: 'E32: No file name', xit: 'E32: No file name' }
+  const ex = (name: string, prefix: string | undefined, run: (arg: string | null, bang: boolean) => unknown, sqlOk = false) =>
+    Vim.defineEx(name, prefix, (cm, p) => {
+      if (!sqlOk && nav.inSql(cm)) return app.say(sqlMsg[name] ?? 'Not available in the SQL editor')
+      const { bang, arg } = parse(p.argString)
+      void run(arg, bang)
+    })
 
   ex('write', 'w', (arg, bang) => app.write(arg, bang))
   ex('quit', 'q', (_a, bang) => app.quit(bang))
@@ -48,14 +55,17 @@ export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
     try {
       Vim.setOption(m[2], m[3] !== undefined ? (/^\d+$/.test(m[3]) ? Number(m[3]) : m[3]) : !m[1])
     } catch { app.say(`E518: Unknown option: ${m[2]}`) }
-  })
+  }, true)
 
-  Vim.defineAction('urusNextTab', () => app.nextTab())
-  Vim.defineAction('urusPrevTab', () => app.prevTab())
-  Vim.defineAction('urusPicker', () => nav.openPicker())
-  Vim.defineAction('urusNetrw', () => { void app.openNetrw() })
+  // these keys drive the Editor view; in the SQL editor they do nothing
+  const editorOnly = (f: (cm: any) => void) => (cm: any) => { if (!nav.inSql(cm)) f(cm) }
+  Vim.defineAction('urusNextTab', editorOnly(() => app.nextTab()))
+  Vim.defineAction('urusPrevTab', editorOnly(() => app.prevTab()))
+  Vim.defineAction('urusPicker', editorOnly(() => nav.openPicker()))
+  Vim.defineAction('urusNetrw', editorOnly(() => { void app.openNetrw() }))
   // Ctrl-J: Visual = send the selected lines (then back to Normal), otherwise toggle the panel
   Vim.defineAction('urusCtrlJ', (cm: any) => {
+    if (nav.inSql(cm)) return
     if (!cm.state.vim?.visualMode) return nav.toggleTerminal()
     if (nav.runSelection()) Vim.exitVisualMode(cm)
   })

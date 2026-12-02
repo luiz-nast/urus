@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage } from 'electron'
 import { join, win32 } from 'node:path'
 import { pathsFromArgv } from './launch'
 import { statSync } from 'node:fs'
@@ -6,6 +6,9 @@ import { readTextFile, writeTextFile } from './fileio'
 import { listDir, listFiles } from './files'
 import { Terminal } from './pty'
 import type { WriteRequest } from '../shared/api'
+import { ConnectionStore } from './db/store'
+import { driverFor, loadSchema, runQuery, testConnection } from './db'
+import type { ConnectionInput } from '../shared/db'
 
 const cwd = process.env.INIT_CWD ?? process.cwd()
 const paths = pathsFromArgv(process.argv, app.isPackaged, cwd)
@@ -35,6 +38,30 @@ if (!app.requestSingleInstanceLock({ paths })) {
   }
   ipcMain.handle('listDir', (_e, path: unknown) => listDir(path))
   ipcMain.handle('listFiles', (_e, root: unknown) => listFiles(root))
+  // databases: passwords are decrypted here and never cross IPC
+  let dbStore: ConnectionStore | null = null
+  const store = () => (dbStore ??= new ConnectionStore(app.getPath('userData'), {
+    encrypt: (s) => {
+      if (!safeStorage.isEncryptionAvailable()) throw new Error('Password encryption is not available on this system')
+      return safeStorage.encryptString(s)
+    },
+    decrypt: (b) => safeStorage.decryptString(b),
+  }))
+  const msg = (e: unknown) => (e instanceof Error ? e.message : String(e))
+  ipcMain.handle('dbList', () => store().list())
+  ipcMain.handle('dbSave', (_e, input: ConnectionInput) => {
+    try { return { kind: 'ok', connection: store().save(input) } } catch (e) { return { kind: 'error', message: msg(e) } }
+  })
+  ipcMain.handle('dbDelete', (_e, id: unknown) => { if (typeof id === 'string') store().remove(id) })
+  ipcMain.handle('dbTest', (_e, input: ConnectionInput) => {
+    try { return testConnection(driverFor(store().targetFor(input))) } catch (e) { return { kind: 'error', message: msg(e) } }
+  })
+  ipcMain.handle('dbSchema', (_e, id: unknown) => {
+    try { const t = typeof id === 'string' ? store().target(id) : null; return t ? loadSchema(driverFor(t)) : { kind: 'error', message: 'Connection not found' } } catch (e) { return { kind: 'error', message: msg(e) } }
+  })
+  ipcMain.handle('dbQuery', (_e, id: unknown, sql: unknown) => {
+    try { const t = typeof id === 'string' ? store().target(id) : null; return t ? runQuery(driverFor(t), sql as string) : { kind: 'error', message: 'Connection not found' } } catch (e) { return { kind: 'error', message: msg(e) } }
+  })
   ipcMain.handle('getWorkspace', () => workspace)
   ipcMain.handle('pickFolder', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'], defaultPath: workspace })

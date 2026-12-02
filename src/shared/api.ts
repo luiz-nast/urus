@@ -1,4 +1,5 @@
 import type { Eol } from './codec'
+import type { ConnectionDto, ConnectionInput, QueryResult, SaveResult, SchemaResult, TestResult } from './db'
 
 export type ReadResult =
   | { kind: 'ok'; path: string; text: string; eol: Eol; bom: boolean; mixedEol: boolean; mtimeMs: number }
@@ -30,6 +31,12 @@ export type ListFilesResult = { kind: 'ok'; files: string[]; truncated: boolean 
 export type TermStart = { ok: true; shell: string } | { ok: false; message: string }
 
 export interface UrusApi {
+  dbList(): Promise<ConnectionDto[]>
+  dbSave(input: ConnectionInput): Promise<SaveResult>
+  dbDelete(id: string): Promise<void>
+  dbTest(input: ConnectionInput): Promise<TestResult> // an unsaved form; an untouched password falls back to the stored one
+  dbSchema(id: string): Promise<SchemaResult>
+  dbQuery(id: string, sql: string): Promise<QueryResult>
   termStart(cols: number, rows: number): Promise<TermStart> // starts the shell in the workspace root, or resizes the running one
   termWrite(data: string): void
   termResize(cols: number, rows: number): void
