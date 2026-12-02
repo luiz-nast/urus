@@ -1,4 +1,5 @@
 import type { UrusApi } from '../shared/api'
+import type { StripRow } from '../shared/board'
 import { slugify, type CreateKind, type Layout, type LayoutOp, type LayoutResult, type ProjectInfo, type ProjectsState, type Shelf, type Strip } from '../shared/projects'
 import { icon } from './icons'
 
@@ -94,6 +95,7 @@ export class HomeView {
       void this.moveTo(slug, s.dataset.shelf!)
     })
     document.addEventListener('keydown', (e) => this.onGlobalKey(e))
+    api.onStripChange(() => { if (this.visible) void this.refreshStrip() })
     document.addEventListener('mousedown', (e) => { if (this.menu && !(e.target as HTMLElement).closest('.pmenu, [aria-haspopup]')) this.closeMenu() })
   }
 
@@ -120,14 +122,32 @@ export class HomeView {
     this.host.querySelector('#hm-sub')!.textContent = n === 0
       ? 'Nothing here yet. A project is a folder with its own window.'
       : `${n} project${n === 1 ? '' : 's'}. ${this.strip.working.length} working, ${this.strip.needs.length} waiting for you.`
+    this.host.querySelector('#hm-strip')!.innerHTML = this.stripHTML()
+    this.renderShelves()
+  }
+
+  // Needs you and Doing now across projects. Allow once answers a permission ask in place, only while its session is live.
+  private stripHTML(): string {
     const needs = this.strip.needs
     const work = this.strip.working
-    const row = (r: { slug: string; name: string; title: string }, btn: string) =>
-      `<div class="hm-srow"><span class="hm-lnk">${esc(r.name)}</span><span class="txt">${esc(r.title)}</span><button class="pbtn sm" type="button" data-act="open" data-slug="${esc(r.slug)}">${btn}</button></div>`
-    this.host.querySelector('#hm-strip')!.innerHTML = `<section class="hm-strip${needs.length ? ' need' : ''}" aria-label="What needs you across projects">
-      <div><h2>${icon('bell', 16)}Needs you <span class="pbd need">${needs.length}</span></h2>${needs.map((r) => row(r, 'Open')).join('') || '<div class="hm-calm">Nothing waits for you. Enjoy the quiet.</div>'}</div>
-      <div><h2>${icon('spark', 16)}Doing now <span class="pbd work">${work.length}</span></h2>${work.map((r) => row(r, 'Watch')).join('') || '<div class="hm-calm">No agent is working. Agents arrive in a later update.</div>'}</div></section>`
-    this.renderShelves()
+    const open = (r: StripRow, label: string) => `<button class="pbtn sm" type="button" data-act="open" data-slug="${esc(r.slug)}" aria-label="${label} ${esc(r.name)}: ${esc(r.title)}">${label}</button>`
+    const need = (r: StripRow) => `<div class="hm-srow"><span class="hm-lnk">${esc(r.name)}</span><span class="txt" title="${esc(r.title)}">${esc(r.title)}</span>${r.askId ? `<button class="pbtn sm pri" type="button" data-act="allow" data-slug="${esc(r.slug)}" data-ask="${esc(r.askId)}" aria-label="Allow once in ${esc(r.name)}: ${esc(r.title)}">Allow once</button>` : ''}${open(r, 'Open')}</div>`
+    const doing = (r: StripRow) => `<div class="hm-srow"><span class="hm-lnk">${esc(r.name)}</span><span class="txt" title="${esc(r.now)}">${esc(r.title)}${r.now ? ' · ' + esc(r.now) : ''}</span><span class="hm-cost">$${r.cost.toFixed(2)}</span>${open(r, 'Watch')}</div>`
+    return `<section class="hm-strip${needs.length ? ' need' : ''}" aria-label="What needs you across projects">
+      <div><h2>${icon('bell', 16)}Needs you <span class="pbd need">${needs.length}</span></h2>${needs.map(need).join('') || '<div class="hm-calm">Nothing waits for you. Enjoy the quiet.</div>'}</div>
+      <div><h2>${icon('spark', 16)}Doing now <span class="pbd work">${work.length}</span></h2>${work.map(doing).join('') || '<div class="hm-calm">No agent is working right now.</div>'}</div></section>`
+  }
+
+  // the strip changes while the window is idle: main says so, and only the strip is redrawn
+  async refreshStrip(): Promise<void> {
+    if (!this.state) return
+    this.strip = await this.api.projectsStrip().catch(() => this.strip)
+    const n = this.state.projects.length
+    const sub = this.host.querySelector('#hm-sub')
+    if (sub && n) sub.textContent = `${n} project${n === 1 ? '' : 's'}. ${this.strip.working.length} working, ${this.strip.needs.length} waiting for you.`
+    const host = this.host.querySelector('#hm-strip')!
+    if (host.contains(document.activeElement)) return // do not pull a button from under the keyboard
+    host.innerHTML = this.stripHTML()
   }
 
   private cardHTML(p: ProjectInfo, q: string): string {
@@ -251,6 +271,7 @@ export class HomeView {
     const id = el.dataset.id ?? ''
     switch (el.dataset.act) {
       case 'open': void this.open(slug); break
+      case 'allow': void this.api.stripAllow(slug, el.dataset.ask ?? '').then((ok) => { this.say(ok ? 'Allowed once.' : 'That request is no longer waiting. Open the project to see where it stands.'); void this.refreshStrip() }); break
       case 'newproject': this.newProject(); break
       case 'fold': {
         const sh = this.state?.layout.shelves.find((s) => s.id === id)

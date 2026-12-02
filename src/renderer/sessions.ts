@@ -5,10 +5,10 @@ import { EFFORTS, MODELS, loginChip, type ClaudeSettingsDto, type PermMode, type
 import { esc, renderMarkdown } from '../shared/markdown'
 import { icon } from './icons'
 import { ago } from './projects'
+import { BoardUI, usd, type Sub } from './board'
+import type { AskDecision } from '../shared/claude'
 
-type Sub = 'chat' | 'agents' | 'kanban'
 const MODE_LABEL: Record<PermMode, string> = { plan: 'Plan first (nothing changes until you approve)', default: 'Ask before each action', acceptEdits: 'Accept file edits, ask for the rest' }
-const usd = (n: number) => '$' + (n < 1 ? n.toFixed(4) : n.toFixed(2))
 const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`)
 const isTyping = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input,textarea,select,[contenteditable],.cm-editor,.term')
 
@@ -28,6 +28,8 @@ export class SessionsView {
   private chord = false
   private loaded = false
   private settings: ClaudeSettingsDto | null = null
+  private board!: BoardUI
+  private selToken = 0
   private q: <T extends HTMLElement>(s: string) => T
 
   constructor(private root: HTMLElement, private api: UrusApi, private slug: string) {
@@ -36,8 +38,9 @@ export class SessionsView {
       <div class="subbar"><div class="utabs" role="tablist" aria-label="Sessions views">
         <button role="tab" id="st-chat" aria-selected="true">${icon('chat', 16)}Chat</button>
         <button role="tab" id="st-agents" aria-selected="false">${icon('spark', 16)}Agents</button>
-        <button role="tab" id="st-kanban" aria-selected="false">${icon('board', 16)}Kanban</button></div>
+        <button role="tab" id="st-kanban" aria-selected="false">${icon('board', 16)}Kanban<span class="bd need" id="ss-kn" hidden></span></button></div>
         <div class="pulse" id="ss-pulse"></div></div>
+      <div class="studio" id="ss-studio" aria-label="At their desks"></div>
       <div class="chat" id="ss-chat">
         <aside class="slist" aria-label="Chats">
           <div class="hd"><span>Chats</span><button class="ib" id="ss-new" aria-label="New chat" title="New chat">${icon('plus', 16)}</button></div>
@@ -51,8 +54,19 @@ export class SessionsView {
             <div class="chints"><span><kbd>i</kbd> to type</span><span><kbd>Shift+Enter</kbd> new line</span><span><kbd>Esc</kbd> leave the box</span><span><kbd>y</kbd> <kbd>a</kbd> <kbd>n</kbd> answer a request</span><span id="ss-who"></span></div></div>
         </div>
       </div>
-      <div class="calm" id="ss-soon" hidden></div></div>`
+      <div class="apane" id="ss-agents" hidden></div>
+      <div class="wall" id="ss-kanban" hidden></div>
+      <div id="ss-drawer"></div>
+      <div class="ss-toast" id="ss-toast" role="status" hidden></div></div>`
     this.q = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!
+    this.board = new BoardUI(root, api, slug, {
+      say: (m) => this.say(m),
+      goto: (s) => this.setSub(s),
+      answer: (id, d, note) => this.answerAsk(id, d, note),
+      brain: () => this.brain(),
+      changed: () => this.boardChanged(),
+      focusChat: () => this.q('#ss-in').focus(),
+    })
     this.q('#ss-new').onclick = () => void this.newChat()
     this.q('#ss-arch').onclick = () => { this.showArchived = !this.showArchived; this.renderList() }
     for (const s of ['chat', 'agents', 'kanban'] as const) this.q(`#st-${s}`).onclick = () => this.setSub(s)
@@ -74,7 +88,7 @@ export class SessionsView {
     })
     document.addEventListener('keydown', (e) => this.keys(e)) // on the document: after a click on the page background focus is on <body>
     api.onClaudeUpdate((s) => this.onUpdate(s))
-    api.onClaudeSessions((r) => { this.rows = r; this.renderList() })
+    api.onClaudeSessions((r) => { this.rows = r; this.renderList(); this.board.renderAll(); this.renderPulse() })
   }
 
   // ---- loading ----
@@ -87,15 +101,21 @@ export class SessionsView {
       const first = this.rows.find((x) => !x.archived)
       if (first) await this.select(first.id); else await this.newChat()
     } else if (this.cur) { const o = await this.api.claudeOpen(this.slug, this.cur); if (o.kind === 'ok') this.snap = o.value } // fresh cap and mode after Settings
+    await this.board.load()
     this.renderList()
     this.renderAll()
   }
 
   private async select(id: string): Promise<void> {
     const inp = this.q<HTMLTextAreaElement>('#ss-in')
-    if (this.cur) this.drafts.set(this.cur, inp.value)
+    const token = ++this.selToken
     const r = await this.api.claudeOpen(this.slug, id)
+    if (token !== this.selToken) return // a newer selection won; its result is the one to show
     if (r.kind !== 'ok') { this.say(r.message); return }
+    // The draft is saved only now, after the await: what was typed while the chat loaded belongs to the chat that was showing
+    // (or, before the first chat exists, is carried into it). Saving before the await lost those keystrokes.
+    if (this.cur) this.drafts.set(this.cur, inp.value)
+    else if (inp.value && !this.drafts.has(id)) this.drafts.set(id, inp.value)
     this.cur = id
     this.snap = r.value
     this.els.clear()
@@ -120,7 +140,9 @@ export class SessionsView {
 
   private onUpdate(s: SessionSnap): void {
     const row = this.rows.find((r) => r.id === s.id)
+    const was = row?.badge
     if (row) { row.badge = s.badge; row.title = s.title; this.renderList() }
+    if (row && was !== row.badge) { this.board.renderAll(); this.renderPulse() }
     if (s.id !== this.cur) return
     for (const it of s.state.items) {
       if (it.k === 'ask' && it.status === 'pending' && !this.seenAsks.has(it.id)) {
@@ -138,6 +160,7 @@ export class SessionsView {
     }
     this.snap = s
     this.renderAll()
+    this.board.renderStudio()
   }
 
   // ---- actions ----
@@ -157,6 +180,10 @@ export class SessionsView {
 
   private async answer(askId: string, d: 'allow' | 'always' | 'deny'): Promise<void> {
     const note = d === 'deny' ? this.root.querySelector<HTMLInputElement>(`[data-note="${askId}"]`)?.value : undefined
+    return this.answerAsk(askId, d, note)
+  }
+
+  private async answerAsk(askId: string, d: AskDecision, note?: string): Promise<void> {
     const r = await this.api.claudeAnswer(this.slug, askId, d, note)
     if (r.kind !== 'ok' || !r.value) this.say('That request is no longer waiting.')
   }
@@ -165,18 +192,40 @@ export class SessionsView {
     this.sub = s
     for (const k of ['chat', 'agents', 'kanban'] as const) this.q(`#st-${k}`).setAttribute('aria-selected', String(k === s))
     this.q('#ss-chat').hidden = s !== 'chat'
-    const soon = this.q('#ss-soon')
-    soon.hidden = s === 'chat'
-    if (s !== 'chat') {
-      soon.innerHTML = `<span class="ic">${icon(s === 'agents' ? 'spark' : 'board', 24)}</span><h2>${s === 'agents' ? 'Agents' : 'Kanban'} arrive in the next update</h2><p>Your chat keeps working meanwhile. Ask Claude in the Chat tab; plans, agents and cards will show up here once they exist.</p><button class="btn" id="ss-back">${icon('chat', 16)}Back to chat</button>`
-      this.q('#ss-back').onclick = () => { this.setSub('chat'); this.q('#st-chat').focus() }
-    }
+    this.q('#ss-agents').hidden = s !== 'agents'
+    this.q('#ss-kanban').hidden = s !== 'kanban'
+    this.board.renderAll()
+  }
+
+  // what the brain (the chat) is doing, for the presence strip and the Agents floor
+  private brain(): { state: 'working' | 'need' | 'idle'; now: string } {
+    if (this.board.snap?.asks.some((a) => !a.cardId) || this.rows.some((r) => r.badge === 'need')) return { state: 'need', now: '' }
+    if (!this.rows.some((r) => r.badge === 'work')) return { state: 'idle', now: '' }
+    const items = this.snap?.state.items ?? []
+    const tool = [...items].reverse().find((i) => i.k === 'tool' && i.status === 'running')
+    return { state: 'working', now: tool?.k === 'tool' ? tool.summary : 'Thinking' }
+  }
+
+  // The board changed: the header counters, the Kanban badge and the plan and agent objects at the end of the chat follow it.
+  private boardChanged(): void {
+    this.renderPulse()
+    this.renderFeed()
+    const need = this.board.needs
+    const kn = this.q('#ss-kn')
+    kn.hidden = need === 0
+    kn.textContent = String(need)
+    const inp = this.q<HTMLTextAreaElement>('#ss-in')
+    const fresh = this.board.snap?.asks.find((a) => a.cardId && !this.seenAsks.has(a.id))
+    if (fresh) { this.seenAsks.add(fresh.id); if (inp.value === '' && document.activeElement === inp) inp.blur() } // so y, a and n reach the request
   }
 
   private keys(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey || this.root.offsetParent === null) return // not while another tab is showing
+    if (e.key === 'Escape' && this.board.closeDrawer()) { e.preventDefault(); return }
     if (isTyping(e.target) || document.querySelector('.hm-scrim,.scrim')) return
     const k = e.key
+    // A draft in the box means these keys are somebody typing after focus slipped to the page: never treat them as commands.
+    if (this.q<HTMLTextAreaElement>('#ss-in').value.trim() !== '') { this.chord = false; return }
     if (this.chord) {
       this.chord = false
       const to = ({ c: 'chat', a: 'agents', k: 'kanban' } as Record<string, Sub>)[k]
@@ -184,8 +233,12 @@ export class SessionsView {
       return
     }
     if (k === 'g') { this.chord = true; setTimeout(() => (this.chord = false), 900); return }
+    if (k === 'N') { e.preventDefault(); this.board.gonext(); return }
+    if (k === 'p' && this.board.approvePlan()) { e.preventDefault(); return }
     const ask = this.snap?.state.items.find((i) => i.k === 'ask' && i.status === 'pending')
-    if (ask && (k === 'y' || k === 'a' || k === 'n')) { e.preventDefault(); void this.answer(ask.id, k === 'y' ? 'allow' : k === 'a' ? 'always' : 'deny'); return }
+    const wask = ask ? undefined : this.board.snap?.asks.find((a) => a.cardId)
+    const pending = ask?.id ?? wask?.id
+    if (pending && (k === 'y' || k === 'a' || k === 'n')) { e.preventDefault(); void this.answer(pending, k === 'y' ? 'allow' : k === 'a' ? 'always' : 'deny'); return }
     if (k === 'i' && this.sub === 'chat') { e.preventDefault(); this.q('#ss-in').focus() }
   }
 
@@ -228,8 +281,9 @@ export class SessionsView {
 
   private renderPulse(): void {
     const s = this.snap
-    const working = this.rows.filter((r) => r.badge === 'work').length
-    const need = this.rows.reduce((n, r) => n + (r.badge === 'need' ? 1 : 0), 0)
+    const working = this.rows.filter((r) => r.badge === 'work').length + this.board.working
+    const need = this.board.snap ? this.board.needs : this.rows.reduce((n, r) => n + (r.badge === 'need' ? 1 : 0), 0)
+    const review = this.board.review
     const key = s?.state.keySource ?? ''
     const chip = loginChip(key, this.settings?.mode ?? 'login')
     const bad = !!s?.state.items.some((i) => i.k === 'notice' && i.level === 'error' && i.text.includes(SIGN_IN_HINT))
@@ -239,12 +293,15 @@ export class SessionsView {
     this.q('#ss-pulse').innerHTML = [
       working ? `<span class="spl">${icon('spark', 14)}<i class="eq"><b></b><b></b><b></b></i>${working} working</span>` : '<span class="spl">No sessions running</span>',
       need ? `<button class="spl need" id="ss-need">${icon('alert', 14)}${need} need${need > 1 ? '' : 's'} you</button>` : '',
+      review ? `<button class="spl" id="ss-rev">${icon('check', 14)}${review} to review</button>` : '',
       s?.state.rate ? `<span class="spl warn">${esc(s.state.rate)}</span>` : '',
       `<span class="spl" title="Spent in this chat and its budget">${icon('spark', 14)}<b>${usd(cost)}</b> of ${usd(cap)}<span class="meter" role="meter" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${cost.toFixed(4)}" aria-label="Budget used"><i style="transform:scaleX(${Math.min(1, cost / cap)})"></i></span></span>`,
       `<span class="login${bad ? ' bad' : ''}" title="Urus never reads or stores your login. Claude Code handles it. Change it in Settings.">${icon('shield', 14)}${esc(chip)}${acct}</span>`,
     ].join('')
     const n = this.root.querySelector<HTMLElement>('#ss-need')
-    if (n) n.onclick = () => this.root.querySelector<HTMLElement>('[data-ans="allow"]')?.focus()
+    if (n) n.onclick = () => this.board.gonext()
+    const rv = this.root.querySelector<HTMLElement>('#ss-rev')
+    if (rv) rv.onclick = () => this.setSub('kanban')
     this.q('#ss-who').textContent = `Replies run on: ${chip}`
   }
 
@@ -271,11 +328,13 @@ export class SessionsView {
     const want = run ? 'stop' : 'send'
     if (act.dataset.k !== want) {
       act.dataset.k = want
+      const had = act.contains(document.activeElement) // the swapped button held focus: hand it to the box, not to the page
       act.innerHTML = run
         ? `<button class="btn pri" id="ss-stop">${icon('stop', 16)}Stop</button>`
         : `<button class="btn pri" id="ss-send">${icon('send', 16)}Send<kbd>Enter</kbd></button>`
       const b = act.querySelector<HTMLElement>('button')!
       b.onclick = () => { if (run) void this.stop(); else void this.send() }
+      if (had) this.q<HTMLTextAreaElement>('#ss-in').focus()
     }
   }
 
@@ -296,7 +355,14 @@ export class SessionsView {
       if (e.sig !== sig) { e.el.innerHTML = html; e.sig = sig }
       order.push(e.el)
     })
-    if (items.length === 0) {
+    const tail = this.board.chatTail()
+    for (const t of tail) {
+      let e = this.els.get(t.id)
+      if (!e) { e = { el: document.createElement('div'), sig: '' }; e.el.dataset.iid = t.id; this.els.set(t.id, e) }
+      if (e.sig !== t.html) { e.el.innerHTML = t.html; e.sig = t.html }
+      order.push(e.el)
+    }
+    if (items.length === 0 && tail.length === 0) {
       const ok = this.settings?.mode === 'key' ? '' : ' It uses your own Claude Code login.'
       const hint = document.createElement('div')
       hint.className = 'calm'

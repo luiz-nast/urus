@@ -1,0 +1,108 @@
+// Handlers of the urus_board MCP tools. The brain proposes; Urus checks every field here and owns the transitions.
+import { addCard, applyEvent, find, STATUSES, type Board, type Evidence, type Status } from '../../shared/board'
+import { checkMold, validMoldName } from '../../shared/molds'
+import { MODELS } from '../../shared/claude'
+import type { BoardService } from './service'
+
+export type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
+const ok = (text: string): ToolResult => ({ content: [{ type: 'text', text }] })
+const bad = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const text = (v: unknown, min: number, max: number): string | null => (typeof v === 'string' && v.trim().length >= min && v.trim().length <= max ? v.trim() : null)
+export const MAX_CARDS = 200
+
+function evidenceList(v: unknown, min: number): Evidence[] | string {
+  if (!Array.isArray(v) || v.length < min || v.length > 5) return min ? 'evidence needs 1 to 5 entries: { command, output }' : 'evidence has at most 5 entries'
+  const out: Evidence[] = []
+  for (const e of v) {
+    if (!isObj(e)) return 'each evidence entry is { command, output }'
+    const command = text(e.command, 1, 300)
+    const output = typeof e.output === 'string' ? e.output.slice(0, 800) : null
+    if (command === null || output === null) return 'each evidence entry needs a command (up to 300 characters) and an output (text, up to 800)'
+    out.push({ command, output, ok: e.ok !== false, at: Date.now() })
+  }
+  return out
+}
+
+export function boardTools(svc: BoardService, o: { moldExists(name: string): boolean }) {
+  const guard = (f: () => ToolResult): ToolResult => { try { return f() } catch (e) { return bad(e instanceof Error ? e.message : String(e)) } }
+  return {
+    board_list: (i: unknown): ToolResult => guard(() => {
+      const f = isObj(i) ? i.status : undefined
+      if (f !== undefined && !STATUSES.includes(f as Status)) return bad(`status is one of ${STATUSES.join(', ')}`)
+      const cards = svc.board.cards.filter((c) => f === undefined || c.status === f)
+      return ok(JSON.stringify(cards.map((c) => ({ id: c.id, title: c.title, status: c.status, agent: c.agent, costUsd: c.costUsd, dependsOn: c.dependsOn, plan: c.proposed })), null, 1))
+    }),
+
+    card_create: (i: unknown): ToolResult => guard(() => {
+      if (!isObj(i)) return bad('Send an object')
+      const title = text(i.title, 1, 120)
+      const goal = text(i.goal, 1, 2000)
+      if (title === null) return bad('title is required (up to 120 characters)')
+      if (goal === null) return bad('goal is required (up to 2000 characters)')
+      const acceptance = i.acceptance === undefined ? [] : i.acceptance
+      if (!Array.isArray(acceptance) || acceptance.length > 10 || acceptance.some((a) => text(a, 1, 300) === null)) return bad('acceptance is a list of up to 10 checks, each up to 300 characters')
+      const agent = i.agent === undefined || i.agent === '' ? '' : i.agent
+      if (agent !== '' && !validMoldName(agent)) return bad('agent must be the name of a mold (lowercase letters, digits, hyphens)')
+      const model = i.model === undefined ? '' : i.model
+      if (model !== '' && !MODELS.includes(model as never)) return bad(`model is one of ${MODELS.join(', ')}`)
+      const dep = i.dependsOn === undefined ? [] : i.dependsOn
+      if (!Array.isArray(dep) || dep.length > 10 || dep.some((d) => typeof d !== 'string' || !svc.board.cards.some((c) => c.id === d))) return bad('dependsOn lists ids of existing cards')
+      if (svc.board.cards.length >= MAX_CARDS) return bad(`The board holds at most ${MAX_CARDS} cards`)
+      const c = svc.mutate((b) => addCard(b, { title, goal, acceptance: (acceptance as string[]).map((a) => a.trim()), agent: agent as string, model: model as string, dependsOn: dep as string[] }, 'orchestrator'))
+      return ok(`Created ${c.id} in the Inbox as part of a plan. The owner approves the plan before anything runs.`)
+    }),
+
+    // note and evidence only: status never changes through this tool
+    card_update: (i: unknown): ToolResult => guard(() => {
+      if (!isObj(i) || typeof i.id !== 'string') return bad('id is required')
+      const note = i.note === undefined ? null : text(i.note, 1, 500)
+      if (i.note !== undefined && note === null) return bad('note is up to 500 characters')
+      let ev: Evidence[] = []
+      if (i.evidence !== undefined) { const r = evidenceList(i.evidence, 0); if (typeof r === 'string') return bad(r); ev = r }
+      if (note === null && ev.length === 0) return bad('Send a note, evidence, or both')
+      svc.mutate((b) => {
+        const c = find(b, i.id as string)
+        if (note) c.notes.push(`Brain: ${note}`)
+        c.evidence = [...c.evidence, ...ev].slice(-5)
+        c.updated = Date.now()
+      })
+      return ok(`Updated ${i.id}`)
+    }),
+
+    // a card leaves Doing only with evidence
+    card_request_review: (i: unknown): ToolResult => guard(() => {
+      if (!isObj(i) || typeof i.id !== 'string') return bad('id is required')
+      const ev = evidenceList(i.evidence, 1)
+      if (typeof ev === 'string') return bad(ev)
+      const summary = typeof i.summary === 'string' ? i.summary.slice(0, 2000) : ''
+      svc.mutate((b: Board) => {
+        const c = find(b, i.id as string)
+        if (c.status !== 'doing') throw new Error(`${c.id} is ${c.status}. Only a card that is Doing can go to Review.`)
+        applyEvent(b, c.id, { t: 'review', evidence: ev, summary })
+      })
+      return ok(`${i.id} is in Review with ${ev.length} piece${ev.length === 1 ? '' : 's'} of evidence. The owner accepts it or sends it back.`)
+    }),
+
+    // permission_policy "always_ask" is set on the server config, so the owner sees this call before it runs
+    agent_propose: (i: unknown): ToolResult => guard(() => {
+      if (!isObj(i)) return bad('Send an object')
+      const r = checkMold({ name: i.name, description: i.description, model: i.model, tools: i.tools, prompt: i.prompt })
+      if (!r.ok) return bad(r.message)
+      if (o.moldExists(r.mold.name)) return bad(`There is already an agent called ${r.mold.name}. Pick another name.`)
+      if (svc.board.molds.some((m) => m.name === r.mold.name)) return bad(`${r.mold.name} is already proposed`)
+      if (svc.board.molds.length >= 5) return bad('Five proposals already wait for the owner')
+      svc.mutate((b) => { b.molds.push({ name: r.mold.name, description: r.mold.description, tools: r.mold.tools, model: r.mold.model, prompt: r.mold.prompt, at: Date.now() }) })
+      return ok(`Proposed ${r.mold.name}. It is written to .claude/agents only after the owner approves it.`)
+    }),
+  }
+}
+export type BoardTools = ReturnType<typeof boardTools>
+
+export const BRAIN_PROMPT = [
+  'You work inside Urus, which keeps a kanban board for this project. Plan with the urus_board tools:',
+  '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, optionally agent = a mold name and model). Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
+  '- The owner approves the plan, then Urus runs one worker per card. You do not start or move cards. card_update adds a note or evidence; card_request_review needs evidence (command and output).',
+  '- agent_propose proposes a new agent; the owner approves it before it exists. Use agents that already exist when they fit.',
+].join('\n')

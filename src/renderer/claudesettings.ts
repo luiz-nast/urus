@@ -20,6 +20,7 @@ export async function openClaudeSettings(api: UrusApi, inProject: boolean, onSav
     ${cur.hasKey ? '<label class="hm-f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="rmkey"> Remove the saved key</label>' : ''}
     <label class="hm-f">Budget per chat, in dollars<span class="hint2">A chat stops when it has spent this much. Default for every project.</span><input class="pin" type="number" name="budget" min="0.1" max="1000" step="0.1" value="${cur.budgetDefault}"></label>
     ${inProject ? `<label class="hm-f">Budget for this project<span class="hint2">Leave empty to use the default.</span><input class="pin" type="number" name="pbudget" min="0.1" max="1000" step="0.1" value="${cur.projectBudget ?? ''}" placeholder="${esc(String(cur.budgetDefault))}"></label>` : ''}
+    ${inProject ? `<label class="hm-f">Budget per card, in dollars<span class="hint2">A worker on one Kanban card stops when it has spent this much. Default 2.</span><input class="pin" type="number" name="cbudget" min="0.1" max="1000" step="0.1" value="${cur.cardBudget ?? 2}"></label>` : ''}
     <p class="hm-err" role="alert"></p>
     <div class="hm-acts"><span class="pgrow"></span><button class="pbtn" type="button" data-close>Cancel</button><button class="pbtn pri" type="submit" data-first>${icon('check', 16)}Save</button></div></form>`
   const close = () => { scrim.remove(); document.removeEventListener('keydown', keys, true); if (back?.isConnected) back.focus() }
@@ -44,7 +45,7 @@ export async function openClaudeSettings(api: UrusApi, inProject: boolean, onSav
       mode: f.get('mode') === 'key' ? 'key' : 'login',
       ...(f.get('rmkey') ? { apiKey: null } : key ? { apiKey: key } : {}),
       budgetDefault: num('budget') ?? cur.budgetDefault,
-      ...(inProject ? { projectBudget: num('pbudget') } : {}),
+      ...(inProject ? { projectBudget: num('pbudget'), cardBudget: num('cbudget') } : {}),
     })
     if (r.kind === 'error') { scrim.querySelector('.hm-err')!.textContent = r.message; return }
     close()

@@ -16,7 +16,15 @@ import { WindowRegistry } from './windows'
 import { validSlug, type CreateInput, type LayoutOp } from '../shared/projects'
 import { ClaudeSettings } from './claude/settings'
 import { SessionManager } from './claude/manager'
-import { readBudget, writeBudget } from './claude/meta'
+import { readBudget, readCardBudget, readMoldsOff, SessionMetaStore, writeBudget, writeCardBudget, writeMoldsOff } from './claude/meta'
+import { BoardService, boardFile } from './board/service'
+import { ProjectRunner } from './board/runner'
+import { BOARD_ALLOWED, buildBoardServer } from './board/mcp'
+import { BRAIN_PROMPT, boardTools } from './board/tools'
+import { listMolds, saveMold } from './molds'
+import { accept, approve, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
+import { validMoldName } from '../shared/molds'
+import { readFileSync } from 'node:fs'
 import { MODELS, EFFORTS, type AskDecision, type ClaudeSettingsInput } from '../shared/claude'
 
 const FONT_KEYS: Record<string, 'in' | 'out' | 'reset'> = { '+': 'in', '=': 'in', '-': 'out', _: 'out', '0': 'reset' }
@@ -35,6 +43,7 @@ interface WinState {
   workspace: string
   term: Terminal
   closeAllowed: boolean
+  title: string
   answerTimer: NodeJS.Timeout | null
   search: { cancelled: boolean } | null
 }
@@ -158,7 +167,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     },
   })
   ipcMain.handle('projectsState', () => projects.state())
-  ipcMain.handle('projectsStrip', () => projects.strip())
+  ipcMain.handle('projectsStrip', () => homeStrip())
   ipcMain.handle('layoutApply', (_e, op: unknown) => {
     if (!op || typeof op !== 'object' || typeof (op as LayoutOp).op !== 'string') return { kind: 'error', message: 'Invalid request' }
     try { return projects.apply(op as LayoutOp) } catch (e) { return { kind: 'error', message: msg(e) } }
@@ -212,8 +221,93 @@ if (!app.requestSingleInstanceLock({ paths })) {
     ? join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe')
     : undefined
   const projectWin = (slug: string) => [...states.values()].find((s) => s.project?.slug === slug && !s.win.isDestroyed())
+  // ---- Agents and Kanban: one board service and one sequential runner per project ----
+  type Zod = typeof import('zod')
+  let zodMod: Zod | null = null
+  const boards = new Map<string, BoardService>()
+  const runners = new Map<string, ProjectRunner>()
+  let workers = 0
+  const home = app.getPath('home')
+  const boardOf = (slug: string): BoardService => {
+    let b = boards.get(slug)
+    if (!b) {
+      b = new BoardService(projectDir(projectsRoot, slug))
+      b.on('change', () => pushBoard(slug))
+      boards.set(slug, b)
+    }
+    return b
+  }
+  const dirOf = (slug: string) => projectDir(projectsRoot, slug)
+  const moldList = (slug: string) => listMolds(dirOf(slug), home, readMoldsOff(dirOf(slug)))
+  const asksOf = (slug: string): AskDto[] => claude.asks.list(slug).map((a) => ({ id: a.id, sessionId: a.sessionId, cardId: a.cardId ?? null, tool: a.tool, title: a.title, detail: a.detail, at: a.at }))
+  const diffStat = (dir: string, files: string[]) => new Promise<string>((resolve) => {
+    const run = (args: string[], done: (out: string) => void) => execFile('git', args, { cwd: dir, windowsHide: true, timeout: 15_000, maxBuffer: 1 << 20 }, (_e, out) => done(String(out ?? '').trim()))
+    // an untracked new file has no diff yet: say so instead of showing nothing
+    run(['diff', '--stat', '--', ...files], (d) => (d ? resolve(d) : run(['status', '--short', '--', ...files], (s) => resolve(s.split('\n').map((l) => l.replace(/^\?\? /, 'new file ')).join('\n')))))
+  })
+  const runnerOf = (slug: string): ProjectRunner => {
+    let r = runners.get(slug)
+    if (!r) {
+      const dir = dirOf(slug)
+      const meta = new SessionMetaStore(dir)
+      r = new ProjectRunner({
+        slug, dir, svc: boardOf(slug),
+        query: (p) => sdkMod!.query(p),
+        base: () => ({ env: claudeSettings.env(process.env), settingSources: ['user', 'project', 'local'], ...(claudeExe ? { pathToClaudeCodeExecutable: claudeExe } : {}) }),
+        ask: (cardId, tool, input, o) => claude.workerAsk(slug, cardId, tool, input, o),
+        budget: () => readCardBudget(dir),
+        moldNames: () => moldList(slug).map((m) => m.name),
+        diffStat: (files) => diffStat(dir, files),
+        session: { get: (c) => meta.cardSession(c), set: (c, id) => meta.setCardSession(c, id) },
+        canStart: () => claude.hasSlot(),
+        onWorkers: (n) => { workers += n },
+      })
+      runners.set(slug, r)
+    }
+    return r
+  }
+  const snapOf = (slug: string): BoardSnap => {
+    const svc = boardOf(slug)
+    const r = runners.get(slug)
+    return { cards: svc.board.cards, molds: svc.board.molds, asks: asksOf(slug), corrupt: svc.corrupt, running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length, cardCap: readCardBudget(dirOf(slug)) }
+  }
+  // pushes are debounced: a worker's tool use can fire many changes a second
+  const pushTimers = new Map<string, NodeJS.Timeout>()
+  function pushBoard(slug: string): void {
+    if (pushTimers.has(slug)) return
+    const t = setTimeout(() => {
+      pushTimers.delete(slug)
+      const w = projectWin(slug)
+      if (w) {
+        const snap = snapOf(slug)
+        w.win.webContents.send('board-update', snap)
+        const n = needsCount({ ...boardOf(slug).board }, snap.asks)
+        w.title = `${w.project!.name}${n ? ` (${n})` : ''} — Urus`
+        w.win.setTitle(w.title)
+      }
+      if (registry.home && !registry.home.isDestroyed()) registry.home.webContents.send('strip-changed')
+    }, 60)
+    t.unref?.()
+    pushTimers.set(slug, t)
+  }
+  // open projects use their live board; closed ones are read fresh from disk (a board that fails the check is skipped)
+  const homeStrip = () => {
+    const src = projects.state().projects.map((p) => {
+      let board: Board | null = null
+      if (projectWin(p.slug)) { const s = boardOf(p.slug); board = s.corrupt ? null : s.board } else {
+        try { const r = parseBoard(readFileSync(boardFile(dirOf(p.slug)), 'utf8')); if (r.ok) board = r.board } catch { /* no board */ }
+      }
+      return { slug: p.slug, name: p.name, board, asks: asksOf(p.slug) }
+    })
+    return buildStrip(src)
+  }
+  const boardServer = (slug: string) => {
+    if (!sdkMod || !zodMod) return undefined
+    return buildBoardServer(sdkMod, zodMod.z, boardTools(boardOf(slug), { moldExists: (n) => moldList(slug).some((m) => m.name === n) }))
+  }
+
   const claude = new SessionManager({
-    ready: async () => { await loadSdk() },
+    ready: async () => { await loadSdk(); zodMod ??= await import('zod') },
     query: (p) => sdkMod!.query(p),
     sdk: {
       listSessions: async (o) => (await loadSdk()).listSessions(o),
@@ -227,6 +321,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
     windowOpen: (slug) => projectWin(slug) !== undefined,
     push: (slug, ch, payload) => projectWin(slug)?.win.webContents.send(ch, payload),
     budget: (slug) => readBudget(projectDir(projectsRoot, slug)) ?? claudeSettings.view().budgetDefault,
+    board: { server: boardServer, allowed: BOARD_ALLOWED, disallowed: (slug) => moldList(slug).filter((m) => !m.on).map((m) => `Agent(${m.name})`), prompt: BRAIN_PROMPT },
+    workers: () => workers,
   })
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   // Every Claude call carries the slug of the window's own project and a session id; anything else is refused here.
@@ -257,7 +353,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   // settings: app-wide, plus this project's budget when asked from a project window
   ipcMain.handle('claudeSettingsGet', (e) => {
     const s = stateOf(e)
-    return { ...claudeSettings.view(), projectBudget: s?.project ? readBudget(projectDir(projectsRoot, s.project.slug)) : null }
+    return { ...claudeSettings.view(), projectBudget: s?.project ? readBudget(projectDir(projectsRoot, s.project.slug)) : null, cardBudget: s?.project ? readCardBudget(projectDir(projectsRoot, s.project.slug)) : null }
   })
   ipcMain.handle('claudeSettingsSave', (e, input: unknown) => {
     try {
@@ -266,10 +362,83 @@ if (!app.requestSingleInstanceLock({ paths })) {
       const pb = i.projectBudget
       if (s?.project && pb !== undefined && pb !== null && !(typeof pb === 'number' && pb >= 0.1 && pb <= 1000)) throw new Error('The budget must be between 0.10 and 1000 dollars')
       claudeSettings.save(i)
+      const cb = i.cardBudget
+      if (s?.project && cb !== undefined && cb !== null && !(typeof cb === 'number' && cb >= 0.1 && cb <= 1000)) throw new Error('The budget must be between 0.10 and 1000 dollars')
       if (s?.project && pb !== undefined) writeBudget(projectDir(projectsRoot, s.project.slug), pb)
+      if (s?.project && cb !== undefined) writeCardBudget(projectDir(projectsRoot, s.project.slug), cb)
       return { kind: 'ok', value: undefined }
     } catch (err) { return { kind: 'error', message: msg(err) } }
   })
+
+
+  // ---- board, molds and the home strip: every call names this window's own project ----
+  const boardIpc = <T>(ch: string, fn: (slug: string, ...a: unknown[]) => Promise<T> | T) =>
+    ipcMain.handle(ch, async (e, slug: unknown, ...a: unknown[]) => {
+      const s = stateOf(e)
+      if (!s?.project || !validSlug(slug) || s.project.slug !== slug) return { kind: 'error', message: 'The board is only available inside its project window' }
+      try { return { kind: 'ok', value: await fn(slug, ...a) } } catch (err) { return { kind: 'error', message: msg(err) } }
+    })
+  const CARD_ID = /^C-\d+$/
+  const cardId = (v: unknown): string => { if (typeof v !== 'string' || !CARD_ID.test(v)) throw new Error('Invalid card'); return v }
+  boardIpc('boardGet', (slug) => snapOf(slug))
+  boardIpc('boardAct', async (slug, act) => {
+    const a = (act && typeof act === 'object' ? act : {}) as Partial<BoardAct> & Record<string, unknown>
+    const svc = boardOf(slug)
+    const run = runnerOf(slug)
+    const kick = async () => { await loadSdk(); run.kick() }
+    switch (a.a) {
+      case 'approve': {
+        const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
+        if (ids.length === 0) throw new Error('Pick at least one card')
+        svc.mutate((b) => approve(b, ids))
+        await kick()
+        return `Plan approved. ${ids.length} card${ids.length === 1 ? ' is' : 's are'} Ready, ${ids[0]} starts now.`
+      }
+      case 'discard': { const n = svc.mutate((b) => discardPlan(b)); return `Plan discarded. ${n} card${n === 1 ? '' : 's'} removed.` }
+      case 'accept': { const id = cardId(a.id); svc.mutate((b) => accept(b, id)); return `${id} is Done.` }
+      case 'sendback': {
+        const id = cardId(a.id)
+        if (typeof a.note !== 'string') throw new Error('Tell the agent what to change')
+        svc.mutate((b) => sendBack(b, id, (a.note as string).slice(0, 2000)))
+        await kick()
+        return `${id} went back to Doing with your note.`
+      }
+      case 'retry': { const id = cardId(a.id); svc.mutate((b) => retry(b, id)); await kick(); return `${id} is Ready again and starts next.` }
+      case 'stop': { const id = cardId(a.id); if (!(await run.stop(id))) throw new Error(`${id} is not running`); return `Stopping ${id}.` }
+      case 'run': { await kick(); return svc.board.cards.some((c) => c.status === 'ready') ? 'Running the Ready cards one at a time.' : 'No card is Ready.' }
+      default: throw new Error('Invalid request')
+    }
+  })
+  boardIpc('moldsList', (slug) => moldList(slug))
+  boardIpc('moldSave', (slug, input, create) => {
+    const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+    const r = saveMold(dirOf(slug), { name: i.name, description: i.description, model: i.model, tools: i.tools, prompt: i.prompt }, create === true)
+    if (!r.ok) throw new Error(r.message)
+    pushBoard(slug)
+    return r.name
+  })
+  boardIpc('moldToggle', (slug, name, on) => {
+    if (!validMoldName(name)) throw new Error('Invalid agent name')
+    const dir = dirOf(slug)
+    const off = new Set(readMoldsOff(dir))
+    if (on === true) off.delete(name); else off.add(name)
+    writeMoldsOff(dir, [...off])
+  })
+  boardIpc('moldProposal', (slug, name, decision) => {
+    if (!validMoldName(name)) throw new Error('Invalid agent name')
+    const svc = boardOf(slug)
+    const p = svc.board.molds.find((m) => m.name === name)
+    if (!p) throw new Error('That proposal is gone')
+    if (decision === 'approve') {
+      const r = saveMold(dirOf(slug), p, true)
+      if (!r.ok) throw new Error(r.message)
+    } else if (decision !== 'reject') throw new Error('Invalid request')
+    svc.mutate((b) => { b.molds = b.molds.filter((m) => m.name !== name) })
+    return decision === 'approve' ? `${name} is saved in .claude/agents.` : `${name} was rejected.`
+  })
+  // Allow once from the home strip: only for a permission ask that is still pending in a live session
+  ipcMain.handle('stripAllow', (_e, slug: unknown, askId: unknown) => validSlug(slug) && typeof askId === 'string' && /^ask\d+$/.test(askId) && claude.answer(slug, askId, 'allow'))
+  claude.asks.on('change', (slug: string) => pushBoard(slug))
 
   const closeWindow = (s: WinState) => {
     if (s.answerTimer) clearTimeout(s.answerTimer)
@@ -314,13 +483,13 @@ if (!app.requestSingleInstanceLock({ paths })) {
     const wc = win.webContents
     const id = wc.id // webContents.id is gone once the window is destroyed
     const s: WinState = {
-      win, project, workspace, closeAllowed: false, answerTimer: null, search: null,
+      win, project, workspace, closeAllowed: false, title, answerTimer: null, search: null,
       term: new Terminal((ch, ...a) => { if (!win.isDestroyed()) wc.send(ch, ...a) }),
     }
     states.set(id, s)
     if (!project) registry.home = win // project windows are registered by projectOpen
 
-    wc.on('page-title-updated', (e) => { e.preventDefault(); win.setTitle(title) }) // the title is ours: "<project> — Urus"
+    wc.on('page-title-updated', (e) => { e.preventDefault(); win.setTitle(s.title) }) // the title is ours: "<project> — Urus"
     wc.setVisualZoomLevelLimits(1, 1).catch(() => {}) // rejects when the frame is already gone
     wc.on('before-input-event', (e, i) => {
       if (i.type === 'keyDown' && i.key === 'F12' && !i.control && !i.alt && !i.shift && !i.meta) {
@@ -379,12 +548,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
     })
     win.on('closed', () => {
       s.term.kill() // this window's shell only
-      if (project) claude.windowClosed(project.slug) // nobody is left to answer its permission asks
+      if (project) { claude.windowClosed(project.slug); runners.get(project.slug)?.halt() } // nobody is left to answer its permission asks
       if (s.search) s.search.cancelled = true
       states.delete(id)
       if (project) registry.forget(project.slug, win); else registry.clearHome(win)
     })
-    wc.once('did-finish-load', () => wc.send('open-paths', project ? [] : openPaths))
+    wc.once('did-finish-load', () => { wc.send('open-paths', project ? [] : openPaths); if (project) pushBoard(project.slug) })
     const query = project ? { project: project.slug } : undefined
     if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL + (project ? `?project=${project.slug}` : ''))
     else win.loadFile(join(__dirname, '../renderer/index.html'), query ? { query } : undefined)

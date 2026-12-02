@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Options, PermissionMode, SDKMessage, SDKSessionInfo, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { McpSdkServerConfigWithInstance, Options, PermissionMode, PermissionResult, SDKMessage, SDKSessionInfo, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk'
 import { askDetail, emptyChat, reduce, type ChatEvent, type ChatState } from '../../shared/chat'
 import { EFFORTS, MODELS, PERM_MODES, type AskDecision, type Badge, type Effort, type Model, type PermMode, type SessionRow, type SessionSnap } from '../../shared/claude'
 import { AskRegistry } from './asks'
@@ -30,6 +30,9 @@ export interface ManagerDeps {
   push(slug: string, channel: 'claude-update' | 'claude-sessions', payload: unknown): void
   budget(slug: string): number
   maxLive?: number
+  // the kanban: the urus_board server is attached to chat (orchestrator) sessions only
+  board?: { server(slug: string): McpSdkServerConfigWithInstance | undefined; allowed: string[]; disallowed(slug: string): string[]; prompt: string }
+  workers?(): number // live worker processes of the card runners; they count against the same cap
   idleMs?: number
   throttleMs?: number
 }
@@ -67,7 +70,8 @@ export class SessionManager {
 
   private store(slug: string): SessionMetaStore { let s = this.metas.get(slug); if (!s) this.metas.set(slug, (s = new SessionMetaStore(this.d.dirOf(slug)))); return s }
   private meta(slug: string, id: string): SessionMeta { return this.store(slug).get(id) ?? { created: Date.now(), started: false, mode: 'plan', model: 'opus', effort: 'high' } }
-  liveCount(): number { return this.live.size }
+  hasSlot(): boolean { return this.liveCount() < this.maxLive }
+  liveCount(): number { return this.live.size + (this.d.workers?.() ?? 0) }
 
   // ---- list, create, open ----
   async list(slug: string): Promise<SessionRow[]> {
@@ -152,16 +156,19 @@ export class SessionManager {
     const key = `${slug}/${id}`
     const have = this.live.get(key)
     if (have) { have.lastUsed = Date.now(); return have }
-    if (this.live.size >= this.maxLive) {
+    if (this.liveCount() >= this.maxLive) {
       // close the least recently used session that is neither replying nor waiting for an answer
       const idle = [...this.live.values()].filter((x) => !this.states.get(x.key)?.running && this.asks.count(x.slug, x.id) === 0).sort((a, b) => a.lastUsed - b.lastUsed)[0]
       if (!idle) throw new Error(`${this.maxLive} sessions are already working. Wait for one to finish, or stop it.`)
       this.closeLive(idle)
+      if (this.liveCount() >= this.maxLive) throw new Error(`${this.maxLive} sessions are already working. Wait for one to finish, or stop it.`)
     }
     const m = this.meta(slug, id)
     const input = new InputQueue()
     const ac = new AbortController()
     const l: Live = { key, slug, id, q: undefined as unknown as QueryLike, input, ac, lastUsed: Date.now(), closing: false, stderr: '' }
+    const board = this.d.board
+    const server = board?.server(slug)
     const options: Options = {
       cwd: this.d.dirOf(slug),
       model: m.model,
@@ -174,6 +181,12 @@ export class SessionManager {
       abortController: ac,
       stderr: (s) => { l.stderr = (l.stderr + s).slice(-1500) },
       canUseTool: (tool, inp, o) => this.canUse(slug, id, tool, inp, o),
+      ...(server && board ? {
+        mcpServers: { urus_board: server },
+        allowedTools: board.allowed,
+        disallowedTools: board.disallowed(slug),
+        systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: board.prompt },
+      } : {}),
       ...(m.started ? { resume: id } : { sessionId: id }),
       ...(this.d.exe ? { pathToClaudeCodeExecutable: this.d.exe } : {}),
     }
@@ -280,6 +293,14 @@ export class SessionManager {
     const r = await result
     this.apply(key, { t: 'askDone', id: askId, status: r.behavior === 'deny' ? 'denied' : r.updatedPermissions ? 'always' : 'allowed' })
     return r
+  }
+
+  // A permission ask of a card's worker: it waits in the same registry (home strip, Kanban queue) but belongs to the card, not to a chat.
+  workerAsk(slug: string, cardId: string, tool: string, input: Record<string, unknown>, o: { signal: AbortSignal; suggestions?: import('@anthropic-ai/claude-agent-sdk').PermissionUpdate[]; title?: string }): Promise<PermissionResult> {
+    if (!this.d.windowOpen(slug)) return Promise.resolve({ behavior: 'deny', message: 'The project window is closed, so nobody can approve this. Ask again when it is open.' })
+    const { id: askId, result } = this.asks.add({ slug, sessionId: `card:${cardId}`, cardId, tool, title: o.title ?? `Wants to use ${tool}`, detail: askDetail(tool, input), suggestions: o.suggestions, input })
+    o.signal.addEventListener('abort', () => this.asks.denyWhere((a) => a.id === askId, 'Cancelled.'), { once: true })
+    return result
   }
 
   // ---- state and pushes ----

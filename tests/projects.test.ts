@@ -227,10 +227,11 @@ describe('delete and opened', () => {
 
   test('strip reads board.json cards', async () => {
     await blank('b')
-    writeFileSync(join(root, 'b', '.urus', 'board.json'), JSON.stringify({ cards: [{ id: 'C1', title: 'Ask', col: 'needs' }, { id: 'C2', title: 'Run', col: 'doing' }, { id: 'C3', title: 'x', col: 'done' }] }))
+    const card = (id: string, status: string) => ({ id, title: id, goal: '', status, createdBy: 'human' })
+    writeFileSync(join(root, 'b', '.urus', 'board.json'), JSON.stringify({ v: 1, cards: [card('C-1', 'needs'), card('C-2', 'doing'), card('C-3', 'done')] }))
     const s = store.strip()
-    expect(s.needs.map((r) => r.card)).toEqual(['C1'])
-    expect(s.working.map((r) => r.card)).toEqual(['C2'])
+    expect(s.needs.map((r) => r.card)).toEqual(['C-1'])
+    expect(s.working.map((r) => r.card)).toEqual(['C-2'])
     writeFileSync(join(root, 'b', '.urus', 'board.json'), '{not json')
     expect(store.strip()).toEqual({ needs: [], working: [] })
   })

@@ -2,8 +2,9 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { join, win32 } from 'node:path'
 import {
   isReserved, slugify, validSlug,
-  type CreateInput, type CreateResult, type Layout, type LayoutOp, type LayoutResult, type ProjectInfo, type ProjectsState, type Shelf, type Strip, type StripRow,
+  type CreateInput, type CreateResult, type Layout, type LayoutOp, type LayoutResult, type ProjectInfo, type ProjectsState, type Shelf, type Strip,
 } from '../../shared/projects'
+import { buildStrip, parseBoard, type StripSource } from '../../shared/board'
 
 // ---- path guard: project paths are resolved only under <root>/<slug> ----
 export function projectDir(root: string, slug: unknown): string {
@@ -245,20 +246,16 @@ export class ProjectStore {
     } catch { /* a read-only folder still opens */ }
   }
 
-  // Cross-project strip: cards waiting for the owner and cards being worked on, from each .urus/board.json (written from P3 on).
+  // Cross-project strip for projects without a live board service (closed projects): from each .urus/board.json.
   strip(): Strip {
-    const out: Strip = { needs: [], working: [] }
+    const src: StripSource[] = []
     for (const p of this.state().projects) {
-      let cards: unknown
-      try { cards = (JSON.parse(readFileSync(join(this.root, p.slug, '.urus', 'board.json'), 'utf8')) as { cards?: unknown }).cards } catch { continue }
-      if (!Array.isArray(cards)) continue
-      for (const c of cards as { id?: unknown; title?: unknown; col?: unknown }[]) {
-        const row: StripRow = { slug: p.slug, name: p.name, card: String(c?.id ?? ''), title: String(c?.title ?? '') }
-        if (c?.col === 'needs') out.needs.push(row)
-        else if (c?.col === 'doing') out.working.push(row)
-      }
+      try {
+        const r = parseBoard(readFileSync(join(this.root, p.slug, '.urus', 'board.json'), 'utf8'))
+        if (r.ok) src.push({ slug: p.slug, name: p.name, board: r.board, asks: [] })
+      } catch { /* no board yet */ }
     }
-    return out
+    return buildStrip(src)
   }
 }
 

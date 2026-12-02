@@ -1,6 +1,8 @@
 import type { Eol } from './codec'
 import type { CreateInput, CreateResult, Layout, LayoutOp, LayoutResult, ProjectsState, ProjectWindowInfo, SearchResult, Strip } from './projects'
 import type { AskDecision, ClaudeResult, ClaudeSettingsDto, ClaudeSettingsInput, Effort, Model, PermMode, SessionRow, SessionSnap } from './claude'
+import type { BoardAct, BoardSnap } from './board'
+import type { MoldDto } from './molds'
 import type { ConnectionDto, ConnectionInput, QueryResult, SaveResult, SchemaResult, TestResult } from './db'
 
 export type ReadResult =
@@ -88,4 +90,14 @@ export interface UrusApi {
   claudeSettingsSave(input: ClaudeSettingsInput): Promise<ClaudeResult>
   onClaudeUpdate(cb: (snap: SessionSnap) => void): void
   onClaudeSessions(cb: (rows: SessionRow[]) => void): void
+  // Agents and Kanban (P3). Every call carries the window's project slug; main resolves everything under that project.
+  boardGet(slug: string): Promise<ClaudeResult<BoardSnap>>
+  boardAct(slug: string, act: BoardAct): Promise<ClaudeResult<string>> // the string says where the card went, for the toast
+  moldsList(slug: string): Promise<ClaudeResult<MoldDto[]>>
+  moldSave(slug: string, input: { name: string; description: string; model: string; tools: string[]; prompt: string }, create: boolean): Promise<ClaudeResult<string>>
+  moldToggle(slug: string, name: string, on: boolean): Promise<ClaudeResult>
+  moldProposal(slug: string, name: string, decision: 'approve' | 'reject'): Promise<ClaudeResult<string>>
+  stripAllow(slug: string, askId: string): Promise<boolean> // home strip: Allow once, only for an ask whose session is live
+  onBoardUpdate(cb: (snap: BoardSnap) => void): void
+  onStripChange(cb: () => void): void
 }

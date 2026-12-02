@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 import type { AskDecision } from '../../shared/claude'
 
-export interface Ask { id: string; slug: string; sessionId: string; tool: string; title: string; detail: string; at: number }
+export interface Ask { id: string; slug: string; sessionId: string; cardId?: string; tool: string; title: string; detail: string; at: number }
 interface Pending extends Ask { suggestions?: PermissionUpdate[]; input: Record<string, unknown>; resolve: (r: PermissionResult) => void }
 
 // Per-project registry of permission asks waiting for the owner. In memory only: an ask dies with its process.
@@ -49,7 +49,7 @@ export class AskRegistry extends EventEmitter {
   }
 
   list(slug?: string): Ask[] {
-    return [...this.pending.values()].filter((p) => !slug || p.slug === slug).map(({ id, slug: s, sessionId, tool, title, detail, at }) => ({ id, slug: s, sessionId, tool, title, detail, at }))
+    return [...this.pending.values()].filter((p) => !slug || p.slug === slug).map(({ id, slug: s, sessionId, cardId, tool, title, detail, at }) => ({ id, slug: s, sessionId, cardId, tool, title, detail, at }))
   }
 
   count(slug: string, sessionId?: string): number {

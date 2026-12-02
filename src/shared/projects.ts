@@ -28,8 +28,7 @@ export type SearchResult =
   | { kind: 'cancelled' }
   | { kind: 'error'; message: string }
 
-export interface StripRow { slug: string; name: string; card: string; title: string }
-export interface Strip { needs: StripRow[]; working: StripRow[] }
+export type { Strip, StripRow } from './board'
 export interface ProjectWindowInfo { slug: string; name: string; root: string }
 
 const RESERVED = /^(home|con|prn|aux|nul|com[1-9]|lpt[1-9])$/

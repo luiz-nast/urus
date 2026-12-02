@@ -1,0 +1,145 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { BoardService } from '../src/main/board/service'
+import { ProjectRunner, type RunnerDeps } from '../src/main/board/runner'
+import { addCard, approve, sendBack, type Card } from '../src/shared/board'
+
+type Step = SDKMessage | ((o: Options) => Promise<void> | void)
+interface Spec { steps: Step[]; hold?: Promise<void> }
+
+// A fake query(): the script for a card is chosen from the card id in the prompt.
+function harness(scripts: Record<string, Step[]>, over: Partial<RunnerDeps> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'urus-run-'))
+  const svc = new BoardService(dir)
+  const started: string[] = []
+  const calls: { prompt: string; options: Options }[] = []
+  let live = 0
+  let maxLive = 0
+  const sessions = new Map<string, string>()
+  const asks: { id: string; res: (r: PermissionResult) => void }[] = []
+  const query: RunnerDeps['query'] = ({ prompt, options }) => {
+    const gen = async function* () {
+      live++; maxLive = Math.max(maxLive, live)
+      try {
+        let text = ''
+        for await (const u of prompt as AsyncIterable<SDKUserMessage>) text = String((u.message as { content: unknown }).content)
+        const id = /C-\d+/.exec(text)?.[0] ?? [...sessions.entries()].find(([, s]) => s === options.resume)![0]
+        started.push(id)
+        calls.push({ prompt: text, options })
+        for (const s of scripts[id] ?? []) { if (typeof s === 'function') await s(options); else yield s }
+      } finally { live-- }
+    }
+    const it = gen()
+    return { [Symbol.asyncIterator]: () => it, interrupt: async () => { await it.return?.(undefined) }, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never
+  }
+  const runner = new ProjectRunner({
+    slug: 's', dir, svc, query, base: () => ({}), budget: () => 2, moldNames: () => ['builder'], diffStat: async (f) => ` ${f.join(',')} | 2 +-`,
+    session: { get: (c) => sessions.get(c), set: (c, i) => { sessions.set(c, i) } },
+    ask: (cardId, _tool, _input, _o) => new Promise<PermissionResult>((res) => { asks.push({ id: cardId, res }) }),
+    canStart: () => true, retryMs: 5, ...over,
+  })
+  const add = (title: string, extra: Partial<Card> = {}) => {
+    svc.mutate((b) => { const c = addCard(b, { title, goal: title, agent: extra.agent }, 'orchestrator'); approve(b, [c.id]) })
+  }
+  const idle = async () => { for (let i = 0; i < 400 && runner.busy; i++) await new Promise((r) => setTimeout(r, 5)) }
+  return { svc, runner, started, calls, asks, sessions, add, idle, maxLive: () => maxLive }
+}
+
+const tool = (id: string, name: string, input: unknown) => ({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id, name, input }] } }) as unknown as SDKMessage
+const result = (o: object = {}) => ({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.25, result: 'Finished', ...o }) as unknown as SDKMessage
+const toolResult = (id: string, content: string) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } }) as unknown as SDKMessage
+
+test('runs Ready cards one at a time, in order, and each ends in Review with evidence, files and cost', async () => {
+  const h = harness({
+    'C-1': [tool('b1', 'Bash', { command: 'npm test' }), toolResult('b1', '3 passed'), async (o) => { await o.hooks!.PostToolUse![0].hooks[0]({ tool_input: { file_path: join(h0dir(), 'src', 'a.ts') } } as never, 't', { signal: new AbortController().signal }) }, result()],
+    'C-2': [result({ total_cost_usd: 0.1 })],
+  })
+  function h0dir() { return h.svc.dir }
+  h.add('First'); h.add('Second')
+  h.runner.kick()
+  await h.idle()
+  expect(h.started).toEqual(['C-1', 'C-2'])
+  expect(h.maxLive()).toBe(1)
+  const [a, b] = h.svc.board.cards
+  expect(a).toMatchObject({ status: 'review', costUsd: 0.25, files: ['src/a.ts'], summary: 'Finished', diff: expect.stringContaining('src/a.ts') })
+  expect(a.evidence).toMatchObject([{ command: 'npm test', output: '3 passed', ok: true }])
+  expect(b).toMatchObject({ status: 'review', costUsd: 0.1 })
+  expect(h.calls[0].options).toMatchObject({ permissionMode: 'default', maxBudgetUsd: 2, cwd: h.svc.dir, agentProgressSummaries: true })
+})
+
+test('a permission request moves the card to Needs you and back to Doing once answered', async () => {
+  const h = harness({ 'C-1': [async (o) => { await o.canUseTool!('Bash', { command: 'rm x' }, { signal: new AbortController().signal, title: 'Run rm x' } as never) }, result()] })
+  h.add('Needs a command')
+  h.runner.kick()
+  await new Promise((r) => setTimeout(r, 40))
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'needs', now: 'Run rm x' })
+  h.asks[0].res({ behavior: 'allow' })
+  await h.idle()
+  expect(h.svc.board.cards[0].status).toBe('review')
+  expect(h.svc.board.cards[0].history.map((x) => x.status)).toEqual(['inbox', 'ready', 'doing', 'needs', 'doing', 'review'])
+})
+
+test('budget exhaustion and a missing agent fail the card with a reason', async () => {
+  const h = harness({ 'C-1': [result({ subtype: 'error_max_budget_usd', total_cost_usd: 2.05 })] })
+  h.add('Costly'); h.add('Ghost', { agent: 'nobody' })
+  h.runner.kick()
+  await h.idle()
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'The budget for this card ($2) is used up.', costUsd: 2.05 })
+  expect(h.svc.board.cards[1]).toMatchObject({ status: 'failed' })
+  expect(h.svc.board.cards[1].reason).toMatch(/nobody/)
+  expect(h.started).toEqual(['C-1'])
+})
+
+test('Stop interrupts the worker and the card fails with "Stopped by you"', async () => {
+  const h = harness({ 'C-1': [async () => { await new Promise((r) => setTimeout(r, 500)) }, result()] })
+  h.add('Long')
+  h.runner.kick()
+  await new Promise((r) => setTimeout(r, 40))
+  expect(h.runner.running).toBe('C-1')
+  expect(await h.runner.stop('C-1')).toBe(true)
+  await h.idle()
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'Stopped by you.' })
+  expect(await h.runner.stop('C-1')).toBe(false)
+})
+
+test('Send back resumes that card\'s worker session with the note', async () => {
+  const h = harness({ 'C-1': [result()] })
+  h.add('Thing')
+  h.runner.kick()
+  await h.idle()
+  const sid = h.calls[0].options.sessionId
+  expect(sid).toBeTruthy()
+  h.svc.mutate((b) => { sendBack(b, 'C-1', 'Use tabs, not spaces') })
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls[1].options.resume).toBe(sid)
+  expect(h.calls[1].prompt).toContain('Use tabs, not spaces')
+  expect(h.svc.board.cards[0].status).toBe('review')
+  expect(h.svc.board.cards[0].costUsd).toBeCloseTo(0.5)
+})
+
+test('waits for a free slot when the app-wide cap is full, then runs', async () => {
+  let free = false
+  const h = harness({ 'C-1': [result()] }, { canStart: () => free })
+  h.add('Waits')
+  h.runner.kick()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(h.started).toEqual([])
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'ready', now: 'Waiting for a free slot' })
+  free = true
+  await new Promise((r) => setTimeout(r, 60))
+  await h.idle()
+  expect(h.svc.board.cards[0].status).toBe('review')
+})
+
+test('a card whose dependency is not Done is skipped', async () => {
+  const h = harness({ 'C-1': [result()], 'C-2': [result()] })
+  h.svc.mutate((b) => { addCard(b, { title: 'A', goal: 'a' }, 'orchestrator'); addCard(b, { title: 'B', goal: 'b', dependsOn: ['C-1'] }, 'orchestrator'); approve(b, ['C-2']) })
+  h.runner.kick()
+  await h.idle()
+  expect(h.started).toEqual([])
+  expect(h.svc.board.cards[1].status).toBe('ready')
+})

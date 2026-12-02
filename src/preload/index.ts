@@ -54,7 +54,16 @@ const api: UrusApi = {
   claudeSettingsGet: () => ipcRenderer.invoke('claudeSettingsGet'),
   claudeSettingsSave: (input) => ipcRenderer.invoke('claudeSettingsSave', input),
   onClaudeUpdate: (cb) => void ipcRenderer.on('claude-update', (_e, snap) => cb(snap)),
-  onClaudeSessions: (cb) => void ipcRenderer.on('claude-sessions', (_e, rows) => cb(rows))
+  onClaudeSessions: (cb) => void ipcRenderer.on('claude-sessions', (_e, rows) => cb(rows)),
+  boardGet: (slug) => ipcRenderer.invoke('boardGet', slug),
+  boardAct: (slug, act) => ipcRenderer.invoke('boardAct', slug, act),
+  moldsList: (slug) => ipcRenderer.invoke('moldsList', slug),
+  moldSave: (slug, input, create) => ipcRenderer.invoke('moldSave', slug, input, create),
+  moldToggle: (slug, name, on) => ipcRenderer.invoke('moldToggle', slug, name, on),
+  moldProposal: (slug, name, decision) => ipcRenderer.invoke('moldProposal', slug, name, decision),
+  stripAllow: (slug, askId) => ipcRenderer.invoke('stripAllow', slug, askId),
+  onBoardUpdate: (cb) => void ipcRenderer.on('board-update', (_e, snap) => cb(snap)),
+  onStripChange: (cb) => void ipcRenderer.on('strip-changed', () => cb())
 }
 
 contextBridge.exposeInMainWorld('urus', api)

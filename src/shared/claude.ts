@@ -21,8 +21,8 @@ export interface SessionSnap {
   cap: number // budget in USD for this session
   state: ChatState
 }
-export interface ClaudeSettingsDto { mode: 'login' | 'key'; hasKey: boolean; encryption: boolean; budgetDefault: number; projectBudget: number | null }
-export interface ClaudeSettingsInput { mode?: 'login' | 'key'; apiKey?: string | null; budgetDefault?: number; projectBudget?: number | null }
+export interface ClaudeSettingsDto { mode: 'login' | 'key'; hasKey: boolean; encryption: boolean; budgetDefault: number; projectBudget: number | null; cardBudget: number | null }
+export interface ClaudeSettingsInput { mode?: 'login' | 'key'; apiKey?: string | null; budgetDefault?: number; projectBudget?: number | null; cardBudget?: number | null }
 export type ClaudeResult<T = void> = { kind: 'ok'; value: T } | { kind: 'error'; message: string }
 export type AskDecision = 'allow' | 'always' | 'deny'
 

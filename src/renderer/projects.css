@@ -148,3 +148,4 @@
 #app[data-view=home] .homestat{display:block}
 #app[data-view=home] :is(.pillwrap,.path,.hints,.pos){display:none!important}
 #app[data-view=home] .cmd .msg{visibility:hidden}
+.hm-cost{font:var(--t-xs) var(--font-mono);color:var(--text-2)}

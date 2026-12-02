@@ -1,0 +1,37 @@
+// The in-process MCP server `urus_board` (orchestrator sessions only). zod shapes are the model-facing schema;
+// every field is checked again in tools.ts because that is the trust boundary.
+import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
+import type { z as Zod } from 'zod'
+import type { BoardTools, ToolResult } from './tools'
+
+type Sdk = Pick<typeof import('@anthropic-ai/claude-agent-sdk'), 'tool' | 'createSdkMcpServer'>
+
+export const BOARD_SERVER = 'urus_board'
+// tools that need no question; agent_propose is left out and set to always_ask below
+export const BOARD_ALLOWED = ['board_list', 'card_create', 'card_update', 'card_request_review'].map((n) => `mcp__${BOARD_SERVER}__${n}`)
+
+export function buildBoardServer(sdk: Sdk, z: typeof Zod, t: BoardTools): McpSdkServerConfigWithInstance {
+  const evidence = z.array(z.object({ command: z.string(), output: z.string(), ok: z.boolean().optional() }))
+  const run = (f: (i: unknown) => ToolResult) => async (args: unknown) => f(args)
+  const server = sdk.createSdkMcpServer({
+    name: BOARD_SERVER,
+    version: '1.0.0',
+    tools: [
+      sdk.tool('board_list', 'List the cards on the board, optionally only one status.', { status: z.enum(['inbox', 'ready', 'doing', 'needs', 'review', 'done', 'blocked', 'failed']).optional() }, run(t.board_list), { annotations: { readOnlyHint: true } }),
+      sdk.tool('card_create', 'Propose one card for the plan. It starts in the Inbox until the owner approves the plan.', {
+        title: z.string().describe('Short title, up to 120 characters'),
+        goal: z.string().describe('What the card achieves'),
+        acceptance: z.array(z.string()).optional().describe('Checks that must be true when the card is done'),
+        agent: z.string().optional().describe('Name of the mold (agent) that should do it'),
+        model: z.enum(['opus', 'sonnet', 'haiku']).optional(),
+        dependsOn: z.array(z.string()).optional().describe('Ids of cards that must be Done first'),
+      }, run(t.card_create)),
+      sdk.tool('card_update', 'Add a note and/or evidence to a card. It never changes the status.', { id: z.string(), note: z.string().optional(), evidence: evidence.optional() }, run(t.card_update)),
+      sdk.tool('card_request_review', 'Ask the owner to review a Doing card. Needs evidence: the command you ran and its output.', { id: z.string(), evidence, summary: z.string().optional() }, run(t.card_request_review)),
+      sdk.tool('agent_propose', 'Propose a new agent (mold). The owner approves it before the file exists.', {
+        name: z.string(), description: z.string(), model: z.enum(['opus', 'sonnet', 'haiku', 'inherit']), tools: z.array(z.string()), prompt: z.string(),
+      }, run(t.agent_propose)),
+    ],
+  })
+  return { ...server, tools: [{ name: 'agent_propose', permission_policy: 'always_ask' }] }
+}
