@@ -23,13 +23,13 @@ npm install
 npm start -- path\to\file.txt
 ```
 
-### Start Menu shortcut
+### Install (Start Menu and Apps list)
 
 ```powershell
-npm run install-shortcut
+npm run dist
 ```
 
-This builds the app and creates `Urus` in the Start Menu. The shortcut runs this checkout, so keep the folder in place and re-run the command after pulling changes.
+This builds `dist\Urus Setup <version>.exe`. Run it to install Urus for the current user: it appears in the Start Menu and in Settings > Apps, where it can be uninstalled. Re-run both steps after pulling changes.
 
 ## Development
 

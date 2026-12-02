@@ -9,11 +9,12 @@
     "start": "electron-vite build && electron .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "install-shortcut": "electron-vite build && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcut.ps1"
+    "dist": "electron-vite build && electron-builder --win nsis"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
@@ -30,5 +31,30 @@
     "@codemirror/view": "^6.44.2",
     "@replit/codemirror-vim": "^6.4.0",
     "codemirror": "^6.0.2"
+  },
+  "productName": "Urus",
+  "description": "Vim-style text editor for Windows",
+  "author": "luiz-nast",
+  "build": {
+    "appId": "com.luiznast.urus",
+    "productName": "Urus",
+    "electronDist": "node_modules/electron/dist",
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createStartMenuShortcut": true,
+      "createDesktopShortcut": false,
+      "shortcutName": "Urus"
+    }
   }
 }
