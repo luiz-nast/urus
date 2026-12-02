@@ -5,18 +5,25 @@ import type { UrusApi } from '../shared/api'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 import { StateEffect, StateField, type Extension } from '@codemirror/state'
 import { icon } from './icons'
+import { clampRatio, DEFAULT_RATIO, MIN_PANE, SPLIT_STEP, termFont, FONT_DEFAULT } from '../shared/layout'
+
+const RATIO_KEY = 'urus-term-ratio'
 
 export interface TermHooks { focusEditor(): void; changed(): void }
 
-// Bottom panel with one xterm bound to the shell node-pty runs in main.
+// Panel on the right of the editor, with its splitter, and one xterm bound to the shell node-pty runs in main.
 export class TermPanel {
   readonly el: HTMLElement
+  readonly splitEl: HTMLElement
+  private ratio = DEFAULT_RATIO
+  private fontPx = termFont(FONT_DEFAULT)
   private body: HTMLElement
   private shellEl: HTMLElement
   private xt: Terminal | null = null
   private fit = new FitAddon()
   private ready: Promise<boolean> = Promise.resolve(false)
   private alive = false
+  private starting = false // a keystroke while the shell is still starting must not start a second one
   private fitQueued = false
 
   constructor(private api: UrusApi, private hooks: TermHooks) {
@@ -25,9 +32,19 @@ export class TermPanel {
     this.el.hidden = true
     this.el.innerHTML = `
       <header>${icon('term', 16)}<span class="tt">Terminal</span><span class="dim"></span><span class="sp"></span>
-        <button class="smallbtn" id="t-run" title="Select lines with v or V, then Ctrl-J">${icon('send', 14)}Run selection <kbd>Ctrl-J</kbd></button>
+        <button class="smallbtn" id="t-run" title="Run selection: select lines with v or V, then Ctrl-J" aria-label="Run selection">${icon('send', 14)}<span class="rl">Run selection <kbd>Ctrl-J</kbd></span></button>
         <button class="smallbtn" id="t-close" aria-label="Close terminal" title="Close terminal (:term)">${icon('x', 14)}</button></header>
       <div class="xt"></div>`
+    this.splitEl = document.createElement('div')
+    this.splitEl.className = 'vsplit'
+    this.splitEl.hidden = true
+    this.splitEl.tabIndex = 0
+    this.splitEl.setAttribute('role', 'separator')
+    this.splitEl.setAttribute('aria-orientation', 'vertical')
+    this.splitEl.setAttribute('aria-label', 'Resize terminal')
+    this.splitEl.title = 'Drag to resize, double-click to reset'
+    try { this.ratio = Number(localStorage.getItem(RATIO_KEY) ?? DEFAULT_RATIO) } catch { /* storage unavailable */ }
+    this.wireSplitter()
     this.body = this.el.querySelector('.xt')!
     this.shellEl = this.el.querySelector('.dim')!
     this.el.querySelector<HTMLElement>('#t-close')!.onclick = () => { this.close(); hooks.focusEditor() }
@@ -46,20 +63,63 @@ export class TermPanel {
   onRun(cb: () => void): void { this.el.querySelector<HTMLElement>('#t-run')!.onclick = cb }
 
   open(focus: boolean): void {
-    if (this.el.hidden) { this.el.hidden = false; this.hooks.changed() }
+    if (this.el.hidden) { this.el.hidden = false; this.splitEl.hidden = false; this.setRatio(this.ratio, false); this.hooks.changed() }
     if (!this.xt) this.create()
     this.queueFit()
-    if (!this.alive) this.ready = this.start()
+    if (!this.alive && !this.starting) this.ready = this.start()
     if (focus) this.xt!.focus()
   }
 
   close(): void {
     if (this.el.hidden) return
     this.el.hidden = true
+    this.splitEl.hidden = true
     this.hooks.changed()
   }
 
   focus(): void { this.xt?.focus() }
+
+  setFont(px: number): void {
+    this.fontPx = px
+    if (this.xt) { this.xt.options.fontSize = px; this.queueFit() }
+  }
+
+  // share of the work area the terminal takes; CSS min-widths keep both sides usable when the window shrinks
+  private setRatio(r: number, save: boolean): void {
+    const w = this.el.parentElement?.clientWidth ?? 0
+    this.ratio = clampRatio(r, w)
+    this.el.style.flexBasis = `${this.ratio * 100}%`
+    const lo = w > 0 ? Math.ceil((MIN_PANE / w) * 100) : 0
+    this.splitEl.setAttribute('aria-valuemin', String(lo))
+    this.splitEl.setAttribute('aria-valuemax', String(100 - lo))
+    this.splitEl.setAttribute('aria-valuenow', String(Math.round(this.ratio * 100)))
+    if (save) try { localStorage.setItem(RATIO_KEY, String(this.ratio)) } catch { /* storage unavailable */ }
+    this.queueFit() // one fit per frame, however fast the mouse moves
+  }
+
+  private wireSplitter(): void {
+    const s = this.splitEl
+    const ratioAt = (x: number) => { const r = this.el.parentElement!.getBoundingClientRect(); return (r.right - x) / r.width }
+    s.onpointerdown = (e) => { if (e.button !== 0) return; e.preventDefault(); s.setPointerCapture(e.pointerId); s.classList.add('drag'); document.body.classList.add('resizing') }
+    s.onpointermove = (e) => { if (s.hasPointerCapture(e.pointerId)) this.setRatio(ratioAt(e.clientX), false) }
+    const end = (e: PointerEvent) => {
+      if (!s.hasPointerCapture(e.pointerId)) return
+      s.releasePointerCapture(e.pointerId)
+      s.classList.remove('drag')
+      document.body.classList.remove('resizing')
+      this.setRatio(this.ratio, true)
+    }
+    s.onpointerup = end
+    s.onpointercancel = end
+    s.ondblclick = () => this.setRatio(DEFAULT_RATIO, true)
+    s.onkeydown = (e) => {
+      const d = e.key === 'ArrowLeft' ? SPLIT_STEP : e.key === 'ArrowRight' ? -SPLIT_STEP : 0
+      if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); return this.setRatio(e.key === 'Home' ? 0 : 1, true) } // clamped to the minimums
+      if (!d) return
+      e.preventDefault()
+      this.setRatio(this.ratio + d, true)
+    }
+  }
 
   // waits for the shell, so lines sent right after opening are not lost
   async send(data: string): Promise<void> {
@@ -81,13 +141,14 @@ export class TermPanel {
 
   private create(): void {
     const mono = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim()
-    const xt = new Terminal({ fontFamily: mono, fontSize: 13, lineHeight: 1.4, cursorBlink: true, scrollback: 5000, allowProposedApi: true })
+    const xt = new Terminal({ fontFamily: mono, fontSize: this.fontPx, lineHeight: 1.4, cursorBlink: true, scrollback: 5000, allowProposedApi: true })
     this.xt = xt
     xt.loadAddon(this.fit)
     xt.open(this.body)
     this.applyTheme()
     xt.onData((d) => {
-      if (!this.alive) { this.xt?.reset(); this.ready = this.start() } else this.api.termWrite(d)
+      if (this.alive) this.api.termWrite(d)
+      else if (!this.starting) { this.xt?.reset(); this.ready = this.start() }
     })
     xt.onResize(({ cols, rows }) => this.api.termResize(cols, rows))
     xt.attachCustomKeyEventHandler((e) => {
@@ -99,8 +160,9 @@ export class TermPanel {
   }
 
   private async start(): Promise<boolean> {
+    this.starting = true
     this.fit.fit()
-    const r = await this.api.termStart(this.xt!.cols, this.xt!.rows)
+    const r = await this.api.termStart(this.xt!.cols, this.xt!.rows).finally(() => { this.starting = false })
     this.alive = r.ok
     if (r.ok) this.shellEl.textContent = r.shell
     else this.xt?.write(`\x1b[31mCould not start a shell: ${r.message}\x1b[0m`)

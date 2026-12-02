@@ -13,6 +13,8 @@ import { urusTheme } from './theme'
 import { flashExt, flashLines, TermPanel, toast } from './terminal'
 import { DbView } from './dbview'
 import { linesToSend, payload, sentMessage } from '../shared/send'
+import { netrwAction } from '../shared/netrwkeys'
+import { clampFont, FONT_DEFAULT, lineHeight, nextFont, termFont } from '../shared/layout'
 
 type Hint = [string, string, boolean?] // key, text, highlighted
 const HINTS: Record<ModeKey, Hint[]> = {
@@ -27,6 +29,7 @@ const HINTS: Record<ModeKey, Hint[]> = {
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1)
 const THEME_KEY = 'urus-theme'
 const TIP_KEY = 'urus-tip-dismissed'
+const FONT_KEY = 'urus-font'
 
 export class View implements EditorHost, NavHost {
   private app!: App
@@ -63,6 +66,11 @@ export class View implements EditorHost, NavHost {
   private term: TermPanel
   private closePicker: (() => void) | null = null
   private lastFileId: number | null = null
+  private font = FONT_DEFAULT
+  private nprompt!: HTMLElement
+  private ninput!: HTMLInputElement
+  private nlabel!: HTMLElement
+  private nsearch = { dir: 1 as 1 | -1, base: 0 }
 
   constructor(root: HTMLElement) {
     this.root = root
@@ -96,8 +104,10 @@ export class View implements EditorHost, NavHost {
           <div class="tip" id="tip"><p><b>Tip.</b> Press <kbd>-</kbd> in any buffer to open its folder as a netrw listing.</p><button id="tip-x" aria-label="Dismiss tip">${icon('x', 14)}</button></div>
         </aside>
         <section class="work">
-          <div class="tabs" role="tablist" aria-label="Open files"></div>
-          <div class="stage"></div>
+          <div class="ed">
+            <div class="tabs" role="tablist" aria-label="Open files"></div>
+            <div class="stage"></div>
+          </div>
         </section>
       </main>
       <main class="db-view" id="v-db" hidden>
@@ -122,12 +132,20 @@ export class View implements EditorHost, NavHost {
     this.segBtns = { tree: q('#sg-tree'), netrw: q('#sg-netrw') }
     this.term = new TermPanel(window.urus, { focusEditor: () => this.view.focus(), changed: () => { q('#r-term').setAttribute('aria-pressed', String(this.term.isOpen)); this.paintMode() } })
     this.term.onRun(() => { if (this.vimMode === 'visual' || this.vimMode === 'vline') this.runSelection(); else toast('Select lines first: ', 'V then Ctrl-J') })
-    q('.work').append(this.term.el)
+    q('.work').append(this.term.splitEl, this.term.el)
     q('#r-term').onclick = () => { if (this.term.isOpen) { this.term.close(); this.view.focus() } else this.term.open(true) }
     this.netrwEl = document.createElement('div')
     this.netrwEl.className = 'netrw'
     this.netrwEl.hidden = true
     this.stageEl.prepend(this.netrwEl)
+    this.nprompt = document.createElement('div')
+    this.nprompt.className = 'nprompt cm-vim-panel' // the class makes the focus handlers below show Command mode
+    this.nprompt.hidden = true
+    this.nprompt.innerHTML = '<span class="pf"></span><input type="text" spellcheck="false" autocomplete="off" aria-label="Search entries">'
+    this.nlabel = this.nprompt.querySelector('.pf')!
+    this.ninput = this.nprompt.querySelector('input')!
+    this.wireSearchPrompt()
+    this.netrwEl.after(this.nprompt)
     this.tree = new Tree(q('.tree .list'), window.urus, (p) => { void this.app.openFile(p) }, () => this.view.focus())
     this.railBtns.tree.onclick = () => this.toggleTree()
     this.railBtns.netrw.onclick = this.segBtns.netrw.onclick = () => { void this.app.openNetrw() }
@@ -176,7 +194,58 @@ export class View implements EditorHost, NavHost {
     // the ex prompt is a panel with an input; vim emits no mode event for it
     this.stageEl.addEventListener('focusin', (e) => this.setCmd((e.target as HTMLElement).closest('.cm-vim-panel') !== null))
     this.stageEl.addEventListener('focusout', () => this.setCmd(false))
+    window.urus.onFontZoom((step) => this.setFont(nextFont(this.font, step)))
+    try { this.setFont(clampFont(Number(localStorage.getItem(FONT_KEY) ?? FONT_DEFAULT))) } catch { this.setFont(FONT_DEFAULT) }
     this.paintMode()
+  }
+
+  // one size for the editor, the SQL editor and the terminal; the line height follows
+  private setFont(n: number): void {
+    this.font = n
+    const st = document.documentElement.style
+    st.setProperty('--ed-fs', `${n}px`)
+    st.setProperty('--lh', `${lineHeight(n)}px`)
+    this.term.setFont(termFont(n))
+    this.view.requestMeasure()
+    try { localStorage.setItem(FONT_KEY, String(n)) } catch { /* storage unavailable */ }
+  }
+
+  // netrw / and ?: a prompt styled like the Vim one; typing moves the selection, Enter keeps it, Esc puts it back
+  private openNetrwSearch(dir: 1 | -1): void {
+    const t = this.app.store.active
+    if (t?.kind !== 'netrw') return
+    this.nsearch = { dir, base: t.sel }
+    this.nlabel.textContent = dir === 1 ? '/' : '?'
+    this.ninput.value = ''
+    this.nprompt.hidden = false
+    this.ninput.focus()
+  }
+
+  private closeNetrwSearch(): void {
+    if (this.nprompt.hidden) return
+    this.nprompt.hidden = true
+    this.view.focus()
+  }
+
+  private wireSearchPrompt(): void {
+    const { ninput: inp } = this
+    inp.addEventListener('input', () => {
+      const { dir, base } = this.nsearch
+      if (!this.app.netrwFind(inp.value, dir, base, true)) this.app.netrwJump(base)
+    })
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation() // not the document shortcuts, not Vim
+      if (e.key === 'Escape') { e.preventDefault(); this.app.netrwJump(this.nsearch.base); this.closeNetrwSearch() }
+      else if (e.key === 'Enter') {
+        e.preventDefault()
+        const { dir, base } = this.nsearch
+        const pat = inp.value
+        this.closeNetrwSearch()
+        if (pat === '') this.app.netrwJump(base)
+        else this.app.netrwFind(pat, dir, base) // again from where it opened, so a miss leaves E486 and the selection there
+      }
+    })
+    inp.addEventListener('blur', () => { this.nprompt.hidden = true })
   }
 
   bind(app: App): void { this.app = app }
@@ -263,20 +332,20 @@ export class View implements EditorHost, NavHost {
 
   // netrw tab: empty read-only doc. List keys run before Vim; ":" "/" and "gt" still reach it.
   private netrwExt(): Extension[] {
-    const pass = new Set([':', '/', '?', 'g', 'G', 't', 'T'])
-    const keys: Record<string, () => void> = {
-      j: () => this.app.netrwMove(1), ArrowDown: () => this.app.netrwMove(1),
-      k: () => this.app.netrwMove(-1), ArrowUp: () => this.app.netrwMove(-1),
-      Enter: () => { void this.app.netrwEnter() }, '-': () => { void this.app.netrwUp() },
+    const run: Record<string, () => void> = {
+      down: () => this.app.netrwMove(1), up: () => this.app.netrwMove(-1),
+      enter: () => { void this.app.netrwEnter() }, parent: () => { void this.app.netrwUp() },
+      search: () => this.openNetrwSearch(1), searchBack: () => this.openNetrwSearch(-1),
+      next: () => this.app.netrwRepeat(false), prev: () => this.app.netrwRepeat(true),
+      terminal: () => this.toggleTerminal(),
     }
     return [
       Prec.highest(EditorView.domEventHandlers({
         keydown: (e) => {
-          if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('.cm-vim-panel')) return false
-          const act = keys[e.key]
-          if (act) { e.preventDefault(); act(); return true }
-          if (e.key.length > 1 || pass.has(e.key)) return false
-          e.preventDefault() // read-only listing: swallow printable keys (no insert, visual, delete)
+          const a = netrwAction({ key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, inPanel: (e.target as HTMLElement).closest('.cm-vim-panel') !== null })
+          if (a === 'pass') return false
+          e.preventDefault() // 'swallow' has no action: a read-only listing takes no insert, visual or delete
+          run[a]?.()
           return true
         },
       })),
@@ -441,6 +510,7 @@ export class View implements EditorHost, NavHost {
     const netrw = active?.kind === 'netrw'
     this.view.dom.classList.toggle('strip', netrw)
     this.netrwEl.hidden = !netrw
+    if (!netrw) this.nprompt.hidden = true
     if (netrw) this.renderNetrw(active)
     if (active?.kind === 'file') this.lastFileId = active.id
     this.tree.setCurrent(active?.kind === 'file' ? active.path : null)

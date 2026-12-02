@@ -1,5 +1,6 @@
 import type { ReadResult, UrusApi, WriteRequest } from '../shared/api'
 import { joinPath, parentDir, pathKey } from '../shared/paths'
+import { findMatch } from '../shared/search'
 import { TabStore, type Tab } from './tabs'
 
 export interface EditorHost {
@@ -32,6 +33,7 @@ export class App {
   readonly store = new TabStore()
   message = ''
   workspace = ''
+  private search: { pat: string; dir: 1 | -1 } | null = null
 
   constructor(readonly api: UrusApi, private host: EditorHost) {}
 
@@ -78,6 +80,31 @@ export class App {
     if (t?.kind !== 'netrw' || t.entries.length === 0) return
     this.store.update(t.id, { sel: Math.min(t.entries.length - 1, Math.max(0, t.sel + delta)) })
     this.host.render()
+  }
+
+  // netrw / and ?: jump to the next entry whose name contains `pat`; `from` lets the incremental prompt search again from where it opened
+  netrwFind(pat: string, dir: 1 | -1, from?: number, quiet = false): boolean {
+    const t = this.store.active
+    if (t?.kind !== 'netrw' || pat === '') return false
+    this.search = { pat, dir }
+    const i = findMatch(t.entries.map((e) => e.name), pat, from ?? t.sel, dir)
+    if (i < 0) { if (!quiet) this.say(`E486: Pattern not found: ${pat}`); return false }
+    this.store.update(t.id, { sel: i })
+    if (!quiet) this.say('')
+    else this.host.render()
+    return true
+  }
+
+  // the incremental prompt puts the selection back when the pattern stops matching
+  netrwJump(i: number): void {
+    const t = this.store.active
+    if (t?.kind === 'netrw' && i >= 0 && i < t.entries.length) { this.store.update(t.id, { sel: i }); this.host.render() }
+  }
+
+  // n / N
+  netrwRepeat(reverse: boolean): void {
+    if (!this.search) return this.say('E35: No previous regular expression')
+    this.netrwFind(this.search.pat, (reverse ? -this.search.dir : this.search.dir) as 1 | -1)
   }
 
   netrwSelect(i: number): void {

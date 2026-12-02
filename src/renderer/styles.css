@@ -18,7 +18,8 @@
   --font-ui:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
   --font-mono:"Cascadia Code","Cascadia Mono",Consolas,monospace;
   --t-xs:12px; --t-sm:13px; --t-md:14px; --t-lg:16px; --t-xl:20px; --t-2xl:28px;
-  --r-sm:8px; --r-md:12px; --r-lg:18px; --lh:24px; --gut:56px;
+  --r-sm:8px; --r-md:12px; --r-lg:18px; --lh:24px; --gut:56px; --ed-fs:14px;
+  color-scheme:dark;
   --mode:var(--peri); --mode-on:var(--on-mode);
   --ease:cubic-bezier(.2,.8,.2,1);
 }
@@ -73,9 +74,10 @@ kbd{font:var(--t-xs) var(--font-mono);padding:1px 6px;border-radius:6px;backgrou
 .rail button[aria-pressed=true]{color:var(--text);background:var(--glass-2)}
 .rail button[aria-pressed=true]::before{content:"";position:absolute;left:-8px;top:10px;bottom:10px;width:3px;border-radius:3px;background:linear-gradient(var(--apricot),var(--rose))}
 .rail .sp{flex:1}
-.work{display:flex;flex-direction:column;min-width:0;min-height:0;border-radius:var(--r-lg);background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);position:relative;overflow:hidden;
+.work{display:flex;flex-direction:row;min-width:0;min-height:0;border-radius:var(--r-lg);background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);position:relative;overflow:hidden;
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--mode) 55%,transparent),0 0 0 1px color-mix(in srgb,var(--mode) 30%,transparent),0 0 56px -10px color-mix(in srgb,var(--mode) 50%,transparent);transition:box-shadow .4s}
 .work::after{content:"";position:absolute;left:0;right:0;top:0;height:90px;background:radial-gradient(60% 100% at 50% 0,color-mix(in srgb,var(--mode) 16%,transparent),transparent);pointer-events:none}
+.ed{flex:1 1 0;min-width:240px;min-height:0;display:flex;flex-direction:column}
 .tabs{display:flex;gap:4px;padding:8px 10px 0;height:46px;align-items:flex-end;position:relative;z-index:2}
 .tab{display:flex;align-items:center;gap:8px;height:36px;padding:0 8px 0 14px;border-radius:var(--r-md) var(--r-md) 0 0;color:var(--text-3);cursor:pointer;max-width:200px;transition:background-color .2s,color .2s}
 .tab:hover{color:var(--text-2);background:var(--hover)}
@@ -149,7 +151,7 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 .pill{cursor:default}
 
 /* CodeMirror, driven by --mode */
-:is(.work,.sqled) .cm-editor{background:transparent;color:var(--text);font-family:var(--font-mono);font-size:var(--t-md)}
+:is(.work,.sqled) .cm-editor{background:transparent;color:var(--text);font-family:var(--font-mono);font-size:var(--ed-fs)}
 :is(.work,.sqled) .cm-editor.cm-focused{outline:none}
 :is(.work,.sqled) .cm-editor .cm-scroller{font-family:var(--font-mono);line-height:var(--lh);padding-top:12px}
 :is(.work,.sqled) .cm-editor .cm-content{caret-color:var(--mode);padding:0 0 60px}
@@ -197,13 +199,16 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 .fi.dir{background:none;color:var(--apricot);opacity:1;display:grid;place-items:center}
 .fi.dir svg{width:16px;height:16px;fill:color-mix(in srgb,var(--apricot) 30%,transparent);stroke:currentColor;stroke-width:1.6}
 /* netrw tab: list above, the (empty, read-only) editor shrinks to its ex prompt */
-.netrw{flex:1;min-height:0;overflow:auto;padding:18px 24px 60px;font-family:var(--font-mono);font-size:var(--t-md)}
+.netrw{flex:1;min-height:0;overflow:auto;padding:18px 24px 60px;font-family:var(--font-mono);font-size:var(--ed-fs)}
 .netrw .ban{color:var(--text-3);white-space:pre;line-height:1.55;margin-bottom:12px;font-size:var(--t-sm)}
 .netrw .ent{display:flex;align-items:center;gap:12px;height:34px;padding:0 14px;border-radius:var(--r-sm);cursor:pointer;color:var(--text-2);max-width:760px}
 .netrw .ent:hover{background:var(--hover)}
 .netrw .ent.on{background:color-mix(in srgb,var(--mode) 20%,transparent);color:var(--text);box-shadow:inset 3px 0 0 var(--mode)}
 .netrw .ent .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .netrw .ent.dir .nm{color:var(--apricot)}
+/* netrw search prompt, same look as the Vim one */
+.nprompt{flex:none;display:flex;gap:6px;align-items:center;padding:4px 18px;background:var(--ink-2);color:var(--m-command);border-top:1px solid var(--line);font:var(--t-sm) var(--font-mono)}
+.nprompt input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);caret-color:var(--m-command);font:inherit}
 .work .cm-editor.strip{flex:none}
 .work .cm-editor.strip .cm-scroller{height:0;min-height:0;overflow:hidden;padding:0}
 .work .cm-editor.strip .cm-gutters{display:none}
@@ -228,19 +233,27 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 .picker .empty{height:auto;padding:40px 0}
 
 /* terminal */
-.term{height:236px;flex:none;border-top:1px solid var(--line-2);background:var(--t-bg,var(--ink-0));display:flex;flex-direction:column;position:relative;z-index:2;animation:rise .35s var(--ease)}
+.term{flex:0 1 40%;min-width:240px;min-height:0;border-left:1px solid var(--line-2);background:var(--t-bg,var(--ink-0));display:flex;flex-direction:column;position:relative;z-index:2;animation:rise .35s var(--ease)}
+.vsplit{flex:none;width:8px;margin:0 -4px;position:relative;z-index:4;cursor:col-resize;touch-action:none}
+.vsplit::after{content:"";position:absolute;left:3px;top:0;bottom:0;width:2px;border-radius:2px;background:transparent;transition:background-color .15s}
+.vsplit:hover::after,.vsplit.drag::after,.vsplit:focus-visible::after{background:var(--mint)}
+.vsplit:focus-visible{outline:0}
+body.resizing{cursor:col-resize;user-select:none}
+body.resizing iframe{pointer-events:none}
 .term[hidden]{display:none}
-@keyframes rise{from{transform:translateY(24px);opacity:0}}
+@keyframes rise{from{transform:translateX(24px);opacity:0}}
 /* the panel stays dark in the light theme; ANSI colours need the dark-theme accents too */
 :root[data-theme=light] .term{--text:var(--t-ink);--text-2:var(--t-dim);--text-3:var(--t-dim);--mint:var(--t-ok);--coral:var(--t-er);--line-2:var(--t-line);--glass-2:var(--t-line);--hover:var(--t-line);--butter:#ffdb8a;--sky:#82cbff;--rose:#ff91b4;--peri:#93a6ff;color:var(--t-ink)}
 .term header{display:flex;align-items:center;gap:10px;padding:8px 14px;color:var(--text-2)}
+.term{container-type:inline-size}
+@container (max-width:420px){.term header .rl,.term header .dim{display:none}}
 .term header .tt{font-weight:600;color:var(--text)}
 .term header .dim{color:var(--text-3)}
 .term header .sp{flex:1}
 .term .xt{flex:1;min-height:0;padding:0 0 8px 18px;overflow:hidden}
 .term .xt .xterm{height:100%}
 .term .xt .xterm-viewport{background:transparent!important}
-.term.focus{box-shadow:inset 0 2px 0 var(--mint)}
+.term.focus{box-shadow:inset 2px 0 0 var(--mint)}
 .smallbtn{padding:5px 10px;border-radius:var(--r-sm);color:var(--text-2);background:var(--glass-2);border:1px solid var(--line);display:inline-flex;gap:6px;align-items:center;font-size:var(--t-sm)}
 .smallbtn:hover{color:var(--text);border-color:var(--line-2)}
 .toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);z-index:90;padding:10px 18px;border-radius:999px;background:var(--ink-3);border:1px solid var(--line-2);box-shadow:var(--shadow);display:flex;gap:10px;align-items:center;animation:toast 2.6s var(--ease) forwards}
@@ -253,9 +266,6 @@ button.hint:hover{background:var(--hover);color:var(--text)}
   .toast{animation:none;opacity:1}
   .work .cm-editor .cm-line.sent-line{animation:none;background:color-mix(in srgb,var(--mint) 45%,transparent);box-shadow:inset 0 0 0 2px var(--mint)}}
 .hint kbd{white-space:nowrap}
-.term .xterm-viewport::-webkit-scrollbar{width:8px;height:0}
-.term .xterm-viewport::-webkit-scrollbar-track,.term .xterm-viewport::-webkit-scrollbar-corner{background:transparent}
-.term .xterm-viewport::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:4px}
 .hint,.pill{white-space:nowrap}
 
 /* ---- Databases ---- */
@@ -284,7 +294,7 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 .qbox{border-radius:var(--r-lg);background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
 .sqled{height:132px;background:var(--ink-1);border:1px solid var(--line-ctl);border-radius:var(--r-md);overflow:hidden;display:flex;flex-direction:column}
 .sqled:focus-within{outline:2px solid var(--peri);outline-offset:1px}
-.sqled .cm-editor{flex:1;min-height:0;font-size:var(--t-md)}
+.sqled .cm-editor{flex:1;min-height:0;font-size:var(--ed-fs)}
 .sqled .cm-editor .cm-scroller{padding-top:6px}
 .sqled .cm-editor .cm-content{padding:0 0 12px}
 .sqled .cm-editor .cm-lineNumbers .cm-gutterElement{min-width:36px;padding:0 12px 0 8px}
@@ -349,3 +359,9 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 .pop .ph b{color:var(--text);font-weight:600}
 .pop .ph .ty{font:var(--t-xs) var(--font-mono);color:var(--text-3);margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
 .pop .pt{padding:10px 14px 12px;font:var(--t-sm) var(--font-mono);color:var(--text);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* scrollbars: thin, transparent track, thumb from the text token (readable in both themes), brighter on hover */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 20%,transparent);border:3px solid transparent;background-clip:content-box;border-radius:999px;min-height:32px;min-width:32px}
+::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background:color-mix(in srgb,var(--text) 42%,transparent);background-clip:content-box}

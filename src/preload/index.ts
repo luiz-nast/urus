@@ -26,6 +26,7 @@ const api: UrusApi = {
   resolvePath: (input, baseDir) => ipcRenderer.invoke('resolvePath', input, baseDir),
   showOpenDialog: () => ipcRenderer.invoke('showOpenDialog'),
   onOpenPaths: (cb) => void ipcRenderer.on('open-paths', (_e, paths: string[]) => cb(paths)),
+  onFontZoom: (cb) => void ipcRenderer.on('font-zoom', (_e, step: 'in' | 'out' | 'reset') => cb(step)),
   onCloseRequest: (cb) => void ipcRenderer.on('close-request', () => cb()),
   confirmClose: (names) => ipcRenderer.send('confirmClose', names),
   quit: () => ipcRenderer.send('quit')

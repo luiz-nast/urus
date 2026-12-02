@@ -403,3 +403,33 @@ test('netrw: listing errors become a message, no tab', async () => {
   expect(s.app.message).toBe('Cannot read: EACCES')
   expect(s.app.store.tabs.length).toBe(0)
 })
+
+test('netrw search: / jumps after the selection, n/N repeat, wraps, E486 on a miss', async () => {
+  const s = setup()
+  withDirs(s, { 'C:\\d': [{ name: 'a.txt', isDir: false }, { name: 'b.md', isDir: false }, { name: 'ab.txt', isDir: false }] })
+  await open(s)
+  await s.app.openNetrw('C:\\d')
+  const t = { get sel() { return s.app.store.active!.sel } }
+  expect(t.sel).toBe(0) // ../
+  expect(s.app.netrwFind('A', 1)).toBe(true)
+  expect(t.sel).toBe(1)
+  s.app.netrwRepeat(false)
+  expect(t.sel).toBe(3) // ab.txt
+  s.app.netrwRepeat(false)
+  expect(t.sel).toBe(1) // wrapped
+  s.app.netrwRepeat(true)
+  expect(t.sel).toBe(3) // N goes backwards
+  expect(s.app.netrwFind('zzz', 1)).toBe(false)
+  expect(s.app.message).toBe('E486: Pattern not found: zzz')
+  expect(t.sel).toBe(3)
+  s.app.netrwFind('b.', -1) // ? searches backwards, and n then keeps going backwards
+  expect(t.sel).toBe(2)
+})
+
+test('netrw search: n before any search says E35', async () => {
+  const s = setup()
+  withDirs(s, DIRS)
+  await s.app.openNetrw('C:\\d')
+  s.app.netrwRepeat(false)
+  expect(s.app.message).toMatch(/^E35/)
+})

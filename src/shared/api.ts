@@ -55,6 +55,7 @@ export interface UrusApi {
   resolvePath(input: string, baseDir: string | null): Promise<string>
   showOpenDialog(): Promise<string | null>
   onOpenPaths(cb: (paths: string[]) => void): void
+  onFontZoom(cb: (step: 'in' | 'out' | 'reset') => void): void // Ctrl-+ / Ctrl-- / Ctrl-0, intercepted in main
   onCloseRequest(cb: () => void): void
   confirmClose(dirtyNames: string[]): void // main pergunta se a lista não for vazia; fecha se confirmado
   quit(): void // fecha sem perguntar

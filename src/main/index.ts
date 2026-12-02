@@ -10,6 +10,7 @@ import { ConnectionStore } from './db/store'
 import { DuckSession, type Attachable } from './db/duck'
 import type { ConnectionInput } from '../shared/db'
 
+const FONT_KEYS: Record<string, 'in' | 'out' | 'reset'> = { '+': 'in', '=': 'in', '-': 'out', _: 'out', '0': 'reset' }
 const rawCwd = process.env.INIT_CWD ?? process.cwd()
 const paths = pathsFromArgv(process.argv, app.isPackaged, rawCwd)
 const cwd = launchCwd(app.isPackaged, paths.length > 0, rawCwd, app.getPath('home'))
@@ -126,10 +127,17 @@ if (!app.requestSingleInstanceLock({ paths })) {
       }
     })
     const wc = win.webContents
+    wc.setVisualZoomLevelLimits(1, 1)
     wc.on('before-input-event', (e, i) => {
       if (i.type === 'keyDown' && i.key === 'F12' && !i.control && !i.alt && !i.shift && !i.meta) {
         wc.toggleDevTools()
         e.preventDefault()
+      }
+      // Ctrl-+ / Ctrl-- / Ctrl-0 change the editor and terminal font, never the page zoom
+      const step = i.type === 'keyDown' && i.control && !i.alt && !i.meta ? FONT_KEYS[i.key] : undefined
+      if (step) {
+        e.preventDefault()
+        wc.send('font-zoom', step)
       }
     })
     wc.on('will-navigate', (e) => e.preventDefault())
