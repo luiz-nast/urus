@@ -2,19 +2,9 @@
 <html>
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
     <title>Urus</title>
-    <style>
-      html, body { height: 100%; margin: 0; font-family: sans-serif; }
-      #app { display: flex; flex-direction: column; height: 100%; }
-      .tabs { display: flex; background: #ddd; }
-      .tab { padding: 4px 12px; cursor: pointer; border-right: 1px solid #bbb; }
-      .tab.active { background: #fff; font-weight: bold; }
-      .editor { flex: 1; min-height: 0; }
-      .editor .cm-editor { height: 100%; }
-      .status { background: #eee; padding: 2px 8px; font-family: monospace; }
-      .msg { padding: 2px 8px; font-family: monospace; }
-    </style>
   </head>
   <body>
     <div id="app"></div>

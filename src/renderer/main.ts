@@ -1,3 +1,4 @@
+import './styles.css'
 import { App } from './app'
 import { setupVim } from './vim'
 import { View } from './view'
@@ -7,7 +8,7 @@ const urus = window.urus
 const view = new View(document.getElementById('app')!)
 const app = new App(urus, view)
 view.bind(app)
-setupVim(app)
+setupVim(app, view)
 // a file dropped outside the editor must not navigate the window
 for (const ev of ['dragover', 'drop']) document.addEventListener(ev, (e) => e.preventDefault())
 // reload with unsaved tabs: ask (main resolves it; authorized closes are let through there)

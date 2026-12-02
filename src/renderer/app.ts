@@ -129,7 +129,7 @@ export class App {
     if (this.store.activeId !== null) this.closeTab(this.store.activeId, bang)
   }
 
-  private closeTab(id: number, bang: boolean): void {
+  closeTab(id: number, bang: boolean): void {
     const tab = this.store.tabs.find((t) => t.id === id)
     if (!tab) return
     if (tab.dirty && !bang) return this.say(E37)
@@ -186,7 +186,7 @@ export class App {
     this.host.render()
   }
 
-  private say(message: string): void {
+  say(message: string): void {
     this.message = message
     this.host.render()
   }
