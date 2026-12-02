@@ -21,6 +21,11 @@ export function sentMessage(n: number, skipped: number): string {
   return skipped > 0 ? `${base}, skipped ${skipped} blank or comment` : base
 }
 
+// Y in Visual-line: whole lines from the first to the last selected one (a selection ending at a line start excludes that line).
+export function lineRange(doc: { lineAt(pos: number): { from: number; to: number } }, from: number, to: number): [number, number] {
+  return [doc.lineAt(from).from, doc.lineAt(to > from && doc.lineAt(to).from === to ? to - 1 : to).to]
+}
+
 // Text ending in a newline is linewise (goes above the current line); Windows CRLF is normalised.
 export function pastePlan(clip: string): { linewise: boolean; text: string } | null {
   const text = clip.replace(/\r\n?/g, '\n')

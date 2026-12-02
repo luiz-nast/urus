@@ -21,6 +21,7 @@ const api: UrusApi = {
   getWorkspace: () => ipcRenderer.invoke('getWorkspace'),
   pickFolder: () => ipcRenderer.invoke('pickFolder'),
   readFile: (path) => ipcRenderer.invoke('readFile', path),
+  readPreview: (path, maxBytes) => ipcRenderer.invoke('readPreview', path, maxBytes),
   writeFile: (req) => ipcRenderer.invoke('writeFile', req),
   resolvePath: (input, baseDir) => ipcRenderer.invoke('resolvePath', input, baseDir),
   showOpenDialog: () => ipcRenderer.invoke('showOpenDialog'),

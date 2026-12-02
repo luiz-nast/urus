@@ -147,14 +147,14 @@ export class View implements EditorHost, NavHost {
     })
     // Ctrl-O outside the editor (tree, buttons); inside it the Vim mapping applies
     document.addEventListener('keydown', (e) => {
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === 'o' && !(e.target as HTMLElement).closest('.cm-editor, .scrim')) {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === 'o' && !(e.target as HTMLElement).closest('.cm-editor, .scrim') && !this.editorView.hidden) {
         e.preventDefault()
         this.openPicker()
       }
     })
     // Ctrl-J outside the editor and terminal (tree, buttons); inside the editor the Vim mapping applies
     document.addEventListener('keydown', (e) => {
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === 'j' && !(e.target as HTMLElement).closest('.cm-editor, .term, .scrim')) {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === 'j' && !(e.target as HTMLElement).closest('.cm-editor, .term, .scrim') && !this.editorView.hidden) {
         e.preventDefault()
         this.toggleTerminal()
       }

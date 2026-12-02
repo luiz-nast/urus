@@ -47,9 +47,9 @@ export function openPicker(app: App, from: Element | null, onClose: (restored: b
     const it = list[sel]
     const seq = ++previewSeq
     if (!it) { prev.replaceChildren(); return }
-    const r = await app.api.readFile(joinPath(app.workspace, it.path.replace(/\//g, '\\'))).catch(() => null)
+    const r = await app.api.readPreview(joinPath(app.workspace, it.path.replace(/\//g, '\\')), 65536).catch(() => null)
     if (seq !== previewSeq || closed) return
-    const lines = r?.kind === 'ok' ? r.text.split('\n').slice(0, PREVIEW_LINES) : []
+    const lines = r != null ? r.split('\n').slice(0, PREVIEW_LINES) : []
     prev.innerHTML = lines.map((l, i) => `<div class="row"><span class="num">${i + 1}</span><span class="txt">${esc(l.replace(/\r$/, '')) || ' '}</span></div>`).join('')
   }
 

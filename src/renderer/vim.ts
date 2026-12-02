@@ -1,7 +1,7 @@
 import { Vim } from '@replit/codemirror-vim'
 import type { EditorView } from '@codemirror/view'
 import type { App } from './app'
-import { pastePlan } from '../shared/send'
+import { lineRange, pastePlan } from '../shared/send'
 import { parseSet, type Theme } from './status'
 
 export interface ThemeHost { getTheme(): Theme; setTheme(t: Theme): void }
@@ -77,7 +77,7 @@ export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
     const vm = cm.state.vim
     let text: string
     if (!vm?.visualMode) text = doc.lineAt(head).text + '\n'
-    else if (vm.visualLine) text = doc.sliceString(doc.lineAt(from).from, doc.lineAt(to > from && doc.lineAt(to).from === to ? to - 1 : to).to) + '\n'
+    else if (vm.visualLine) text = doc.sliceString(...lineRange(doc, from, to)) + '\n'
     else text = doc.sliceString(from, to)
     void app.api.writeClipboard(text)
     if (vm?.visualMode) Vim.exitVisualMode(cm)

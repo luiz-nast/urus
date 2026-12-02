@@ -12,14 +12,6 @@
     "dist": "electron-vite build && electron-builder --win nsis"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "electron": "^45.5.0",
-    "electron-builder": "^26.18.0",
-    "electron-vite": "^6.0.0",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  },
-  "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/lang-css": "^6.3.1",
     "@codemirror/lang-html": "^6.4.12",
@@ -31,12 +23,20 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
-    "@duckdb/node-api": "2.0.1-r.1",
     "@lezer/highlight": "^1.2.5",
     "@replit/codemirror-vim": "^6.4.0",
+    "@types/node": "^26.6.11",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "codemirror": "^6.0.2",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
     "node-pty": "1.1.0"
   },
   "productName": "Urus",
@@ -48,12 +48,17 @@
     "productName": "Urus",
     "electronDist": "node_modules/electron/dist",
     "asarUnpack": [
-      "node_modules/node-pty/**",
+      "node_modules/node-pty/lib/**",
+      "node_modules/node-pty/package.json",
+      "node_modules/node-pty/prebuilds/win32-x64/**/*",
       "node_modules/@duckdb/**"
     ],
     "files": [
       "out/**/*",
-      "package.json"
+      "package.json",
+      "!**/*.pdb",
+      "!node_modules/node-pty/{deps,src,third_party,scripts,build}/**",
+      "!node_modules/node-pty/prebuilds/{darwin-arm64,darwin-x64,win32-arm64}/**"
     ],
     "directories": {
       "output": "dist"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pathsFromArgv } from '../src/main/launch'
+import { launchCwd, pathsFromArgv } from '../src/main/launch'
 
 describe('pathsFromArgv', () => {
   it('resolves relative paths against cwd (dev)', () => {
@@ -14,4 +14,10 @@ describe('pathsFromArgv', () => {
   it('returns empty without paths', () => {
     expect(pathsFromArgv(['electron.exe', '.'], false, 'C:\\p')).toEqual([])
   })
+})
+
+describe('launchCwd', () => {
+  it('packaged without paths uses home', () => expect(launchCwd(true, false, 'C:\Program Files\Urus', 'C:\Users\a')).toBe('C:\Users\a'))
+  it('packaged with a path keeps cwd', () => expect(launchCwd(true, true, 'C:\p', 'C:\Users\a')).toBe('C:\p'))
+  it('dev keeps cwd', () => expect(launchCwd(false, false, 'C:\p', 'C:\Users\a')).toBe('C:\p'))
 })

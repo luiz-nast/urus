@@ -2,7 +2,7 @@ import { test, expect, beforeEach, afterEach } from 'vitest'
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { readTextFile, writeTextFile } from '../src/main/fileio'
+import { readPreview, readTextFile, writeTextFile } from '../src/main/fileio'
 import { encode } from '../src/shared/codec'
 import type { WriteRequest } from '../src/shared/api'
 
@@ -76,4 +76,15 @@ test('somente leitura não deixa temporário', async () => {
   await fs.chmod(p, 0o444)
   expect((await writeTextFile(req(p))).kind).toBe('error')
   expect((await fs.readdir(dir)).filter((f) => f.includes('.urus-tmp-'))).toEqual([])
+})
+
+test('readPreview: bounded prefix, cut chars, binary, bad paths', async () => {
+  const p = path.join(dir, 'big.txt')
+  await fs.writeFile(p, 'é'.repeat(40000))
+  expect((await readPreview(p, 1e9)).length).toBe(32768)
+  expect(await readPreview(p, 3)).toBe('é')
+  await fs.writeFile(p, Buffer.from([0xff, 0xfe, 0x00, 0x80]))
+  expect(await readPreview(p, 100)).toBe('Binary or non-UTF-8 file')
+  await expect(readPreview('rel.txt', 10)).rejects.toThrow()
+  await expect(readPreview(p + '\0x', 10)).rejects.toThrow()
 })

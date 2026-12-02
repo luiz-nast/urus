@@ -1,8 +1,8 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage } from 'electron'
 import { join, win32 } from 'node:path'
-import { pathsFromArgv } from './launch'
+import { launchCwd, pathsFromArgv } from './launch'
 import { statSync } from 'node:fs'
-import { readTextFile, writeTextFile } from './fileio'
+import { readPreview, readTextFile, writeTextFile } from './fileio'
 import { listDir, listFiles } from './files'
 import { Terminal } from './pty'
 import type { WriteRequest } from '../shared/api'
@@ -10,8 +10,9 @@ import { ConnectionStore } from './db/store'
 import { DuckSession, type Attachable } from './db/duck'
 import type { ConnectionInput } from '../shared/db'
 
-const cwd = process.env.INIT_CWD ?? process.cwd()
-const paths = pathsFromArgv(process.argv, app.isPackaged, cwd)
+const rawCwd = process.env.INIT_CWD ?? process.cwd()
+const paths = pathsFromArgv(process.argv, app.isPackaged, rawCwd)
+const cwd = launchCwd(app.isPackaged, paths.length > 0, rawCwd, app.getPath('home'))
 
 if (!app.requestSingleInstanceLock({ paths })) {
   app.quit()
@@ -29,6 +30,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   })
 
   ipcMain.handle('readFile', (_e, path: string) => readTextFile(path))
+  ipcMain.handle('readPreview', (_e, path: unknown, maxBytes: unknown) => readPreview(path, maxBytes))
   ipcMain.handle('writeFile', (_e, req: WriteRequest) => writeTextFile(req))
   ipcMain.handle('resolvePath', (_e, input: string, baseDir: string | null) => win32.resolve(baseDir ?? cwd, input))
   // workspace: folder of the first file from argv, else the launch cwd

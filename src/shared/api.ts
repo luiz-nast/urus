@@ -50,6 +50,7 @@ export interface UrusApi {
   getWorkspace(): Promise<string>
   pickFolder(): Promise<string | null> // also becomes the new workspace root
   readFile(path: string): Promise<ReadResult>
+  readPreview(path: string, maxBytes: number): Promise<string> // first bytes only, capped at 64 KiB
   writeFile(req: WriteRequest): Promise<WriteResult>
   resolvePath(input: string, baseDir: string | null): Promise<string>
   showOpenDialog(): Promise<string | null>

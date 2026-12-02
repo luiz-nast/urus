@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
+import { isAbsolute } from 'node:path'
 import { decode, encode, NotUtf8Error } from '../shared/codec'
 import type { ReadResult, WriteRequest, WriteResult } from '../shared/api'
 
@@ -16,6 +17,23 @@ export async function readTextFile(path: string): Promise<ReadResult> {
     if (code(e) === 'ENOENT') return { kind: 'missing', path }
     throw e
   }
+}
+
+const PREVIEW_MAX = 64 * 1024
+export const NOT_TEXT = 'Binary or non-UTF-8 file'
+
+export async function readPreview(path: unknown, maxBytes: unknown): Promise<string> {
+  if (typeof path !== 'string' || !isAbsolute(path) || path.includes('\0')) throw new Error('Invalid path')
+  const n = Math.min(PREVIEW_MAX, Math.max(0, Math.floor(Number(maxBytes)) || 0))
+  const fh = await fs.open(path, 'r')
+  try {
+    const { buffer, bytesRead } = await fh.read(Buffer.alloc(n), 0, n, 0)
+    // a full read can end inside a multi-byte character: retry dropping up to 3 trailing bytes
+    for (let cut = 0; cut <= (bytesRead === n ? 3 : 0) && cut <= bytesRead; cut++) {
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, bytesRead - cut)) } catch { /* retry shorter */ }
+    }
+    return NOT_TEXT
+  } finally { await fh.close() }
 }
 
 export async function writeTextFile(req: WriteRequest): Promise<WriteResult> {
