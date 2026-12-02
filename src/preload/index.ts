@@ -8,6 +8,7 @@ const api: UrusApi = {
   dbTest: (input) => ipcRenderer.invoke('dbTest', input),
   dbSchema: (id) => ipcRenderer.invoke('dbSchema', id),
   dbQuery: (id, sql) => ipcRenderer.invoke('dbQuery', id, sql),
+  onDbStatus: (cb) => void ipcRenderer.on('db-status', (_e, m: string) => cb(m)),
   termStart: (cols, rows) => ipcRenderer.invoke('termStart', cols, rows),
   termWrite: (data) => ipcRenderer.send('termWrite', data),
   termResize: (cols, rows) => ipcRenderer.send('termResize', cols, rows),

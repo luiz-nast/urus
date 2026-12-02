@@ -7,7 +7,7 @@ import { listDir, listFiles } from './files'
 import { Terminal } from './pty'
 import type { WriteRequest } from '../shared/api'
 import { ConnectionStore } from './db/store'
-import { driverFor, loadSchema, runQuery, testConnection } from './db'
+import { DuckSession, type Attachable } from './db/duck'
 import type { ConnectionInput } from '../shared/db'
 
 const cwd = process.env.INIT_CWD ?? process.cwd()
@@ -52,15 +52,26 @@ if (!app.requestSingleInstanceLock({ paths })) {
   ipcMain.handle('dbSave', (_e, input: ConnectionInput) => {
     try { return { kind: 'ok', connection: store().save(input) } } catch (e) { return { kind: 'error', message: msg(e) } }
   })
-  ipcMain.handle('dbDelete', (_e, id: unknown) => { if (typeof id === 'string') store().remove(id) })
-  ipcMain.handle('dbTest', (_e, input: ConnectionInput) => {
-    try { return testConnection(driverFor(store().targetFor(input))) } catch (e) { return { kind: 'error', message: msg(e) } }
+  const duck = new DuckSession((m) => { if (win && !win.isDestroyed()) win.webContents.send('db-status', m) })
+  const attachable = (id: unknown): Attachable | null => { const t = typeof id === 'string' ? store().target(id) : null; return t ? (t as Attachable) : null }
+  ipcMain.handle('dbDelete', async (_e, id: unknown) => { if (typeof id === 'string') { store().remove(id); await duck.detach(id) } })
+  ipcMain.handle('dbTest', async (_e, input: unknown) => {
+    try {
+      if (!input || typeof input !== 'object') throw new Error('Invalid connection')
+      return await duck.test(store().targetFor(input as ConnectionInput))
+    } catch (e) { return { kind: 'error', message: msg(e) } }
   })
-  ipcMain.handle('dbSchema', (_e, id: unknown) => {
-    try { const t = typeof id === 'string' ? store().target(id) : null; return t ? loadSchema(driverFor(t)) : { kind: 'error', message: 'Connection not found' } } catch (e) { return { kind: 'error', message: msg(e) } }
+  ipcMain.handle('dbSchema', async (_e, id: unknown) => {
+    try { const t = attachable(id); return t ? await duck.schema(t) : { kind: 'error', message: 'Connection not found' } } catch (e) { return { kind: 'error', message: msg(e) } }
   })
-  ipcMain.handle('dbQuery', (_e, id: unknown, sql: unknown) => {
-    try { const t = typeof id === 'string' ? store().target(id) : null; return t ? runQuery(driverFor(t), sql as string) : { kind: 'error', message: 'Connection not found' } } catch (e) { return { kind: 'error', message: msg(e) } }
+  // id null: no connection picked, the session still queries files by path
+  ipcMain.handle('dbQuery', async (_e, id: unknown, sql: unknown) => {
+    try {
+      if (typeof sql !== 'string') throw new Error('Invalid query')
+      if (id === null) return await duck.query(null, sql)
+      const t = attachable(id)
+      return t ? await duck.query(t, sql) : { kind: 'error', message: 'Connection not found' }
+    } catch (e) { return { kind: 'error', message: msg(e) } }
   })
   ipcMain.handle('getWorkspace', () => workspace)
   ipcMain.handle('pickFolder', async () => {

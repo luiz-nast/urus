@@ -52,6 +52,21 @@ test('targetFor: untouched form uses the stored password, typed one wins', () =>
   expect(store.targetFor(pgInput()).password).toBeNull()
 })
 
+test('targetFor: stored password is not reused when host, port, user or engine changed', () => {
+  const id = store.save(pgInput({ password: 'one' })).id
+  expect(store.targetFor(pgInput({ id, host: 'evil.example' })).password).toBeNull()
+  expect(store.targetFor(pgInput({ id, port: 5433 })).password).toBeNull()
+  expect(store.targetFor(pgInput({ id, user: 'other' })).password).toBeNull()
+  expect(store.targetFor(pgInput({ id, engine: 'mysql' })).password).toBeNull()
+  expect(store.targetFor(pgInput({ id, database: 'other', name: 'x' })).password).toBe('one')
+})
+
+test('targetFor validates like save', () => {
+  expect(() => store.targetFor(pgInput({ engine: 'oracle' as never }))).toThrow()
+  expect(() => store.targetFor(pgInput({ port: 0 }))).toThrow()
+  expect(() => store.targetFor(pgInput({ password: 5 as never }))).toThrow()
+})
+
 test('remove deletes; unknown id and bad input are rejected', () => {
   const id = store.save(pgInput()).id
   store.remove(id)
@@ -70,7 +85,9 @@ test('write is atomic: no temp file left, a corrupt file is not overwritten', ()
   expect(readFileSync(join(dir, 'connections.json'), 'utf8')).toBe('{ broken')
 })
 
-test('sqlite keeps the file path and drops the port', () => {
-  const c = store.save({ name: 'Notes', engine: 'sqlite', host: '', port: 5432, database: '', user: '', file: 'C:\\data\\notes.db' })
-  expect(c).toMatchObject({ file: 'C:\\data\\notes.db', port: null })
+test('file engines keep the file path and drop the server fields', () => {
+  for (const engine of ['sqlite', 'duckdb'] as const) {
+    const c = store.save({ name: 'Notes', engine, host: 'h', port: 5432, database: 'd', user: 'u', file: 'C:\\data\\notes.db' })
+    expect(c).toMatchObject({ engine, file: 'C:\\data\\notes.db', port: null, host: '', user: '' })
+  }
 })

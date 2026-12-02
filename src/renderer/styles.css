@@ -331,3 +331,21 @@ button.hint:hover{background:var(--hover);color:var(--text)}
 .testres.ok{color:var(--mint)} .testres.bad{color:var(--coral)}
 .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--apricot);animation:spin .7s linear infinite;display:inline-block}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* nested cells (LIST / STRUCT / MAP) and their popover */
+.grid td.nest{cursor:pointer}
+.grid td.nest:focus-visible{outline:2px solid var(--peri);outline-offset:-2px}
+.grid td.nest:hover{background:var(--hover)}
+.grid .chips{display:inline-flex;gap:4px;align-items:center;vertical-align:middle}
+.grid .chip,.grid .kv{padding:1px 8px;border-radius:999px;background:var(--hover);border:1px solid var(--line);color:var(--text-2);line-height:18px}
+.grid .kv b{font-weight:600;color:var(--peri)}
+.grid .more{color:var(--text-3);font-size:var(--t-xs);margin-left:2px}
+.grid .spark{display:inline-flex;align-items:flex-end;gap:2px;height:22px;vertical-align:middle;padding:0 2px}
+.grid .spark i{display:block;width:5px;min-height:2px;border-radius:2px 2px 0 0;background:linear-gradient(180deg,var(--apricot),var(--rose))}
+.schema .vw{margin-left:auto;color:var(--text-3);font:var(--t-xs) var(--font-mono)}
+.schema code{font:var(--t-xs) var(--font-mono);color:var(--mint)}
+.pop{position:fixed;z-index:80;min-width:220px;max-width:min(520px,calc(100vw - 16px));max-height:min(360px,calc(100vh - 16px));overflow:auto;background:var(--ink-2);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:var(--shadow);outline:0;animation:slide .2s var(--ease)}
+.pop:focus-visible{outline:2px solid var(--peri);outline-offset:1px}
+.pop .ph{position:sticky;top:0;display:flex;gap:10px;align-items:center;padding:10px 14px;background:var(--ink-3);border-bottom:1px solid var(--line-2);font-size:var(--t-sm);color:var(--text-2)}
+.pop .ph b{color:var(--text);font-weight:600}
+.pop .ph .ty{font:var(--t-xs) var(--font-mono);color:var(--text-3);margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.pop .pt{padding:10px 14px 12px;font:var(--t-sm) var(--font-mono);color:var(--text);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}

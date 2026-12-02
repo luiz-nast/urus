@@ -36,7 +36,8 @@ export interface UrusApi {
   dbDelete(id: string): Promise<void>
   dbTest(input: ConnectionInput): Promise<TestResult> // an unsaved form; an untouched password falls back to the stored one
   dbSchema(id: string): Promise<SchemaResult>
-  dbQuery(id: string, sql: string): Promise<QueryResult>
+  dbQuery(id: string | null, sql: string): Promise<QueryResult>
+  onDbStatus(cb: (message: string) => void): void // 'Installing postgres extension…', '' when done
   termStart(cols: number, rows: number): Promise<TermStart> // starts the shell in the workspace root, or resizes the running one
   termWrite(data: string): void
   termResize(cols: number, rows: number): void

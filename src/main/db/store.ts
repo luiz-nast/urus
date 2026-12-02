@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { ENGINES, type ConnectionDto, type ConnectionInput, type Engine } from '../../shared/db'
-import type { Target } from './index'
+import { ENGINES, isFileEngine, type ConnectionDto, type ConnectionInput, type Engine } from '../../shared/db'
+import type { Target } from './connstr'
 
 export interface Crypto { encrypt(plain: string): Buffer; decrypt(data: Buffer): string }
 
@@ -38,20 +38,24 @@ export class ConnectionStore {
 
   list(): ConnectionDto[] { return this.load().map(this.dto) }
 
-  save(input: ConnectionInput): ConnectionDto {
+  // Validates and trims a form; shared by save and test so both reject the same input.
+  private normalize(input: ConnectionInput): Omit<ConnectionInput, 'id' | 'password'> {
     const engine = input?.engine as Engine
     if (!ENGINES.includes(engine)) throw new StoreError('Unknown database engine')
     const port = input.port == null ? null : Number(input.port)
     if (port !== null && !(Number.isInteger(port) && port > 0 && port < 65536)) throw new StoreError('Port must be a number from 1 to 65535')
+    const file = isFileEngine(engine)
+    return {
+      name: str(input.name, 100) || 'Untitled connection', engine,
+      host: file ? '' : str(input.host), port: file ? null : port, database: file ? '' : str(input.database), user: file ? '' : str(input.user), file: file ? str(input.file, 1000) : '',
+    }
+  }
+
+  save(input: ConnectionInput): ConnectionDto {
     const list = this.load()
     const old = input.id ? list.find((c) => c.id === input.id) : undefined
     if (input.id && !old) throw new StoreError('That connection no longer exists')
-    const next: Stored = {
-      id: old?.id ?? randomUUID(),
-      name: str(input.name, 100) || 'Untitled connection',
-      engine,
-      host: engine === 'sqlite' ? '' : str(input.host), port: engine === 'sqlite' ? null : port, database: engine === 'sqlite' ? '' : str(input.database), user: engine === 'sqlite' ? '' : str(input.user), file: engine === 'sqlite' ? str(input.file, 1000) : '',
-    }
+    const next: Stored = { id: old?.id ?? randomUUID(), ...this.normalize(input) }
     if (input.password === undefined) { if (old?.password) next.password = old.password }
     else if (input.password !== null && input.password !== '') {
       if (typeof input.password !== 'string') throw new StoreError('Invalid password')
@@ -69,11 +73,15 @@ export class ConnectionStore {
     return c ? this.resolve(c, c.id) : null
   }
 
-  // an unsaved form: stored password is used when the form leaves it untouched
+  // An unsaved form. The stored password is reused only while the server it belongs to is unchanged,
+  // so editing the host in the form can never send it somewhere else.
   targetFor(input: ConnectionInput): Target {
+    const n = this.normalize(input)
     const stored = input.id ? this.load().find((x) => x.id === input.id) : undefined
-    const password = input.password === undefined ? (stored ? this.decrypt(stored) : null) : input.password
-    return { ...input, password: password || null }
+    const same = !!stored && stored.engine === n.engine && stored.host === n.host && stored.port === n.port && stored.user === n.user
+    if (input.password !== undefined && input.password !== null && typeof input.password !== 'string') throw new StoreError('Invalid password')
+    const password = input.password === undefined ? (same ? this.decrypt(stored!) : null) : input.password
+    return { ...n, id: input.id, password: password || null }
   }
 
   private decrypt(c: Stored): string | null { return c.password ? this.crypto.decrypt(Buffer.from(c.password, 'base64')) : null }
