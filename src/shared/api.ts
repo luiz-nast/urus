@@ -1,4 +1,5 @@
 import type { Eol } from './codec'
+import type { CreateInput, CreateResult, Layout, LayoutOp, LayoutResult, ProjectsState, ProjectWindowInfo, SearchResult, Strip } from './projects'
 import type { ConnectionDto, ConnectionInput, QueryResult, SaveResult, SchemaResult, TestResult } from './db'
 
 export type ReadResult =
@@ -59,4 +60,15 @@ export interface UrusApi {
   onCloseRequest(cb: () => void): void
   confirmClose(dirtyNames: string[]): void // main pergunta se a lista não for vazia; fecha se confirmado
   quit(): void // fecha sem perguntar
+  // projects (P1). Project paths are resolved in main, only under the projects root.
+  projectsState(): Promise<ProjectsState>
+  projectsStrip(): Promise<Strip> // what waits for you / is working, from each project's board.json
+  projectCreate(input: CreateInput): Promise<CreateResult>
+  projectOpen(slug: string): Promise<boolean> // opens the project window, or focuses it when already open
+  projectDelete(slug: string): Promise<LayoutResult> // folder goes to the Recycle Bin
+  layoutApply(op: LayoutOp): Promise<LayoutResult>
+  layoutRestore(layout: Layout): Promise<LayoutResult> // Undo
+  getProject(): Promise<ProjectWindowInfo | null> // null in the home window
+  projectSearch(slug: string, query: string): Promise<SearchResult> // text search; a newer call cancels the older one
+  pickDirectory(): Promise<string | null> // a folder chooser that changes nothing
 }

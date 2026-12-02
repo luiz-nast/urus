@@ -1,11 +1,14 @@
 import './styles.css'
+import './projects.css'
 import { App } from './app'
 import { setupVim } from './vim'
 import { View } from './view'
 
 const urus = window.urus
 // everything is synchronous: main sends the initial paths on did-finish-load
-const view = new View(document.getElementById('app')!)
+// ?project=<slug> marks a project window; main decides what that slug means and resolves its folder
+const slug = new URLSearchParams(location.search).get('project')
+const view = new View(document.getElementById('app')!, slug)
 const app = new App(urus, view)
 view.bind(app)
 setupVim(app, view, view)
@@ -16,5 +19,6 @@ window.addEventListener('beforeunload', (e) => {
   if (app.store.dirtyTabs().length > 0) e.returnValue = false
 })
 urus.getWorkspace().then((w) => view.setWorkspace(w), () => {})
-urus.onOpenPaths((paths) => { void app.openPaths(paths) })
+urus.onOpenPaths((paths) => { if (paths.length > 0) view.showEditor(); void app.openPaths(paths) })
+if (slug) void urus.getProject().then((p) => { if (p) view.setProjectName(p.name) }, () => {})
 urus.onCloseRequest(() => app.handleCloseRequest())

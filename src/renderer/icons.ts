@@ -15,6 +15,16 @@ const ICONS: Record<string, string> = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   send: '<path d="M5 12h12M12 6l6 6-6 6"/>',
+  chevd: '<path d="m6 9 6 6 6-6"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  bell: '<path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  trash: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
+  pencil: '<path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  shelf: '<path d="M3 20h18M5 20V9h5v11M12 20V5h5v15"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  board: '<path d="M4 5h5v14H4zM10 5h4v9h-4zM15 5h5v6h-5z"/>',
 }
 export const icon = (n: string, size?: number, cls = ''): string =>
   `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="true"${size ? ` style="width:${size}px;height:${size}px"` : ''} viewBox="0 0 24 24">${ICONS[n]}</svg>`

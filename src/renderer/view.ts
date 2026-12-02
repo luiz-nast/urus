@@ -12,6 +12,8 @@ import { fades, FADE_MS, IDLE_HINT, isError, modeInfo, type ModeKey, type Theme 
 import { urusTheme } from './theme'
 import { flashExt, flashLines, TermPanel, toast } from './terminal'
 import { DbView } from './dbview'
+import { HomeView, spineColor } from './projects'
+import { openProjectSearch } from './projectsearch'
 import { linesToSend, payload, sentMessage } from '../shared/send'
 import { netrwAction } from '../shared/netrwkeys'
 import { clampFont, FONT_DEFAULT, lineHeight, nextFont, termFont } from '../shared/layout'
@@ -53,7 +55,12 @@ export class View implements EditorHost, NavHost {
   private dbView: HTMLElement
   private db: DbView
   private edMode: [ModeKey, string] = ['normal', 'Normal']
-  private navTabs: Record<'editor' | 'db', HTMLElement>
+  private navTabs: Record<'home' | 'editor' | 'db', HTMLElement>
+  private homeEl: HTMLElement
+  private home: HomeView | null = null
+  private homeStat: HTMLElement
+  private viewName: 'home' | 'editor' | 'db' = 'home'
+  private project: string | null
   private themeBtns: Record<Theme, HTMLElement>
   private empty: HTMLElement
   private treeEl: HTMLElement
@@ -72,14 +79,19 @@ export class View implements EditorHost, NavHost {
   private nlabel!: HTMLElement
   private nsearch = { dir: 1 as 1 | -1, base: 0 }
 
-  constructor(root: HTMLElement) {
+  // project: the slug of this window's project (from ?project=), or null in the home window
+  constructor(root: HTMLElement, project: string | null = null) {
     this.root = root
+    this.project = project
     root.dataset.mode = 'normal'
+    if (project) { root.dataset.project = project; root.style.setProperty('--pc', spineColor(project)) }
     root.innerHTML = `
       <header class="top">
         <div class="brand"><span class="mark" aria-hidden="true"></span>Urus</div>
+        ${project ? '<div class="pchip" title="Project window"><span class="spn"></span><span class="nm"></span></div>' : ''}
         <div class="seg" role="tablist" aria-label="Workspace">
-          <button role="tab" id="nav-editor" aria-selected="true">${icon('code')}Editor</button>
+          <button role="tab" id="nav-home" aria-selected="true">${icon(project ? 'chat' : 'board')}${project ? 'Sessions' : 'Projects'}</button>
+          <button role="tab" id="nav-editor" aria-selected="false">${icon('code')}Editor</button>
           <button role="tab" id="nav-db" aria-selected="false">${icon('db')}Databases</button>
         </div>
         <div class="grow"></div>
@@ -88,7 +100,10 @@ export class View implements EditorHost, NavHost {
           <button id="th-light" aria-pressed="false" title="Light theme (:set background=light)">${icon('sun')}Light</button>
         </div>
       </header>
-      <main class="editor-view" id="v-editor">
+      ${project
+        ? `<main class="ps-view" id="v-home"><div class="ps-empty"><span class="ic">${icon('chat', 24)}</span><h2>Sessions arrive in the next update</h2><p>Chats with Claude, the agents and the Kanban board will live here. The Editor and Databases tabs already work in this window, and the terminal opens in this project's folder.</p></div></main>`
+        : '<main id="v-home"></main>'}
+      <main class="editor-view" id="v-editor" hidden>
         <nav class="rail" aria-label="Tools">
           <button id="r-tree" aria-pressed="true" title="File tree (:Lex)" aria-label="File tree">${icon('tree')}</button>
           <button id="r-netrw" aria-pressed="false" title="Directory buffer (:Ex, -)" aria-label="Directory buffer">${icon('list')}</button>
@@ -114,6 +129,7 @@ export class View implements EditorHost, NavHost {
         
       </main>
       <footer class="status">
+        <span class="homestat mono"></span>
         <div class="pillwrap"><div class="pill"><span class="gl"></span><span class="lb" role="status">Normal</span></div></div>
         <div class="path"></div>
         <span class="sp"></span>
@@ -124,8 +140,9 @@ export class View implements EditorHost, NavHost {
     const q = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!
     this.tabsEl = q('.tabs'); this.stageEl = q('.stage'); this.pathEl = q('.path'); this.posEl = q('.pos')
     this.hintsEl = q('.hints'); this.pillLb = q('.pill .lb'); this.msgEl = q('.cmd .msg')
-    this.editorView = q('#v-editor'); this.dbView = q('#v-db')
-    this.navTabs = { editor: q('#nav-editor'), db: q('#nav-db') }
+    this.editorView = q('#v-editor'); this.dbView = q('#v-db'); this.homeEl = q('#v-home'); this.homeStat = q('.homestat')
+    this.navTabs = { home: q('#nav-home'), editor: q('#nav-editor'), db: q('#nav-db') }
+    if (project) q('.pchip .nm').textContent = project
     this.themeBtns = { dark: q('#th-dark'), light: q('#th-light') }
     this.treeEl = q('#tree'); this.tipEl = q('#tip'); this.projName = q('.proj .pn')
     this.railBtns = { tree: q('#r-tree'), netrw: q('#r-netrw'), pick: q('#r-pick') }
@@ -152,6 +169,7 @@ export class View implements EditorHost, NavHost {
     this.railBtns.pick.onclick = () => this.openPicker()
     this.segBtns.tree.onclick = () => this.showTree()
     q('#open-folder').onclick = () => { void window.urus.pickFolder().then((w) => w && this.setWorkspace(w)) }
+    if (project) q('#open-folder').hidden = true // a project window stays in its project folder
     q('#tip-x').onclick = () => {
       this.tipEl.hidden = true
       try { localStorage.setItem(TIP_KEY, '1') } catch { /* storage unavailable */ }
@@ -165,7 +183,8 @@ export class View implements EditorHost, NavHost {
     })
     // Ctrl-O outside the editor (tree, buttons); inside it the Vim mapping applies
     document.addEventListener('keydown', (e) => {
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === 'o' && !(e.target as HTMLElement).closest('.cm-editor, .scrim') && !this.editorView.hidden) {
+      // in a project window Ctrl-O is project search on every tab; in the home window it is the picker, in the Editor only
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === 'o' && !(e.target as HTMLElement).closest('.cm-editor, .scrim') && (!this.editorView.hidden || (this.project !== null && this.viewName !== 'db'))) {
         e.preventDefault()
         this.openPicker()
       }
@@ -182,6 +201,7 @@ export class View implements EditorHost, NavHost {
     this.empty.className = 'empty'
     this.empty.innerHTML = '<b>Nothing open</b><span>Press : then e to open a file</span>'
 
+    this.navTabs.home.onclick = () => this.setView('home')
     this.navTabs.editor.onclick = () => this.setView('editor')
     this.navTabs.db.onclick = () => this.setView('db')
     this.themeBtns.dark.onclick = () => this.setTheme('dark')
@@ -197,6 +217,8 @@ export class View implements EditorHost, NavHost {
     window.urus.onFontZoom((step) => this.setFont(nextFont(this.font, step)))
     try { this.setFont(clampFont(Number(localStorage.getItem(FONT_KEY) ?? FONT_DEFAULT))) } catch { this.setFont(FONT_DEFAULT) }
     this.paintMode()
+    if (!project) this.home = new HomeView(this.homeEl, window.urus)
+    this.setView('home')
   }
 
   // one size for the editor, the SQL editor and the terminal; the line height follows
@@ -310,22 +332,54 @@ export class View implements EditorHost, NavHost {
 
   openPicker(): void {
     if (this.closePicker) return
-    this.closePicker = openPicker(this.app, document.activeElement, (restored) => { this.closePicker = null; if (!restored) this.view.focus() })
+    const done = (restored: boolean) => { this.closePicker = null; if (!restored && !this.editorView.hidden) this.view.focus() }
+    this.closePicker = this.project
+      ? openProjectSearch({ api: window.urus, slug: this.project, root: this.app.workspace, open: (p, line) => { void this.openHit(p, line) } }, document.activeElement, done)
+      : openPicker(this.app, document.activeElement, done)
+  }
+
+  // a search hit: show the Editor, open the file, put the cursor on the line
+  private async openHit(path: string, line?: number): Promise<void> {
+    this.setView('editor')
+    await this.app.openFile(path)
+    if (line) this.jumpTo(line)
+  }
+
+  private jumpTo(line: number): void {
+    const doc = this.view.state.doc
+    const ln = doc.line(Math.min(Math.max(1, line), doc.lines))
+    this.view.dispatch({ selection: { anchor: ln.from }, effects: EditorView.scrollIntoView(ln.from, { y: 'center' }) })
+    this.view.focus()
+  }
+
+  // files opened from the command line or a second launch belong to the Editor
+  showEditor(): void { this.setView('editor') }
+
+  setProjectName(name: string): void {
+    this.root.querySelector('.pchip .nm')!.textContent = name
   }
 
   setWorkspace(root: string): void {
     this.app.workspace = root
     this.projName.textContent = baseName(root.replace(/[\\/]+$/, '')) || root
     this.projName.title = root
+    if (this.project) this.homeStat.textContent = 'Project folder: ' + root
     void this.tree.setRoot(root)
   }
 
-  private setView(v: 'editor' | 'db'): void {
+  private setView(v: 'home' | 'editor' | 'db'): void {
+    this.viewName = v
+    this.root.dataset.view = v
+    this.homeEl.hidden = v !== 'home'
     this.editorView.hidden = v !== 'editor'
     this.dbView.hidden = v !== 'db'
+    this.navTabs.home.setAttribute('aria-selected', String(v === 'home'))
     this.navTabs.editor.setAttribute('aria-selected', String(v === 'editor'))
     this.navTabs.db.setAttribute('aria-selected', String(v === 'db'))
-    if (v === 'editor') { this.setMode(...this.edMode); this.view.focus() } else void this.db.activate()
+    if (v === 'editor') { this.setMode(...this.edMode); this.view.requestMeasure(); if (this.app) this.view.focus() }
+    else if (v === 'db') void this.db.activate()
+    else void this.home?.activate().then(() => { this.homeStat.textContent = 'Projects folder: ' + (this.home?.root ?? '') })
+    if (v === 'home' && this.project) this.homeStat.textContent = 'Project folder: ' + (this.app?.workspace ?? '')
   }
 
   private baseExt(): Extension[] { return [vim(), basicSetup, urusTheme, flashExt] }

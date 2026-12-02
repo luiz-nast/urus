@@ -29,7 +29,17 @@ const api: UrusApi = {
   onFontZoom: (cb) => void ipcRenderer.on('font-zoom', (_e, step: 'in' | 'out' | 'reset') => cb(step)),
   onCloseRequest: (cb) => void ipcRenderer.on('close-request', () => cb()),
   confirmClose: (names) => ipcRenderer.send('confirmClose', names),
-  quit: () => ipcRenderer.send('quit')
+  quit: () => ipcRenderer.send('quit'),
+  projectsState: () => ipcRenderer.invoke('projectsState'),
+  projectsStrip: () => ipcRenderer.invoke('projectsStrip'),
+  projectCreate: (input) => ipcRenderer.invoke('projectCreate', input),
+  projectOpen: (slug) => ipcRenderer.invoke('projectOpen', slug),
+  projectDelete: (slug) => ipcRenderer.invoke('projectDelete', slug),
+  layoutApply: (op) => ipcRenderer.invoke('layoutApply', op),
+  layoutRestore: (layout) => ipcRenderer.invoke('layoutRestore', layout),
+  getProject: () => ipcRenderer.invoke('getProject'),
+  projectSearch: (slug, query) => ipcRenderer.invoke('projectSearch', slug, query),
+  pickDirectory: () => ipcRenderer.invoke('pickDirectory')
 }
 
 contextBridge.exposeInMainWorld('urus', api)
