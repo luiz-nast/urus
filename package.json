@@ -53,7 +53,7 @@
       "oneClick": true,
       "perMachine": false,
       "createStartMenuShortcut": true,
-      "createDesktopShortcut": false,
+      "createDesktopShortcut": "always",
       "shortcutName": "Urus"
     }
   }
