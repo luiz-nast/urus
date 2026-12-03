@@ -83,6 +83,39 @@ test('a permission request moves the card to Needs you and back to Doing once an
   expect(h.svc.board.cards[0].history.map((x) => x.status)).toEqual(['inbox', 'ready', 'doing', 'needs', 'doing', 'review'])
 })
 
+test('read-only tools inside the project never ask; outside it, they do', async () => {
+  const seen: string[] = []
+  const h0 = { get svc() { return h.svc } }
+  const h = harness({ 'C-1': [async (o) => {
+    const sig = { signal: new AbortController().signal } as never
+    seen.push(String((await o.canUseTool!('Grep', { pattern: 'x' }, sig))?.behavior), String((await o.canUseTool!('Read', { file_path: join(h0.svc.dir, 'a.ts') }, sig))?.behavior))
+    void o.canUseTool!('Read', { file_path: join(h0.svc.dir, '..', 'secret') }, sig)
+  }, result()] })
+  h.add('Reads')
+  h.runner.kick()
+  await new Promise((r) => setTimeout(r, 40))
+  expect(seen).toEqual(['allow', 'allow'])
+  expect(h.asks).toHaveLength(1) // only the read outside the folder
+  h.asks[0].res({ behavior: 'deny', message: 'no' })
+  await h.idle()
+})
+
+test('two asks at once keep the card in Needs you until both are answered', async () => {
+  const h = harness({ 'C-1': [async (o) => {
+    const sig = { signal: new AbortController().signal } as never
+    await Promise.all([o.canUseTool!('Bash', { command: 'a' }, sig), o.canUseTool!('Bash', { command: 'b' }, sig)])
+  }, result()] })
+  h.add('Two')
+  h.runner.kick()
+  await new Promise((r) => setTimeout(r, 40))
+  h.asks[0].res({ behavior: 'allow' })
+  await new Promise((r) => setTimeout(r, 20))
+  expect(h.svc.board.cards[0].status).toBe('needs')
+  h.asks[1].res({ behavior: 'allow' })
+  await h.idle()
+  expect(h.svc.board.cards[0].history.map((x) => x.status)).toEqual(['inbox', 'ready', 'doing', 'needs', 'needs', 'doing', 'review'])
+})
+
 test('budget exhaustion and a missing agent fail the card with a reason', async () => {
   const h = harness({ 'C-1': [result({ subtype: 'error_max_budget_usd', total_cost_usd: 2.05 })] })
   h.add('Costly'); h.add('Ghost', { agent: 'nobody' })

@@ -31,8 +31,8 @@ const KEYK = '<kbd style="color:inherit;background:transparent;border-color:curr
 function evBadge(c: Card): string {
   const e = evidenceBadge(c)
   return e === 'tests' ? `<span class="bd st-done">${icon('check', 14)}Tests passed</span>`
-    : e === 'fail' ? `<span class="bd st-failed">${icon('x', 14)}Check failed</span>`
-    : e === 'proof' ? `<span class="bd st-done">${icon('check', 14)}Evidence attached</span>`
+    : e === 'fail' ? `<span class="bd st-failed">${icon('x', 14)}Tests failed</span>`
+    : e === 'proof' ? `<span class="bd st-done">${icon('check', 14)}Proof attached</span>`
     : `<span class="bd st-idle">${icon('x', 14)}No proof yet</span>`
 }
 

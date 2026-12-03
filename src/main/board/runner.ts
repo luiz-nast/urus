@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { HookCallback, Options, PermissionResult, PermissionUpdate, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { applyEvent, BoardError, messageEvents, moveCard, newTrack, resultEvents, type BoardEvent, type Card } from '../../shared/board'
+import { applyEvent, BoardError, messageEvents, moveCard, newTrack, nextCard, resultEvents, type BoardEvent, type Card } from '../../shared/board'
 import { MODELS } from '../../shared/claude'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
 import type { BoardService } from './service'
@@ -65,9 +65,7 @@ export class ProjectRunner {
   }
 
   private pick(): Card | undefined {
-    const cards = this.d.svc.board.cards
-    const done = new Set(cards.filter((c) => c.status === 'done').map((c) => c.id))
-    return cards.find((c) => c.status === 'doing' && c.sendBack) ?? cards.find((c) => c.status === 'ready' && c.dependsOn.every((x) => done.has(x)))
+    return nextCard(this.d.svc.board.cards)
   }
 
   private async loop(): Promise<void> {
@@ -124,6 +122,7 @@ export class ProjectRunner {
     const sessionId = resumeId ?? randomUUID()
     let stderr = ''
     const cwd = this.d.dir
+    let pending = 0 // asks of this card waiting at the same time: it leaves Needs you only when the last is answered
     const hook: HookCallback = async (input) => {
       const i = input as { tool_input?: { file_path?: unknown; notebook_path?: unknown } }
       const p = i.tool_input?.file_path ?? i.tool_input?.notebook_path
@@ -145,9 +144,12 @@ export class ProjectRunner {
       hooks: { PostToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [hook] }] },
       canUseTool: async (tool, input, o) => {
         if (tool === 'AskUserQuestion') return { behavior: 'deny', message: 'This worker cannot ask questions. Make the best choice and say what you assumed in your final message.' }
+        if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
+        pending++
         this.ev(id, { t: 'ask', title: o.title ?? `Wants to use ${tool}` })
         const r = await this.d.ask(id, tool, input, { signal: o.signal, title: o.title, suggestions: o.suggestions })
-        this.ev(id, { t: 'answered', ok: r.behavior === 'allow' })
+        pending--
+        this.ev(id, { t: 'answered', ok: r.behavior === 'allow', left: pending })
         return r
       },
       ...(card.agent ? { agent: card.agent } : {}),
@@ -186,6 +188,18 @@ export class ProjectRunner {
     if (!files.length) return
     try { const text = await this.d.diffStat(files); if (text) this.ev(id, { t: 'diff', text }) } catch { /* git is optional */ }
   }
+}
+
+// read-only tools never ask, as long as they stay inside the project folder
+const READ_ONLY = new Set(['Read', 'Glob', 'Grep'])
+export function insideProject(cwd: string, input: Record<string, unknown>): boolean {
+  return ['file_path', 'path'].every((k) => {
+    const p = input[k]
+    if (p === undefined) return true
+    if (typeof p !== 'string') return false
+    const rel = relative(resolve(cwd), resolve(cwd, p))
+    return !rel.startsWith('..') && !isAbsolute(rel)
+  })
 }
 
 export function cardPrompt(c: Card): string {

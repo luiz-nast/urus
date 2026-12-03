@@ -291,6 +291,8 @@ export class SessionManager {
   // ---- permission asks ----
   private async canUse(slug: string, id: string, tool: string, input: Record<string, unknown>, o: { signal: AbortSignal; suggestions?: import('@anthropic-ai/claude-agent-sdk').PermissionUpdate[]; title?: string }) {
     if (tool === 'AskUserQuestion') return { behavior: 'deny' as const, message: 'Urus cannot show multiple-choice questions yet. Ask the question in plain text instead.' }
+    // allowedTools is not applied in plan mode, so the board tools are answered here
+    if (this.d.board?.allowed.includes(tool)) return { behavior: 'allow' as const, updatedInput: input }
     if (!this.d.windowOpen(slug)) return { behavior: 'deny' as const, message: 'The project window is closed, so nobody can approve this. Ask again when it is open.' }
     const { id: askId, result } = this.asks.add({ slug, sessionId: id, tool, title: o.title ?? `Claude wants to use ${tool}`, detail: askDetail(tool, input), suggestions: o.suggestions, input })
     const key = `${slug}/${id}`

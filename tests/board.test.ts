@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
-  accept, addCard, applyEvent, approve, buildStrip, canMove, discardPlan, emptyBoard, evidenceBadge, messageEvents, moveCard, needsCount, newTrack, parseBoard,
+  accept, addCard, applyEvent, approve, buildStrip, canMove, discardPlan, emptyBoard, evidenceBadge, messageEvents, moveCard, needsCount, nextCard, newTrack, parseBoard,
   recover, resultEvents, retry, sendBack, STATUSES, type Board,
 } from '../src/shared/board'
 import { BoardService, boardFile } from '../src/main/board/service'
@@ -137,6 +137,30 @@ describe('events to card state', () => {
     expect(evidenceBadge({ evidence: [] })).toBe('none')
     expect(evidenceBadge({ evidence: [{ command: 'ls', output: '', ok: true, at: 0 }] })).toBe('proof')
     expect(evidenceBadge({ evidence: [{ command: 'npm test', output: '', ok: false, at: 0 }] })).toBe('fail')
+  })
+
+  test('Tests passed needs a test run and every test run ok; other commands do not decide it', () => {
+    const e = (command: string, ok: boolean) => ({ command, output: '', ok, at: 0 })
+    expect(evidenceBadge({ evidence: [e('npm test', false), e('npm run build', true)] })).toBe('fail') // last command ok, tests failed
+    expect(evidenceBadge({ evidence: [e('npx vitest run', true), e('grep x y', false)] })).toBe('tests')
+    expect(evidenceBadge({ evidence: [e('npm run build', true)] })).toBe('proof')
+    expect(evidenceBadge({ evidence: [e('npm run typecheck', false)] })).toBe('proof')
+    expect(evidenceBadge({ evidence: [e('go test ./...', true), e('pytest -q', false)] })).toBe('fail')
+  })
+
+  test('a second ask while one waits stays in Needs you until the last is answered; the order matches nextCard', () => {
+    const b = emptyBoard()
+    addCard(b, { title: 'a', goal: 'a' }, 'orchestrator'); approve(b, ['C-1'])
+    applyEvent(b, 'C-1', { t: 'start' })
+    applyEvent(b, 'C-1', { t: 'ask', title: 'Run a' })
+    applyEvent(b, 'C-1', { t: 'ask', title: 'Run b' })
+    applyEvent(b, 'C-1', { t: 'answered', ok: true, left: 1 })
+    expect(b.cards[0]).toMatchObject({ status: 'needs', now: 'Run b' })
+    applyEvent(b, 'C-1', { t: 'answered', ok: true, left: 0 })
+    expect(b.cards[0].status).toBe('doing')
+    expect(b.cards[0].history.filter((h) => h.status === 'needs').map((h) => h.note)).toEqual(['Run a', 'Run b'])
+    addCard(b, { title: 'c', goal: 'c' }, 'orchestrator'); approve(b, ['C-2'])
+    expect(nextCard(b.cards)?.id).toBe('C-2')
   })
 })
 

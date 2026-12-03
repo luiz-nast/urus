@@ -57,3 +57,14 @@ test('live worker processes count against the app-wide cap of Claude processes',
   m.asks.add({ slug: 's', sessionId: a, tool: 'Bash', title: 't', detail: '', input: {} }) // the chat waits for an answer, so it cannot be recycled
   await expect(m.send('s', b, 'two')).rejects.toThrow(/already working/)
 })
+
+test('board tools in the allowed list never ask, whatever the mode; agent_propose still does', async () => {
+  const { m, seen } = make()
+  const id = m.create('s')
+  await m.send('s', id, 'plan it')
+  const sig = { signal: new AbortController().signal } as never
+  expect(await seen[0].canUseTool!('mcp__urus_board__card_create', { title: 't' }, sig)).toMatchObject({ behavior: 'allow' })
+  expect(m.asks.list('s')).toHaveLength(0)
+  void seen[0].canUseTool!('mcp__urus_board__agent_propose', {}, sig)
+  expect(m.asks.list('s')).toHaveLength(1)
+})

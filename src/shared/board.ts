@@ -133,12 +133,18 @@ export function retry(b: Board, id: string, at = now()): Card {
   return c
 }
 
+// The card the runner starts next: a sent-back card first, then the first Ready one whose dependencies are Done.
+export function nextCard(cards: Card[]): Card | undefined {
+  const done = new Set(cards.filter((c) => c.status === 'done').map((c) => c.id))
+  return cards.find((c) => c.status === 'doing' && c.sendBack) ?? cards.find((c) => c.status === 'ready' && c.dependsOn.every((x) => done.has(x)))
+}
+
 // ---- events from a worker run ----
 export type BoardEvent =
   | { t: 'start' }
   | { t: 'now'; text: string }
   | { t: 'ask'; title: string }
-  | { t: 'answered'; ok: boolean }
+  | { t: 'answered'; ok: boolean; left?: number } // left: asks of the card still waiting
   | { t: 'file'; path: string }
   | { t: 'cost'; usd: number }
   | { t: 'review'; evidence: Evidence[]; summary: string }
@@ -155,9 +161,9 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
       c.now = 'Starting'
       break
     case 'now': if (c.status === 'doing' || c.status === 'ready') c.now = cut(e.text, 140); break
-    case 'ask': if (c.status === 'doing') { put(c, 'needs', e.title, at); c.now = cut(e.title, 140) } break
+    case 'ask': if (c.status === 'doing') { put(c, 'needs', e.title, at); c.now = cut(e.title, 140) } else if (c.status === 'needs') { c.history.push({ at, status: 'needs', note: cut(e.title, 200) }); c.now = cut(e.title, 140) } break
     case 'answered':
-      if (c.status === 'needs') {
+      if (c.status === 'needs' && !e.left) {
         if (e.ok) { put(c, 'doing', 'Allowed', at); c.now = 'Back to work' } else { put(c, 'doing', 'Denied; working on', at); c.now = 'Denied, looking for another way' }
       }
       break
@@ -193,7 +199,6 @@ export function recover(b: Board, at = now()): number {
 // ---- messages of a worker run -> events ----
 type Block = { type: string; [k: string]: unknown }
 const blocks = (c: unknown): Block[] => (Array.isArray(c) ? (c as Block[]) : [])
-const TEST_RE = /\b(test|tests|vitest|jest|pytest|mocha|tsc|typecheck|build|lint|cargo test|go test)\b/i
 
 export interface RunTrack { bash: Map<string, string>; evidence: Evidence[]; text: string }
 export const newTrack = (): RunTrack => ({ bash: new Map(), evidence: [], text: '' })
@@ -249,11 +254,14 @@ export function resultEvents(m: SDKMessage, track: RunTrack, o: { stopped: boole
 }
 
 // ---- badges and counts ----
+// a real test run; a failing build or lint alone is not a test result
+const TEST_RUN_RE = /\b(?:(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+test\w*|npx\s+(?:vitest|jest)|vitest|jest|pytest|go\s+test|cargo\s+test|dotnet\s+test|mvn\s+(?:\S+\s+)*test)\b/i
 export type EvidenceBadge = 'tests' | 'fail' | 'proof' | 'none'
 export function evidenceBadge(c: Pick<Card, 'evidence'>): EvidenceBadge {
   if (c.evidence.length === 0) return 'none'
-  if (c.evidence.some((e) => !e.ok)) return 'fail'
-  return c.evidence.some((e) => TEST_RE.test(e.command)) ? 'tests' : 'proof'
+  const runs = c.evidence.filter((e) => TEST_RUN_RE.test(e.command))
+  if (runs.some((e) => !e.ok)) return 'fail'
+  return runs.length ? 'tests' : 'proof'
 }
 
 export interface AskDto { id: string; sessionId: string; cardId: string | null; tool: string; title: string; detail: string; at: number }
@@ -302,7 +310,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
 }
 
 // ---- the home strip: what needs the owner and what is being worked on, across projects ----
-export interface StripRow { slug: string; name: string; card: string; title: string; kind: 'permission' | 'card' | 'plan' | 'mold' | 'chat'; askId: string; cost: number; now: string }
+export interface StripRow { slug: string; name: string; card: string; title: string; kind: 'permission' | 'card' | 'plan' | 'mold' | 'chat'; askId: string; detail?: string; cost: number; now: string }
 export interface Strip { needs: StripRow[]; working: StripRow[] }
 export interface StripSource { slug: string; name: string; board: Board | null; asks: AskDto[] }
 
@@ -314,7 +322,7 @@ export function buildStrip(src: StripSource[]): Strip {
     for (const a of s.asks) {
       const card = a.cardId ? s.board?.cards.find((c) => c.id === a.cardId) : undefined
       if (a.cardId) asked.add(a.cardId)
-      out.needs.push(row({ card: a.cardId ?? '', title: card ? `${card.title}: ${a.title}` : a.title, kind: a.cardId ? 'permission' : 'chat', askId: a.id }))
+      out.needs.push(row({ card: a.cardId ?? '', title: card ? `${card.title}: ${a.title}` : a.title, kind: a.cardId ? 'permission' : 'chat', askId: a.id, detail: a.detail }))
     }
     const b = s.board
     if (!b) continue

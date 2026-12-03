@@ -23,7 +23,7 @@ import { ProjectRunner } from './board/runner'
 import { BOARD_ALLOWED, buildBoardServer } from './board/mcp'
 import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
-import { accept, approve, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
+import { accept, approve, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
 import { validMoldName } from '../shared/molds'
 import { readFileSync } from 'node:fs'
 import { MODELS, EFFORTS, type AskDecision, type ClaudeSettingsInput } from '../shared/claude'
@@ -411,8 +411,10 @@ if (!app.requestSingleInstanceLock({ paths })) {
         const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
         if (ids.length === 0) throw new Error('Pick at least one card')
         svc.mutate((b) => approve(b, ids))
+        const next = nextCard(svc.board.cards)?.id ?? ids[0] // read before kick(): the runner takes it at once
+        const busy = run.running !== null
         await kick()
-        return `Plan approved. ${ids.length} card${ids.length === 1 ? ' is' : 's are'} Ready, ${ids[0]} starts now.`
+        return `Plan approved. ${ids.length} card${ids.length === 1 ? ' is' : 's are'} Ready, ${next} starts ${busy ? 'next' : 'now'}.`
       }
       case 'discard': { const n = svc.mutate((b) => discardPlan(b)); return `Plan discarded. ${n} card${n === 1 ? '' : 's'} removed.` }
       case 'accept': { const id = cardId(a.id); svc.mutate((b) => accept(b, id)); return `${id} is Done.` }
