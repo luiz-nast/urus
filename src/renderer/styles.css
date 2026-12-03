@@ -108,6 +108,8 @@ kbd{font:var(--t-xs) var(--font-mono);padding:1px 6px;border-radius:6px;backgrou
 .status .path b{color:var(--text);font-weight:600}
 .status .path .mod{width:8px;height:8px;border-radius:50%;background:var(--apricot);box-shadow:0 0 8px var(--apricot)}
 .status .sp{flex:1}
+.mcpchip{padding:2px 8px;border-radius:var(--r-sm);font-size:var(--t-xs);font-weight:650;letter-spacing:.04em;color:var(--on-accent);background:linear-gradient(135deg,var(--mint),var(--sky));cursor:default}
+.mcpchip[hidden]{display:none}
 .hint{display:flex;gap:6px;align-items:center;color:var(--text-3);padding:3px 8px;border-radius:var(--r-sm);font-size:var(--t-xs)}
 button.hint:hover{background:var(--hover);color:var(--text)}
 .hint.go{color:var(--on-accent);background:linear-gradient(135deg,var(--mint),var(--sky));font-weight:600}

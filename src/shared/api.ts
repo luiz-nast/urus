@@ -34,6 +34,11 @@ export type ListFilesResult = { kind: 'ok'; files: string[]; truncated: boolean 
 
 export type TermStart = { ok: true; shell: string } | { ok: false; message: string }
 
+// Other apps (MCP): the settings section, the status-bar chip, and the bridge main uses to ask a window what it shows
+export interface McpSettingsDto { enabled: boolean; port: number; token: string; running: boolean; error: string | null; lastUsed: { client: string; at: number } | null; encryption: boolean }
+export interface McpStatusDto { running: boolean; client: string | null; at: number | null }
+export interface McpRequest { id: number; op: 'context' | 'buffer' | 'open'; args: unknown }
+
 export interface UrusApi {
   dbList(): Promise<ConnectionDto[]>
   dbSave(input: ConnectionInput): Promise<SaveResult>
@@ -100,4 +105,11 @@ export interface UrusApi {
   stripAllow(slug: string, askId: string): Promise<boolean> // home strip: Allow once, only for an ask whose session is live
   onBoardUpdate(cb: (snap: BoardSnap) => void): void
   onStripChange(cb: () => void): void
+  // MCP server (off by default). The token is shown only in the settings dialog, for the paste command.
+  mcpSettingsGet(): Promise<McpSettingsDto>
+  mcpSettingsSave(input: { enabled?: boolean; port?: number }): Promise<ClaudeResult<McpSettingsDto>>
+  mcpNewToken(): Promise<ClaudeResult<McpSettingsDto>>
+  onMcpRequest(cb: (req: McpRequest) => void): void
+  mcpReply(id: number, result: unknown): void
+  onMcpStatus(cb: (s: McpStatusDto) => void): void
 }

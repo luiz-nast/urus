@@ -4,6 +4,7 @@ import './sessions.css'
 import { App } from './app'
 import { setupVim } from './vim'
 import { View } from './view'
+import { installMcpBridge } from './mcpbridge'
 
 const urus = window.urus
 // everything is synchronous: main sends the initial paths on did-finish-load
@@ -23,3 +24,5 @@ urus.getWorkspace().then((w) => view.setWorkspace(w), () => {})
 urus.onOpenPaths((paths) => { if (paths.length > 0) view.showEditor(); void app.openPaths(paths) })
 if (slug) void urus.getProject().then((p) => { if (p) view.setProjectName(p.name) }, () => {})
 urus.onCloseRequest(() => app.handleCloseRequest())
+installMcpBridge(urus, app, view)
+urus.onMcpStatus((s) => view.setMcp(s))

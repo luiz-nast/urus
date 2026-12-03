@@ -63,7 +63,13 @@ const api: UrusApi = {
   moldProposal: (slug, name, decision) => ipcRenderer.invoke('moldProposal', slug, name, decision),
   stripAllow: (slug, askId) => ipcRenderer.invoke('stripAllow', slug, askId),
   onBoardUpdate: (cb) => void ipcRenderer.on('board-update', (_e, snap) => cb(snap)),
-  onStripChange: (cb) => void ipcRenderer.on('strip-changed', () => cb())
+  onStripChange: (cb) => void ipcRenderer.on('strip-changed', () => cb()),
+  mcpSettingsGet: () => ipcRenderer.invoke('mcpSettingsGet'),
+  mcpSettingsSave: (input) => ipcRenderer.invoke('mcpSettingsSave', input),
+  mcpNewToken: () => ipcRenderer.invoke('mcpNewToken'),
+  onMcpRequest: (cb) => void ipcRenderer.on('mcp-req', (_e, req) => cb(req)),
+  mcpReply: (id, result) => ipcRenderer.send('mcp-res', id, result),
+  onMcpStatus: (cb) => void ipcRenderer.on('mcp-status', (_e, s) => cb(s)),
 }
 
 contextBridge.exposeInMainWorld('urus', api)
