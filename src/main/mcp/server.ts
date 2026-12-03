@@ -70,6 +70,7 @@ export class McpController {
   private http: Server | null = null
   private port = 0
   private token = ''
+  private gen = 0
   error: string | null = null
 
   constructor(private deps: (client: string) => McpDeps, private onUse: (client: string) => void) {}
@@ -78,7 +79,9 @@ export class McpController {
 
   // (re)start on this port with this token; resolves when listening or failed (the reason is in `error`)
   async start(port: number, token: string): Promise<void> {
-    await this.stop()
+    const gen = ++this.gen
+    await this.close()
+    if (gen !== this.gen) return // stop() or a newer start() came in while the old server closed
     this.port = port
     this.token = token
     this.error = null
@@ -92,6 +95,11 @@ export class McpController {
   }
 
   async stop(): Promise<void> {
+    this.gen++
+    await this.close()
+  }
+
+  private async close(): Promise<void> {
     const h = this.http
     this.http = null
     this.error = null

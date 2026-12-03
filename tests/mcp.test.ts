@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createServer } from 'node:net'
 import { afterEach, describe, expect, test } from 'vitest'
 import { BoardService } from '../src/main/board/service'
 import { McpSettings } from '../src/main/mcp/settings'
@@ -183,6 +184,8 @@ describe('mcp tools', () => {
 })
 
 // ---- the real SDK over real HTTP ----
+// a port the OS says is free: random picks hit Windows' reserved port ranges (EACCES)
+const freePort = () => new Promise<number>((resolve) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = (s.address() as { port: number }).port; s.close(() => resolve(p)) }) })
 describe('McpController over HTTP', () => {
   let ctl: McpController | null = null
   afterEach(async () => { await ctl?.stop(); ctl = null })
@@ -196,7 +199,7 @@ describe('McpController over HTTP', () => {
       projects: () => [], board: (s) => (s === 'atlas' ? svc : null), moldExists: () => false, client: '',
     }
     ctl = new McpController(() => deps, (c) => used.push(c))
-    const port = 49000 + Math.floor(Math.random() * 1000)
+    const port = await freePort()
     await ctl.start(port, TOKEN)
     expect(ctl.error).toBeNull()
     return { port, used, svc }
@@ -216,9 +219,10 @@ describe('McpController over HTTP', () => {
   test('a body over 1 MB is refused, and restarting on a new port frees the old one', async () => {
     const { port } = await start()
     expect((await call(port, { pad: 'x'.repeat(1 << 20) })).status).toBe(413)
-    await ctl!.start(port + 1, TOKEN)
+    const next = await freePort()
+    await ctl!.start(next, TOKEN)
     await expect(fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST' })).rejects.toThrow()
-    expect((await call(port + 1, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(200)
+    expect((await call(next, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(200)
   })
   test('a busy port is reported, and the report goes away when the server is stopped', async () => {
     const { port } = await start()
@@ -231,7 +235,7 @@ describe('McpController over HTTP', () => {
   })
   test('stop() while still listening does not leave start() hanging', async () => {
     const c = new McpController(() => ({}) as McpDeps, () => {})
-    const p = c.start(49000 + Math.floor(Math.random() * 1000), TOKEN)
+    const p = c.start(await freePort(), TOKEN)
     await c.stop()
     await p
     expect(c.running).toBe(false)
