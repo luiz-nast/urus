@@ -241,3 +241,12 @@ test('hasSlot (the card runner) evicts an idle chat process when the cap is full
   expect(m.hasSlot()).toBe(true)
   expect(fakes[0].closed).toBe(true)
 })
+
+test('the chat list time follows the last message, not creation', async () => {
+  const { m } = setup()
+  const id = m.create('p')
+  const before = (await m.list('p'))[0].modified
+  await new Promise((r) => setTimeout(r, 5))
+  await m.send('p', id, 'hello')
+  expect((await m.list('p'))[0].modified).toBeGreaterThan(before)
+})

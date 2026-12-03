@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { EFFORTS, MODELS, PERM_MODES, type Effort, type Model, type PermMode } from '../../shared/claude'
 
 // Urus's own notes about a session. The conversation itself lives in the SDK's transcript.
-export interface SessionMeta { title?: string; archived?: boolean; created: number; started: boolean; mode: PermMode; model: Model; effort: Effort }
+export interface SessionMeta { title?: string; archived?: boolean; created: number; active?: number; started: boolean; mode: PermMode; model: Model; effort: Effort }
 type Meta = Record<string, SessionMeta>
 
 // Lenient read for display: missing or damaged reads as {}.
@@ -52,6 +52,7 @@ function cleanMeta(v: unknown): SessionMeta | null {
     ...(typeof m.title === 'string' ? { title: m.title } : {}),
     ...(m.archived === true ? { archived: true } : {}),
     created: typeof m.created === 'number' ? m.created : 0,
+    ...(typeof m.active === 'number' ? { active: m.active } : {}),
     started: m.started === true,
     mode: pick(PERM_MODES, m.mode, 'plan'),
     model: pick(MODELS, m.model, 'opus'),

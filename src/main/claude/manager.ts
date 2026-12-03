@@ -91,9 +91,9 @@ export class SessionManager {
     const rows = new Map<string, SessionRow>()
     for (const i of infos) {
       const m = metas[i.sessionId]
-      rows.set(i.sessionId, { id: i.sessionId, title: m?.title ?? i.customTitle ?? i.summary, modified: i.lastModified, badge: this.badge(slug, i.sessionId), archived: m?.archived ?? i.archived ?? false })
+      rows.set(i.sessionId, { id: i.sessionId, title: m?.title ?? i.customTitle ?? i.summary, modified: Math.max(i.lastModified, m?.active ?? 0), badge: this.badge(slug, i.sessionId), archived: m?.archived ?? i.archived ?? false })
     }
-    for (const [id, m] of Object.entries(metas)) if (!rows.has(id)) rows.set(id, { id, title: m.title ?? 'New chat', modified: m.created, badge: this.badge(slug, id), archived: m.archived ?? false })
+    for (const [id, m] of Object.entries(metas)) if (!rows.has(id)) rows.set(id, { id, title: m.title ?? 'New chat', modified: Math.max(m.created, m.active ?? 0), badge: this.badge(slug, id), archived: m.archived ?? false })
     return [...rows.values()].sort((a, b) => b.modified - a.modified)
   }
 
@@ -154,7 +154,7 @@ export class SessionManager {
     if (this.states.get(key)?.running) throw new Error('Claude is still replying. Wait, or press Stop.')
     const l = this.ensureLive(slug, id)
     const m = this.meta(slug, id)
-    this.store(slug).put(id, { archived: false, ...(m.title ? {} : { title: t.replace(/\s+/g, ' ').slice(0, 60) }) })
+    this.store(slug).put(id, { archived: false, active: Date.now(), ...(m.title ? {} : { title: t.replace(/\s+/g, ' ').slice(0, 60) }) })
     this.apply(key, { t: 'user', text: t })
     clearTimeout(l.idle)
     l.input.push({ type: 'user', message: { role: 'user', content: t }, parent_tool_use_id: null })

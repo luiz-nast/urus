@@ -8,7 +8,7 @@ import { ago } from './projects'
 import { BoardUI, usd, type Sub } from './board'
 import type { AskDecision } from '../shared/claude'
 
-const MODE_LABEL: Record<PermMode, string> = { plan: 'Plan first (nothing changes until you approve)', default: 'Ask before each action', acceptEdits: 'Accept file edits, ask for the rest' }
+const MODE_LABEL: Record<PermMode, string> = { plan: 'Plan first (nothing changes until you approve)', default: 'Ask before changes', acceptEdits: 'Accept file edits, ask for the rest' }
 const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`)
 const isTyping = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input,textarea,select,[contenteditable],.cm-editor,.term')
 
