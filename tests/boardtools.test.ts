@@ -130,3 +130,14 @@ test('the real SDK builds the urus_board server: five tools, agent_propose alway
   expect(s.instance).toBeTruthy()
   expect(svc.board.cards).toHaveLength(0)
 })
+
+test('card_request_review refuses a card a worker is running right now', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'urus-bt-'))
+  const svc = new BoardService(dir)
+  const t = boardTools(svc, { moldExists: () => false, isRunning: (id) => id === 'C-1' })
+  t.card_create({ title: 'T', goal: 'g' })
+  svc.mutate((b) => { approve(b, ['C-1']); applyEvent(b, 'C-1', { t: 'start' }) })
+  const r = t.card_request_review({ id: 'C-1', evidence: [{ command: 'npm test', output: '42 passed' }] })
+  expect(r.isError).toBe(true)
+  expect(svc.board.cards[0].status).toBe('doing')
+})

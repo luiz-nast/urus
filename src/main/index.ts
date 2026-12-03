@@ -317,7 +317,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const homeStrip = () => buildStrip(projects.state().projects.map((p) => ({ slug: p.slug, name: p.name, board: boardFor(p.slug), asks: asksOf(p.slug) })))
   const boardServer = (slug: string) => {
     if (!sdkMod || !zodMod) return undefined
-    return buildBoardServer(sdkMod, zodMod.z, boardTools(boardOf(slug), { moldExists: (n) => moldList(slug).some((m) => m.name === n) }))
+    return buildBoardServer(sdkMod, zodMod.z, boardTools(boardOf(slug), { moldExists: (n) => moldList(slug).some((m) => m.name === n), isRunning: (id) => runners.get(slug)?.running === id }))
   }
 
   const claude = new SessionManager({

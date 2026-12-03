@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { HookCallback, Options, PermissionResult, PermissionUpdate, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { BoardError, messageEvents, moveCard, newTrack, resultEvents, type BoardEvent, type Card } from '../../shared/board'
+import { applyEvent, BoardError, messageEvents, moveCard, newTrack, resultEvents, type BoardEvent, type Card } from '../../shared/board'
 import { MODELS } from '../../shared/claude'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
 import type { BoardService } from './service'
@@ -43,7 +43,7 @@ export class ProjectRunner {
     this.wake?.()
     if (this.looping) return
     this.looping = true
-    void this.loop().finally(() => { this.looping = false })
+    void this.loop().catch(() => {}).finally(() => { this.looping = false })
   }
 
   // Stop one card (the worker is interrupted; the card fails with "Stopped by you")
@@ -85,7 +85,14 @@ export class ProjectRunner {
   }
 
   private ev(id: string, e: BoardEvent): void {
-    try { this.d.svc.event(id, e) } catch (err) { if (!(err instanceof BoardError)) throw err }
+    try { this.d.svc.event(id, e) } catch (err) {
+      if (err instanceof BoardError) return
+      // a disk error (EPERM/EBUSY on rename): retry once, then keep the change in memory so the card still leaves Doing
+      try { this.d.svc.event(id, e) } catch (err2) {
+        if (err2 instanceof BoardError) return
+        try { this.d.svc.mutate((b) => { applyEvent(b, id, e) }, { persist: false }) } catch { /* board unusable: nothing more to do */ }
+      }
+    }
   }
 
   private async runCard(card: Card): Promise<void> {
@@ -100,16 +107,21 @@ export class ProjectRunner {
       this.ev(id, { t: 'fail', reason: `The agent "${card.agent}" does not exist. Create it on the Agents tab, or retry after choosing another.` })
       return
     }
+    const cap = this.d.budget()
+    const base = card.costUsd // a resumed worker starts a new process, so its cost adds to what the card already spent
+    const left = cap - base // the cap is per card, not per run
+    if (left <= 0) {
+      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Worker started') })
+      this.ev(id, { t: 'fail', reason: `The budget for this card ($${cap}) is used up.` })
+      return
+    }
     this.ev(id, { t: 'start' })
     const ac = new AbortController()
     const run = { id, q: null as QueryLike | null, ac, stopped: false }
     this.run = run
     this.d.onWorkers?.(1)
     const track = newTrack()
-    const cap = this.d.budget()
-    const base = card.costUsd // a resumed worker starts a new process, so its cost adds to what the card already spent
     const sessionId = resumeId ?? randomUUID()
-    if (!resumeId) this.d.session.set(id, sessionId)
     let stderr = ''
     const cwd = this.d.dir
     const hook: HookCallback = async (input) => {
@@ -126,7 +138,7 @@ export class ProjectRunner {
       ...this.d.base(),
       cwd,
       permissionMode: 'default',
-      maxBudgetUsd: cap,
+      maxBudgetUsd: left,
       agentProgressSummaries: true,
       abortController: ac,
       stderr: (s) => { stderr = (stderr + s).slice(-1500) },
@@ -147,6 +159,7 @@ export class ProjectRunner {
     input.close()
     let finished = false
     try {
+      if (!resumeId) this.d.session.set(id, sessionId) // inside the try: a write error must not leak the slot
       run.q = this.d.query({ prompt: input, options })
       for await (const m of run.q as AsyncIterable<SDKMessage>) {
         for (const e of messageEvents(m, track, cwd)) this.ev(id, e)

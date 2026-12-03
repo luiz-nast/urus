@@ -143,3 +143,42 @@ test('a card whose dependency is not Done is skipped', async () => {
   expect(h.started).toEqual([])
   expect(h.svc.board.cards[1].status).toBe('ready')
 })
+
+test('the card budget is per card: Send back runs with what is left, and an empty budget fails the card', async () => {
+  const h = harness({ 'C-1': [result({ total_cost_usd: 1.5 })] })
+  h.add('Thing')
+  h.runner.kick()
+  await h.idle()
+  h.svc.mutate((b) => { sendBack(b, 'C-1', 'again') })
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls[1].options.maxBudgetUsd).toBeCloseTo(0.5)
+  h.svc.mutate((b) => { b.cards[0].costUsd = 2; sendBack(b, 'C-1', 'more') })
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls).toHaveLength(2)
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'The budget for this card ($2) is used up.' })
+})
+
+test('a throw in setup frees the worker slot and fails the card; a failing save does not kill the loop', async () => {
+  const workers: number[] = []
+  const h = harness({ 'C-1': [result()] }, { onWorkers: (n) => workers.push(n) })
+  h.sessions.set = () => { throw new Error('EPERM') }
+  h.add('Thing')
+  h.runner.kick()
+  await h.idle()
+  expect(workers).toEqual([1, -1])
+  expect(h.runner.running).toBeNull()
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed' })
+})
+
+test('a disk error on saving an event is retried, then kept in memory, so the card still leaves Doing', async () => {
+  const h = harness({ 'C-1': [result()] })
+  const real = h.svc.event.bind(h.svc)
+  h.svc.event = (id, e) => { if (e.t === 'cost' || e.t === 'review') throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); real(id, e) }
+  h.add('Thing')
+  h.runner.kick()
+  await h.idle()
+  expect(h.svc.board.cards[0].status).toBe('review')
+  expect(h.runner.busy).toBe(false)
+})

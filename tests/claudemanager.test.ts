@@ -208,3 +208,30 @@ test('project budget is stored beside the other project settings without losing 
   writeBudget(dir, null)
   expect(readBudget(dir)).toBeNull()
 })
+
+test('a first send whose process fails before init does not mark the session started', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'urus-cm-'))
+  const sdk: SdkFns = { listSessions: async () => [], renameSession: async () => {}, archiveSession: async () => {}, getSessionMessages: async () => [] }
+  const opts: Options[] = []
+  const m = new SessionManager({
+    query: ({ options }) => { opts.push(options); return { async *[Symbol.asyncIterator]() { throw new Error('not signed in') }, interrupt: async () => {}, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never },
+    sdk, dirOf: () => dir, env: () => ({}), windowOpen: () => true, push: () => {}, budget: () => 5, throttleMs: 0,
+  })
+  const id = m.create('p')
+  await m.send('p', id, 'hi')
+  await until(() => m.liveCount() === 0)
+  expect((await m.snap('p', id)).started).toBe(false)
+  await m.send('p', id, 'again')
+  expect(opts[1].resume).toBeUndefined()
+  expect(opts[1].sessionId).toBe(id)
+})
+
+test('hasSlot (the card runner) evicts an idle chat process when the cap is full', async () => {
+  const { m, fakes } = setup({ maxLive: 1 })
+  const a = m.create('p')
+  await m.send('p', a, 'x'); await until(() => fakes[0].out.length >= 3)
+  const st = (m as unknown as { states: Map<string, { running: boolean }> }).states
+  await until(() => !st.get(`p/${a}`)!.running)
+  expect(m.hasSlot()).toBe(true)
+  expect(fakes[0].closed).toBe(true)
+})

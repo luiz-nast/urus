@@ -70,7 +70,14 @@ export class SessionManager {
 
   private store(slug: string): SessionMetaStore { let s = this.metas.get(slug); if (!s) this.metas.set(slug, (s = new SessionMetaStore(this.d.dirOf(slug)))); return s }
   private meta(slug: string, id: string): SessionMeta { return this.store(slug).get(id) ?? { created: Date.now(), started: false, mode: 'plan', model: 'opus', effort: 'high' } }
-  hasSlot(): boolean { return this.liveCount() < this.maxLive }
+  // the card runner asks too: an idle chat process gives its slot up, as it does for a new chat
+  hasSlot(): boolean { if (this.liveCount() >= this.maxLive) this.evictIdle(); return this.liveCount() < this.maxLive }
+  private evictIdle(): boolean {
+    // the least recently used session that is neither replying nor waiting for an answer
+    const idle = [...this.live.values()].filter((x) => !this.states.get(x.key)?.running && this.asks.count(x.slug, x.id) === 0).sort((a, b) => a.lastUsed - b.lastUsed)[0]
+    if (idle) this.closeLive(idle)
+    return !!idle
+  }
   liveCount(): number { return this.live.size + (this.d.workers?.() ?? 0) }
 
   // ---- list, create, open ----
@@ -145,7 +152,7 @@ export class SessionManager {
     if (this.states.get(key)?.running) throw new Error('Claude is still replying. Wait, or press Stop.')
     const l = this.ensureLive(slug, id)
     const m = this.meta(slug, id)
-    this.store(slug).put(id, { started: true, archived: false, ...(m.title ? {} : { title: t.replace(/\s+/g, ' ').slice(0, 60) }) })
+    this.store(slug).put(id, { archived: false, ...(m.title ? {} : { title: t.replace(/\s+/g, ' ').slice(0, 60) }) })
     this.apply(key, { t: 'user', text: t })
     clearTimeout(l.idle)
     l.input.push({ type: 'user', message: { role: 'user', content: t }, parent_tool_use_id: null })
@@ -157,11 +164,7 @@ export class SessionManager {
     const have = this.live.get(key)
     if (have) { have.lastUsed = Date.now(); return have }
     if (this.liveCount() >= this.maxLive) {
-      // close the least recently used session that is neither replying nor waiting for an answer
-      const idle = [...this.live.values()].filter((x) => !this.states.get(x.key)?.running && this.asks.count(x.slug, x.id) === 0).sort((a, b) => a.lastUsed - b.lastUsed)[0]
-      if (!idle) throw new Error(`${this.maxLive} sessions are already working. Wait for one to finish, or stop it.`)
-      this.closeLive(idle)
-      if (this.liveCount() >= this.maxLive) throw new Error(`${this.maxLive} sessions are already working. Wait for one to finish, or stop it.`)
+      if (!this.evictIdle() || this.liveCount() >= this.maxLive) throw new Error(`${this.maxLive} sessions are already working. Wait for one to finish, or stop it.`)
     }
     const m = this.meta(slug, id)
     const input = new InputQueue()
@@ -201,6 +204,7 @@ export class SessionManager {
       for await (const m of l.q) {
         this.apply(l.key, { t: 'sdk', m })
         if (m.type === 'system' && m.subtype === 'init') {
+          if (!this.meta(l.slug, l.id).started) this.store(l.slug).put(l.id, { started: true }) // only now does a transcript exist to resume
           void l.q.accountInfo?.().then((a) => { if (a.subscriptionType) this.apply(l.key, { t: 'account', account: a.subscriptionType }) }, () => {})
         }
         if (m.type === 'result') { l.lastUsed = Date.now(); this.armIdle(l) }

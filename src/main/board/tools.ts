@@ -25,7 +25,7 @@ function evidenceList(v: unknown, min: number): Evidence[] | string {
   return out
 }
 
-export function boardTools(svc: BoardService, o: { moldExists(name: string): boolean }) {
+export function boardTools(svc: BoardService, o: { moldExists(name: string): boolean; isRunning?(id: string): boolean }) {
   const guard = (f: () => ToolResult): ToolResult => { try { return f() } catch (e) { return bad(e instanceof Error ? e.message : String(e)) } }
   return {
     board_list: (i: unknown): ToolResult => guard(() => {
@@ -76,6 +76,7 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       if (!isObj(i) || typeof i.id !== 'string') return bad('id is required')
       const ev = evidenceList(i.evidence, 1)
       if (typeof ev === 'string') return bad(ev)
+      if (o.isRunning?.(i.id)) return bad(`${i.id} is being worked on right now. Urus moves it to Review when the worker finishes.`)
       const summary = typeof i.summary === 'string' ? i.summary.slice(0, 2000) : ''
       svc.mutate((b: Board) => {
         const c = find(b, i.id as string)
