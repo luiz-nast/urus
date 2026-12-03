@@ -179,12 +179,18 @@ if (!app.requestSingleInstanceLock({ paths })) {
   ipcMain.handle('layoutRestore', (_e, layout: unknown) => projects.restore(layout))
   ipcMain.handle('projectCreate', async (e, input: unknown) => {
     if (!input || typeof input !== 'object') return { kind: 'error', message: 'Invalid request' }
-    try { return await projects.create(input as CreateInput, gitDeps(stateOf(e)?.win)) } catch (err) { return { kind: 'error', message: msg(err) } }
+    try {
+      const r = await projects.create(input as CreateInput, gitDeps(stateOf(e)?.win))
+      if (r.kind === 'ok') dropProject(r.slug) // a fresh folder never inherits a cached board or runner
+      return r
+    } catch (err) { return { kind: 'error', message: msg(err) } }
   })
   ipcMain.handle('projectDelete', async (_e, slug: unknown) => {
     if (!validSlug(slug)) return { kind: 'error', message: 'Invalid project name' }
     if (registry.projectSlugs().includes(slug)) return { kind: 'error', message: 'Close the window of this project first, then delete it.' }
-    return projects.deleteProject(slug, (p) => shell.trashItem(p))
+    const r = await projects.deleteProject(slug, (p) => shell.trashItem(p))
+    if (r.kind === 'ok') dropProject(slug)
+    return r
   })
   ipcMain.handle('projectOpen', (_e, slug: unknown) => {
     if (!validSlug(slug)) return false
@@ -294,6 +300,15 @@ if (!app.requestSingleInstanceLock({ paths })) {
     t.unref?.()
     pushTimers.set(slug, t)
   }
+  // forget a slug's cached board, runner and push timer (its folder was deleted or is new)
+  const dropProject = (slug: string): void => {
+    boards.get(slug)?.removeAllListeners()
+    boards.delete(slug)
+    runners.get(slug)?.halt()
+    runners.delete(slug)
+    clearTimeout(pushTimers.get(slug))
+    pushTimers.delete(slug)
+  }
   // open projects use their live board; closed ones are read fresh from disk (a board that fails the check is skipped)
   const boardFor = (slug: string): Board | null => {
     if (projectWin(slug)) { const s = boardOf(slug); return s.corrupt ? null : s.board }
@@ -359,10 +374,9 @@ if (!app.requestSingleInstanceLock({ paths })) {
       const i = (input && typeof input === 'object' ? input : {}) as ClaudeSettingsInput
       const s = stateOf(e)
       const pb = i.projectBudget
-      if (s?.project && pb !== undefined && pb !== null && !(typeof pb === 'number' && pb >= 0.1 && pb <= 1000)) throw new Error('The budget must be between 0.10 and 1000 dollars')
-      claudeSettings.save(i)
       const cb = i.cardBudget
-      if (s?.project && cb !== undefined && cb !== null && !(typeof cb === 'number' && cb >= 0.1 && cb <= 1000)) throw new Error('The budget must be between 0.10 and 1000 dollars')
+      for (const v of [pb, cb]) if (s?.project && v !== undefined && v !== null && !(typeof v === 'number' && v >= 0.1 && v <= 1000)) throw new Error('The budget must be between 0.10 and 1000 dollars')
+      claudeSettings.save(i)
       if (s?.project && pb !== undefined) writeBudget(projectDir(projectsRoot, s.project.slug), pb)
       if (s?.project && cb !== undefined) writeCardBudget(projectDir(projectsRoot, s.project.slug), cb)
       return { kind: 'ok', value: undefined }

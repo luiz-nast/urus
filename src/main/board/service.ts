@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { applyEvent, BoardError, emptyBoard, parseBoard, recover, type Board, type BoardEvent } from '../../shared/board'
 
@@ -18,13 +18,17 @@ export function saveBoard(dir: string, b: Board): void {
 export class BoardService extends EventEmitter {
   board: Board = emptyBoard()
   corrupt: string | null = null
+  private mtime = 0 // board.json's mtime at the last read or write here
 
   constructor(readonly dir: string) {
     super()
-    this.load()
+    this.load(true)
   }
 
-  private load(): void {
+  private stamp(): number { try { return statSync(boardFile(this.dir)).mtimeMs } catch { return 0 } }
+
+  private load(startup: boolean): void {
+    this.mtime = this.stamp()
     let text: string
     try { text = readFileSync(boardFile(this.dir), 'utf8') } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.corrupt = `board.json cannot be read (${(e as Error).message})`
@@ -34,14 +38,15 @@ export class BoardService extends EventEmitter {
     if (!r.ok) { this.corrupt = r.message; return }
     this.board = r.board
     // the app is starting: nothing can still be running
-    if (recover(this.board)) { try { saveBoard(this.dir, this.board) } catch { /* the next change saves it */ } }
+    if (startup && recover(this.board)) { try { saveBoard(this.dir, this.board); this.mtime = this.stamp() } catch { /* the next change saves it */ } }
   }
 
   mutate<R>(fn: (b: Board) => R, o: { persist?: boolean } = {}): R {
+    if (this.stamp() !== this.mtime) { this.corrupt = null; this.load(false); this.emit('change') } // git pull or an editor changed it
     if (this.corrupt) throw new BoardError(`The board file is damaged: ${this.corrupt}. Fix or remove .urus/board.json; Urus will not write over it.`)
     const draft = structuredClone(this.board)
     const r = fn(draft)
-    if (o.persist !== false) saveBoard(this.dir, draft)
+    if (o.persist !== false) { saveBoard(this.dir, draft); this.mtime = this.stamp() }
     this.board = draft
     this.emit('change')
     return r

@@ -4,6 +4,7 @@ import {
   isReserved, slugify, validSlug,
   type CreateInput, type CreateResult, type Layout, type LayoutOp, type LayoutResult, type ProjectInfo, type ProjectsState, type Shelf, type Strip,
 } from '../../shared/projects'
+import { keepBad, patchProject, writeJsonAtomic } from '../claude/meta'
 import { buildStrip, parseBoard, type StripSource } from '../../shared/board'
 
 // ---- path guard: project paths are resolved only under <root>/<slug> ----
@@ -59,13 +60,14 @@ export class ProjectStore {
 
   private load(): Layout {
     let raw: unknown = null
-    try { raw = JSON.parse(readFileSync(this.file, 'utf8')) } catch { /* first run or damaged: start fresh */ }
+    try { raw = JSON.parse(readFileSync(this.file, 'utf8')) } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') keepBad(this.file) // damaged: keep it before the defaults replace it
+    }
     return sanitize(raw)
   }
 
   private save(): void {
-    mkdirSync(join(this.root, '.urus'), { recursive: true })
-    writeFileSync(this.file, JSON.stringify(this.layout, null, 2))
+    writeJsonAtomic(this.file, this.layout)
   }
 
   // Folders in the root with a valid slug name (dot folders and names with spaces or capitals are not projects).
@@ -217,7 +219,7 @@ export class ProjectStore {
 
     mkdirSync(join(dest, '.urus'), { recursive: true })
     const meta = join(dest, '.urus', 'project.json')
-    if (!existsSync(meta)) writeFileSync(meta, JSON.stringify({ name, created: Date.now(), lastOpened: null }, null, 2))
+    if (!existsSync(meta)) writeJsonAtomic(meta, { name, created: Date.now(), lastOpened: null })
     if (input.kind !== 'blank') hideSessions(dest)
 
     const shelf = this.shelf(input.shelf)?.id ?? this.layout.default
@@ -239,11 +241,8 @@ export class ProjectStore {
 
   touchOpened(slug: string): void {
     try {
-      const dir = projectDir(this.root, slug)
-      const m = this.meta(slug)
-      mkdirSync(join(dir, '.urus'), { recursive: true })
-      writeFileSync(join(dir, '.urus', 'project.json'), JSON.stringify({ ...m, name: m.name ?? slug, lastOpened: Date.now() }, null, 2))
-    } catch { /* a read-only folder still opens */ }
+      patchProject(projectDir(this.root, slug), (j) => { if (j.name === undefined) j.name = slug; j.lastOpened = Date.now() })
+    } catch { /* a read-only folder or a damaged project.json (kept as .bad) still opens */ }
   }
 
   // Cross-project strip for projects without a live board service (closed projects): from each .urus/board.json.

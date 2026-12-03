@@ -1,17 +1,62 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Effort, Model, PermMode } from '../../shared/claude'
+import { EFFORTS, MODELS, PERM_MODES, type Effort, type Model, type PermMode } from '../../shared/claude'
 
 // Urus's own notes about a session. The conversation itself lives in the SDK's transcript.
 export interface SessionMeta { title?: string; archived?: boolean; created: number; started: boolean; mode: PermMode; model: Model; effort: Effort }
 type Meta = Record<string, SessionMeta>
 
+// Lenient read for display: missing or damaged reads as {}.
 const read = (file: string): unknown => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return {} } }
-function write(file: string, v: unknown): void {
+
+// A damaged file is copied to <file>.bad-<n> once (same content is not copied twice).
+export function keepBad(file: string): void {
+  let text: string
+  try { text = readFileSync(file, 'utf8') } catch { return }
+  for (let n = 1; ; n++) {
+    const bad = `${file}.bad-${n}`
+    if (!existsSync(bad)) { try { copyFileSync(file, bad) } catch { /* best effort */ } return }
+    try { if (readFileSync(bad, 'utf8') === text) return } catch { /* try the next */ }
+  }
+}
+
+// Read before a write: missing is {}, but a damaged file is kept as .bad-<n> and the write is refused.
+function readForWrite(file: string): Record<string, unknown> {
+  let text: string
+  try { text = readFileSync(file, 'utf8') } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw new Error(`${file} cannot be read (${(e as Error).message}); Urus will not write over it.`)
+  }
+  try {
+    const j = JSON.parse(text) as unknown
+    if (j && typeof j === 'object' && !Array.isArray(j)) return j as Record<string, unknown>
+  } catch { /* fall through */ }
+  keepBad(file)
+  throw new Error(`${file} is damaged. A copy was kept as ${file}.bad-N; fix or remove the file, Urus will not write over it.`)
+}
+
+export function writeJsonAtomic(file: string, v: unknown): void {
   mkdirSync(join(file, '..'), { recursive: true })
   const tmp = file + '.tmp'
   writeFileSync(tmp, JSON.stringify(v, null, 2))
   renameSync(tmp, file)
+}
+const write = writeJsonAtomic
+
+// Only what the UI offers is accepted from disk: a cloned repo can plant this file (never bypassPermissions).
+function cleanMeta(v: unknown): SessionMeta | null {
+  if (!v || typeof v !== 'object') return null
+  const m = v as Record<string, unknown>
+  const pick = <T extends string>(list: readonly T[], x: unknown, d: T): T => list.find((i) => i === x) ?? d
+  return {
+    ...(typeof m.title === 'string' ? { title: m.title } : {}),
+    ...(m.archived === true ? { archived: true } : {}),
+    created: typeof m.created === 'number' ? m.created : 0,
+    started: m.started === true,
+    mode: pick(PERM_MODES, m.mode, 'plan'),
+    model: pick(MODELS, m.model, 'opus'),
+    effort: pick(EFFORTS, m.effort, 'high'),
+  }
 }
 
 // <project>/.urus/sessions.json (gitignored by the projects store)
@@ -20,15 +65,20 @@ export class SessionMetaStore {
   private get file() { return join(this.dir, '.urus', 'sessions.json') }
   private raw(): { sessions?: Meta; cards?: Record<string, string> } { return read(this.file) as { sessions?: Meta; cards?: Record<string, string> } }
   all(): Meta {
-    const j = this.raw()
-    return j.sessions && typeof j.sessions === 'object' ? j.sessions : {}
+    return this.clean(this.raw().sessions)
   }
+  private clean(src: unknown): Meta {
+    const out: Meta = {}
+    if (src && typeof src === 'object') for (const [id, v] of Object.entries(src)) { const m = cleanMeta(v); if (m) out[id] = m }
+    return out
+  }
+  private rawForWrite(): { sessions?: unknown; cards?: Record<string, string> } { return readForWrite(this.file) as { sessions?: unknown; cards?: Record<string, string> } }
   get(id: string): SessionMeta | undefined { return this.all()[id] }
   put(id: string, patch: Partial<SessionMeta>): SessionMeta {
-    const j = this.raw()
-    const all = this.all()
+    const j = this.rawForWrite()
+    const all = this.clean(j.sessions)
     const cur: SessionMeta = all[id] ?? { created: Date.now(), started: false, mode: 'plan', model: 'opus', effort: 'high' }
-    all[id] = { ...cur, ...patch }
+    all[id] = cleanMeta({ ...cur, ...patch }) ?? cur
     write(this.file, { ...j, sessions: all })
     return all[id]
   }
@@ -38,7 +88,7 @@ export class SessionMetaStore {
     return typeof v === 'string' ? v : undefined
   }
   setCardSession(card: string, id: string): void {
-    const j = this.raw()
+    const j = this.rawForWrite()
     write(this.file, { ...j, cards: { ...(j.cards ?? {}), [card]: id } })
   }
 }
@@ -46,19 +96,19 @@ export class SessionMetaStore {
 // Per-project settings live beside the project's own notes in .urus/project.json; other keys are kept.
 export function readBudget(dir: string): number | null {
   const v = (read(join(dir, '.urus', 'project.json')) as { budgetUsd?: unknown }).budgetUsd
-  return typeof v === 'number' && v > 0 ? v : null
+  return typeof v === 'number' && v >= 0.1 && v <= 1000 ? v : null
 }
 
 export function writeBudget(dir: string, usd: number | null): void {
   const file = join(dir, '.urus', 'project.json')
-  const j = read(file) as Record<string, unknown>
+  const j = readForWrite(file)
   if (usd === null) delete j.budgetUsd; else j.budgetUsd = usd
   write(file, j)
 }
 
 const projectJson = (dir: string) => join(dir, '.urus', 'project.json')
-function patchProject(dir: string, f: (j: Record<string, unknown>) => void): void {
-  const j = read(projectJson(dir)) as Record<string, unknown>
+export function patchProject(dir: string, f: (j: Record<string, unknown>) => void): void {
+  const j = readForWrite(projectJson(dir))
   f(j)
   write(projectJson(dir), j)
 }
