@@ -60,6 +60,18 @@ describe('layout', () => {
     expect(s.projects.map((p) => [p.slug, p.name, p.shelf])).toEqual([['first', 'First', s.layout.default]])
   })
 
+  test('trust: blank is trusted, git and adopted folders are not, and it persists and can be granted', async () => {
+    await blank('Mine')
+    const g = await store.create({ name: 'cl', kind: 'git', source: 'https://github.com/a/b.git', shelf: null }, deps)
+    expect(g.kind).toBe('ok')
+    expect(store.isTrusted('mine')).toBe(true)
+    expect(store.isTrusted('cl')).toBe(false)
+    expect(new ProjectStore(root).isTrusted('cl')).toBe(false)
+    expect(() => store.setTrusted('../x')).toThrow()
+    store.setTrusted('cl')
+    expect(new ProjectStore(root).isTrusted('cl')).toBe(true)
+  })
+
   test('shelves persist across instances', async () => {
     store.apply({ op: 'addShelf', name: 'Later' })
     await blank('A')

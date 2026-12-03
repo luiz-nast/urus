@@ -98,6 +98,8 @@
 .ss .obj.done .oh{padding:8px 14px}
 .ss .rfoot{margin-left:52px;display:flex;gap:12px;color:var(--text-3);font-size:var(--t-xs);flex-wrap:wrap}
 .ss .rfoot.bad{color:var(--butter)}
+.ss .trust{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:8px 16px 0;padding:8px 12px;border-radius:var(--r-sm);background:var(--glass);border:1px solid color-mix(in srgb,var(--butter) 55%,transparent);color:var(--text)}
+.ss .trust[hidden]{display:none}
 .ss .notice{margin-left:52px;max-width:66ch;padding:8px 12px;border-radius:var(--r-sm);background:var(--glass);border:1px solid var(--line-2);color:var(--text-2);white-space:pre-wrap;overflow-wrap:anywhere}
 .ss .notice.err{border-color:color-mix(in srgb,var(--coral) 60%,transparent);color:var(--text)}
 .ss .compose{padding:8px 24px 14px}

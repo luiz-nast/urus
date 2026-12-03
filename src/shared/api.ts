@@ -93,6 +93,7 @@ export interface UrusApi {
   claudeAnswer(slug: string, askId: string, decision: AskDecision, message?: string): Promise<ClaudeResult<boolean>>
   claudeSettingsGet(): Promise<ClaudeSettingsDto>
   claudeSettingsSave(input: ClaudeSettingsInput): Promise<ClaudeResult>
+  projectTrust(slug: string): Promise<ClaudeResult> // from the project's own window only
   onClaudeUpdate(cb: (snap: SessionSnap) => void): void
   onClaudeSessions(cb: (rows: SessionRow[]) => void): void
   // Agents and Kanban (P3). Every call carries the window's project slug; main resolves everything under that project.

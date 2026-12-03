@@ -52,9 +52,10 @@ Style, naming, folders, anything Claude should always follow.
 
 export class ProjectStore {
   private layout: Layout
+  private untrusted: Set<string>
 
   // `root` is a parameter so tests use a temp dir (the app passes ~/urus-projects)
-  constructor(readonly root: string) { this.layout = this.load() }
+  constructor(readonly root: string) { this.layout = this.load(); this.untrusted = this.loadTrust() }
 
   private get file() { return join(this.root, '.urus', 'shelves.json') }
 
@@ -64,6 +65,25 @@ export class ProjectStore {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') keepBad(this.file) // damaged: keep it before the defaults replace it
     }
     return sanitize(raw)
+  }
+
+  // Trust lives next to shelves.json, outside every project folder: a repo cannot mark itself trusted.
+  // Slugs not listed (projects made before this existed, blank ones) are trusted.
+  private get trustFile() { return join(this.root, '.urus', 'trust.json') }
+  private loadTrust(): Set<string> {
+    try {
+      const j = JSON.parse(readFileSync(this.trustFile, 'utf8')) as { untrusted?: unknown }
+      return new Set((Array.isArray(j.untrusted) ? j.untrusted : []).filter((s): s is string => validSlug(s)))
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') keepBad(this.trustFile)
+      return new Set()
+    }
+  }
+  private saveTrust(): void { writeJsonAtomic(this.trustFile, { untrusted: [...this.untrusted] }) }
+  isTrusted(slug: string): boolean { return !this.untrusted.has(slug) }
+  setTrusted(slug: unknown): void {
+    if (!validSlug(slug)) throw new Error('Invalid project name')
+    if (this.untrusted.delete(slug)) this.saveTrust()
   }
 
   private save(): void {
@@ -222,6 +242,7 @@ export class ProjectStore {
     if (!existsSync(meta)) writeJsonAtomic(meta, { name, created: Date.now(), lastOpened: null })
     if (input.kind !== 'blank') hideSessions(dest)
 
+    if (input.kind !== 'blank') { this.untrusted.add(slug); this.saveTrust() } // from outside: its .claude settings stay off until the user trusts it
     const shelf = this.shelf(input.shelf)?.id ?? this.layout.default
     this.layout.order = [...this.state().projects.map((p) => p.slug).filter((s) => s !== slug), slug]
     this.layout.assign[slug] = shelf
@@ -236,6 +257,7 @@ export class ProjectStore {
     try { await trash(dir) } catch (e) { return this.err(`Could not move it to the Recycle Bin: ${lastLine(e)}`) }
     this.layout.order = this.layout.order.filter((s) => s !== slug)
     delete this.layout.assign[slug as string]
+    if (this.untrusted.delete(slug as string)) this.saveTrust()
     return this.ok()
   }
 

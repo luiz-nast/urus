@@ -5,6 +5,7 @@ import { expect, test } from 'vitest'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { BoardService } from '../src/main/board/service'
 import { ProjectRunner, type RunnerDeps } from '../src/main/board/runner'
+import { settingSourcesFor } from '../src/main/claude/trust'
 import { addCard, approve, sendBack, type Card } from '../src/shared/board'
 
 type Step = SDKMessage | ((o: Options) => Promise<void> | void)
@@ -181,4 +182,13 @@ test('a disk error on saving an event is retried, then kept in memory, so the ca
   await h.idle()
   expect(h.svc.board.cards[0].status).toBe('review')
   expect(h.runner.busy).toBe(false)
+})
+
+test('a card worker takes settingSources from base(), read at each start (trust can change in between)', async () => {
+  let trusted = false
+  const h = harness({ 'C-1': [result()], 'C-2': [result()] }, { base: () => ({ settingSources: settingSourcesFor(trusted) }) })
+  h.add('one'); h.runner.kick(); await h.idle()
+  trusted = true
+  h.add('two'); h.runner.kick(); await h.idle()
+  expect(h.calls.map((c) => c.options.settingSources)).toEqual([['user'], ['user', 'project', 'local']])
 })

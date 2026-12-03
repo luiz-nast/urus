@@ -4,6 +4,7 @@ import { askDetail, emptyChat, reduce, type ChatEvent, type ChatState } from '..
 import { EFFORTS, MODELS, PERM_MODES, type AskDecision, type Badge, type Effort, type Model, type PermMode, type SessionRow, type SessionSnap } from '../../shared/claude'
 import { AskRegistry } from './asks'
 import { SessionMetaStore, type SessionMeta } from './meta'
+import { settingSourcesFor } from './trust'
 
 export interface QueryLike extends AsyncIterable<SDKMessage> {
   interrupt(): Promise<unknown>
@@ -24,6 +25,7 @@ export interface ManagerDeps {
   query: QueryFn
   sdk: SdkFns
   dirOf(slug: string): string
+  trusted(slug: string): boolean // false: only the user's own settings load, not the repo's .claude
   env(): NodeJS.ProcessEnv
   exe?: string // pathToClaudeCodeExecutable (the unpacked claude.exe when packaged)
   windowOpen(slug: string): boolean
@@ -177,7 +179,7 @@ export class SessionManager {
       model: m.model,
       effort: m.effort,
       permissionMode: m.mode,
-      settingSources: ['user', 'project', 'local'],
+      settingSources: settingSourcesFor(this.d.trusted(slug)),
       maxBudgetUsd: this.d.budget(slug),
       includePartialMessages: true,
       env: this.d.env(),

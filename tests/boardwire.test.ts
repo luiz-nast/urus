@@ -15,7 +15,7 @@ function make(over: { workers?: number; maxLive?: number } = {}) {
   }
   const server = { type: 'sdk', name: 'urus_board', instance: {} } as unknown as McpSdkServerConfigWithInstance
   const m = new SessionManager({
-    query, sdk, dirOf: () => dir, env: () => ({}), windowOpen: () => true, push: () => {}, budget: () => 5, throttleMs: 0, maxLive: over.maxLive,
+    query, sdk, dirOf: () => dir, trusted: () => true, env: () => ({}), windowOpen: () => true, push: () => {}, budget: () => 5, throttleMs: 0, maxLive: over.maxLive,
     board: { server: () => server, allowed: ['mcp__urus_board__card_create'], disallowed: () => ['Agent(off-mold)'], prompt: 'board prompt' },
     workers: () => over.workers ?? 0,
   })

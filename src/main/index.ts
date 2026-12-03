@@ -16,6 +16,7 @@ import { WindowRegistry } from './windows'
 import { validSlug, type CreateInput, type LayoutOp } from '../shared/projects'
 import { ClaudeSettings } from './claude/settings'
 import { SessionManager } from './claude/manager'
+import { settingSourcesFor } from './claude/trust'
 import { readBudget, readCardBudget, readMoldsOff, SessionMetaStore, writeBudget, writeCardBudget, writeMoldsOff } from './claude/meta'
 import { BoardService, boardFile } from './board/service'
 import { ProjectRunner } from './board/runner'
@@ -263,7 +264,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       r = new ProjectRunner({
         slug, dir, svc: boardOf(slug),
         query: (p) => sdkMod!.query(p),
-        base: () => ({ env: claudeSettings.env(process.env), settingSources: ['user', 'project', 'local'], ...(claudeExe ? { pathToClaudeCodeExecutable: claudeExe } : {}) }),
+        base: () => ({ env: claudeSettings.env(process.env), settingSources: settingSourcesFor(projects.isTrusted(slug)), ...(claudeExe ? { pathToClaudeCodeExecutable: claudeExe } : {}) }),
         ask: (cardId, tool, input, o) => claude.workerAsk(slug, cardId, tool, input, o),
         budget: () => readCardBudget(dir),
         moldNames: () => moldList(slug).map((m) => m.name),
@@ -334,6 +335,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     exe: claudeExe,
     windowOpen: (slug) => projectWin(slug) !== undefined,
     push: (slug, ch, payload) => projectWin(slug)?.win.webContents.send(ch, payload),
+    trusted: (slug) => projects.isTrusted(slug),
     budget: (slug) => readBudget(projectDir(projectsRoot, slug)) ?? claudeSettings.view().budgetDefault,
     board: { server: boardServer, allowed: BOARD_ALLOWED, disallowed: (slug) => moldList(slug).filter((m) => !m.on).map((m) => `Agent(${m.name})`), prompt: BRAIN_PROMPT },
     workers: () => workers,
@@ -367,7 +369,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
   // settings: app-wide, plus this project's budget when asked from a project window
   ipcMain.handle('claudeSettingsGet', (e) => {
     const s = stateOf(e)
-    return { ...claudeSettings.view(), projectBudget: s?.project ? readBudget(projectDir(projectsRoot, s.project.slug)) : null, cardBudget: s?.project ? readCardBudget(projectDir(projectsRoot, s.project.slug)) : null }
+    return { ...claudeSettings.view(), trusted: s?.project ? projects.isTrusted(s.project.slug) : true, projectBudget: s?.project ? readBudget(projectDir(projectsRoot, s.project.slug)) : null, cardBudget: s?.project ? readCardBudget(projectDir(projectsRoot, s.project.slug)) : null }
+  })
+  ipcMain.handle('projectTrust', (e, slug: unknown) => {
+    const s = stateOf(e)
+    if (!s?.project || !validSlug(slug) || s.project.slug !== slug) return { kind: 'error', message: 'Trust can only be set from the project own window' }
+    try { projects.setTrusted(slug); return { kind: 'ok', value: undefined } } catch (err) { return { kind: 'error', message: msg(err) } }
   })
   ipcMain.handle('claudeSettingsSave', (e, input: unknown) => {
     try {

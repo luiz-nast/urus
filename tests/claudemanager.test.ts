@@ -46,18 +46,24 @@ class Fake implements QueryLike {
   async setModel(m?: string) { this.models.push(m) }
 }
 
-function setup(over: { maxLive?: number; windowOpen?: boolean } = {}) {
+function setup(over: { maxLive?: number; windowOpen?: boolean; trusted?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'urus-cm-'))
   const fakes: Fake[] = []
   const pushes: { slug: string; ch: string; payload: unknown }[] = []
   const sdk: SdkFns = { listSessions: async () => [], renameSession: async () => {}, archiveSession: async () => {}, getSessionMessages: async () => [] }
   const m = new SessionManager({
     query: ({ prompt, options }) => { const f = new Fake(prompt, options); fakes.push(f); return f },
-    sdk, dirOf: () => dir, env: () => ({ X: '1' }), windowOpen: () => over.windowOpen ?? true,
+    sdk, dirOf: () => dir, trusted: () => over.trusted ?? true, env: () => ({ X: '1' }), windowOpen: () => over.windowOpen ?? true,
     push: (slug, ch, payload) => pushes.push({ slug, ch, payload }), budget: () => 5, maxLive: over.maxLive, throttleMs: 0,
   })
   return { m, dir, fakes, pushes }
 }
+test('an untrusted project starts with the user settings only', async () => {
+  const { m, fakes } = setup({ trusted: false })
+  const id = m.create('p', { model: 'haiku', effort: 'low' })
+  await m.send('p', id, 'hi')
+  expect(fakes[0].options.settingSources).toEqual(['user'])
+})
 const until = async (f: () => boolean) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 5)); expect(f()).toBe(true) }
 const snapOf = (m: SessionManager, id: string) => m.snap('p', id)
 
@@ -215,7 +221,7 @@ test('a first send whose process fails before init does not mark the session sta
   const opts: Options[] = []
   const m = new SessionManager({
     query: ({ options }) => { opts.push(options); return { async *[Symbol.asyncIterator]() { throw new Error('not signed in') }, interrupt: async () => {}, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never },
-    sdk, dirOf: () => dir, env: () => ({}), windowOpen: () => true, push: () => {}, budget: () => 5, throttleMs: 0,
+    sdk, dirOf: () => dir, trusted: () => true, env: () => ({}), windowOpen: () => true, push: () => {}, budget: () => 5, throttleMs: 0,
   })
   const id = m.create('p')
   await m.send('p', id, 'hi')

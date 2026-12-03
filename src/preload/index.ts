@@ -53,6 +53,7 @@ const api: UrusApi = {
   claudeAnswer: (slug, askId, decision, message) => ipcRenderer.invoke('claudeAnswer', slug, askId, decision, message),
   claudeSettingsGet: () => ipcRenderer.invoke('claudeSettingsGet'),
   claudeSettingsSave: (input) => ipcRenderer.invoke('claudeSettingsSave', input),
+  projectTrust: (slug) => ipcRenderer.invoke('projectTrust', slug),
   onClaudeUpdate: (cb) => void ipcRenderer.on('claude-update', (_e, snap) => cb(snap)),
   onClaudeSessions: (cb) => void ipcRenderer.on('claude-sessions', (_e, rows) => cb(rows)),
   boardGet: (slug) => ipcRenderer.invoke('boardGet', slug),

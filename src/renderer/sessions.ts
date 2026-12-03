@@ -40,6 +40,7 @@ export class SessionsView {
         <button role="tab" id="st-agents" aria-selected="false">${icon('spark', 16)}Agents</button>
         <button role="tab" id="st-kanban" aria-selected="false">${icon('board', 16)}Kanban<span class="bd need" id="ss-kn" hidden></span></button></div>
         <div class="pulse" id="ss-pulse"></div></div>
+      <div class="trust" id="ss-trust" role="status" hidden></div>
       <div class="studio" id="ss-studio" aria-label="At their desks"></div>
       <div class="chat" id="ss-chat">
         <aside class="slist" aria-label="Chats">
@@ -94,6 +95,7 @@ export class SessionsView {
   // ---- loading ----
   async activate(): Promise<void> {
     this.settings = await this.api.claudeSettingsGet().catch(() => null)
+    this.renderTrust()
     const r = await this.api.claudeList(this.slug)
     if (r.kind === 'ok') this.rows = r.value
     if (!this.loaded) {
@@ -243,6 +245,19 @@ export class SessionsView {
     if (k === 'i' && this.sub === 'chat') { e.preventDefault(); this.q('#ss-in').focus() }
   }
 
+  private renderTrust(): void {
+    const el = this.q('#ss-trust')
+    el.hidden = this.settings?.trusted !== false
+    if (el.hidden) return
+    el.innerHTML = `<span>This project came from outside Urus. Its .claude settings (hooks, MCP servers, permissions) stay off until you trust it.</span><button class="btn sm" id="ss-trust-go">Trust this project</button>`
+    this.q('#ss-trust-go').onclick = async () => {
+      const r = await this.api.projectTrust(this.slug)
+      if (r.kind !== 'ok') { this.say(r.message); return }
+      if (this.settings) this.settings.trusted = true
+      this.renderTrust()
+      this.say('Project trusted. New chats and cards load its .claude settings.')
+    }
+  }
   private say(msg: string): void { this.q('#ss-live').textContent = msg }
   private grow(): void { const t = this.q<HTMLTextAreaElement>('#ss-in'); t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px' }
 
