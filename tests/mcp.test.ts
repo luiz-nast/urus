@@ -66,7 +66,9 @@ describe('McpSettings', () => {
     expect(s.port).toBe(50000)
   })
   test('without encryption the token cannot be stored', () => {
-    expect(() => mk({ ...cipher, available: () => false }).save({ enabled: true })).toThrow(/encryption/)
+    const s = mk({ ...cipher, available: () => false })
+    expect(() => s.save({ enabled: true })).toThrow(/encryption/)
+    expect(s.enabled).toBe(false) // not left "on" without a token
   })
 })
 
@@ -123,7 +125,7 @@ describe('mcp tools', () => {
   })
   test('read_buffer and open_file refuse relative and malformed paths without asking a window', async () => {
     const { t, calls } = rig()
-    for (const path of ['a.ts', '..\\a.ts', '/etc/passwd', '', 5, undefined, 'C:\\a\0b']) {
+    for (const path of ['a.ts', '..\\a.ts', '/etc/passwd', '\\\\host\\share\\a.txt', '//host/share/a.txt', '\\\\?\\C:\\a.txt', '', 5, undefined, 'C:\\a\0b']) {
       expect((await t.read_buffer({ path })).isError).toBe(true)
       expect((await t.open_file({ path })).isError).toBe(true)
     }
@@ -133,21 +135,21 @@ describe('mcp tools', () => {
     expect(calls).toHaveLength(0)
   })
 
-  test('open_file goes to the open project window whose folder holds the file, else the home window', async () => {
+  test('open_file goes to the open project window whose folder holds the file, nowhere else', async () => {
     const a = rig({ answers: () => ({ opened: true }) })
     expect(out(await a.t.open_file({ path: 'c:\\URUS-projects\\atlas\\src\\a.ts', line: 3 }))).toContain('Atlas')
     expect(a.focused).toEqual([ATLAS])
     expect(a.calls[0]).toMatchObject({ t: ATLAS, op: 'open', args: { path: 'c:\\URUS-projects\\atlas\\src\\a.ts', line: 3, client: 'claude-code/2.0' } })
+    // outside every open project is refused: open_file + read_buffer would otherwise read any file on disk
     const b = rig({ answers: () => ({ opened: true }) })
-    await b.t.open_file({ path: 'C:\\urus-projects\\atlas-old\\a.ts' }) // a sibling folder with the same prefix is not inside
-    await b.t.open_file({ path: 'D:\\elsewhere\\a.ts' })
-    expect(b.focused).toEqual([HOME, HOME])
+    expect((await b.t.open_file({ path: 'C:\\urus-projects\\atlas-old\\a.ts' })).isError).toBe(true) // a sibling folder with the same prefix is not inside
+    expect((await b.t.open_file({ path: 'D:\\elsewhere\\a.ts' })).isError).toBe(true)
+    expect(b.calls).toHaveLength(0)
     const closed = rig({ windows: [HOME], answers: () => ({ opened: true }) }) // atlas window not open
-    await closed.t.open_file({ path: 'C:\\urus-projects\\atlas\\a.ts' })
-    expect(closed.focused).toEqual([HOME])
+    expect((await closed.t.open_file({ path: 'C:\\urus-projects\\atlas\\a.ts' })).isError).toBe(true)
   })
   test('open_file reports why a file did not open', async () => {
-    const r = await rig({ answers: () => ({ opened: false, message: 'That file does not exist' }) }).t.open_file({ path: 'C:\\x.ts' })
+    const r = await rig({ answers: () => ({ opened: false, message: 'That file does not exist' }) }).t.open_file({ path: 'c:\\URUS-projects\\atlas\\x.ts' })
     expect(r.isError).toBe(true)
     expect(out(r)).toBe('That file does not exist')
   })
@@ -217,5 +219,21 @@ describe('McpController over HTTP', () => {
     await ctl!.start(port + 1, TOKEN)
     await expect(fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST' })).rejects.toThrow()
     expect((await call(port + 1, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(200)
+  })
+  test('a busy port is reported, and the report goes away when the server is stopped', async () => {
+    const { port } = await start()
+    const other = new McpController(() => ({}) as McpDeps, () => {})
+    await other.start(port, TOKEN)
+    expect(other.error).toMatch(/already in use/)
+    expect(other.running).toBe(false)
+    await other.stop()
+    expect(other.error).toBeNull()
+  })
+  test('stop() while still listening does not leave start() hanging', async () => {
+    const c = new McpController(() => ({}) as McpDeps, () => {})
+    const p = c.start(49000 + Math.floor(Math.random() * 1000), TOKEN)
+    await c.stop()
+    await p
+    expect(c.running).toBe(false)
   })
 })

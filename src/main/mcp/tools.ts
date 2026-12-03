@@ -31,7 +31,7 @@ const within = (root: string, path: string): boolean => {
   const p = pathKey(path)
   return p === r || p.startsWith(r.endsWith('\\') ? r : r + '\\')
 }
-const winPath = (v: unknown): string | null => (typeof v === 'string' && v.length <= 1000 && /^([a-zA-Z]:[\\/]|\\\\)/.test(v) && !v.includes('\0') ? win32.normalize(v) : null)
+const winPath = (v: unknown): string | null => (typeof v === 'string' && v.length <= 1000 && /^[a-zA-Z]:[\\/]/.test(v) && !v.includes('\0') ? win32.normalize(v) : null)
 const posInt = (v: unknown): number | undefined | null => (v === undefined ? undefined : typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 10_000_000 ? v : null)
 
 export function mcpTools(d: McpDeps) {
@@ -65,9 +65,9 @@ export function mcpTools(d: McpDeps) {
       const line = posInt(i.line)
       const col = posInt(i.col)
       if (line === null || col === null) return bad('line and col are whole numbers from 1')
-      // the window of the open project whose folder holds the file (the deepest one), else the home window
-      const owner = d.windows().filter((t) => t.slug && within(t.root, path)).sort((a, b) => b.root.length - a.root.length)[0]
-      const t = owner ?? d.homeWindow()
+      // the window of the open project whose folder holds the file (the deepest one). Anything else would let a token holder read any file on disk.
+      const t = d.windows().filter((t) => t.slug && within(t.root, path)).sort((a, b) => b.root.length - a.root.length)[0]
+      if (!t) return bad('That file is not inside an open Urus project')
       d.focus(t)
       const r = await d.ask(t, 'open', { path, line, col, client: d.client })
       if (!isObj(r) || r.opened !== true) return bad(isObj(r) && typeof r.message === 'string' ? r.message : 'Urus could not open that file')

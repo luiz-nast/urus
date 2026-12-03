@@ -85,7 +85,8 @@ export class McpController {
     const http = createServer((req, res) => { void this.handle(req, res) })
     this.http = http
     await new Promise<void>((resolve) => {
-      http.once('error', (e: NodeJS.ErrnoException) => { this.error = e.code === 'EADDRINUSE' ? `Port ${port} is already in use` : e.message; this.http = null; resolve() })
+      http.once('error', (e: NodeJS.ErrnoException) => { this.error = e.code === 'EADDRINUSE' ? `Port ${port} is already in use` : e.message; if (this.http === http) this.http = null; resolve() })
+      http.once('close', () => resolve()) // stop() during listen: 'listening' never fires
       http.listen(port, '127.0.0.1', () => resolve())
     })
   }
@@ -93,6 +94,7 @@ export class McpController {
   async stop(): Promise<void> {
     const h = this.http
     this.http = null
+    this.error = null
     if (!h) return
     h.closeAllConnections()
     await new Promise<void>((resolve) => h.close(() => resolve()))

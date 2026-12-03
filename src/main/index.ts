@@ -463,14 +463,14 @@ if (!app.requestSingleInstanceLock({ paths })) {
     const id = ++mcpSeq
     const done = (fn: () => void) => { clearTimeout(timer); mcpPending.delete(id); fn() }
     const timer = setTimeout(() => done(() => reject(new Error('Urus did not answer'))), 3000)
-    mcpPending.set(id, { wc: t.id, resolve: (v) => done(() => resolve(v)), reject, timer })
+    mcpPending.set(id, { wc: t.id, resolve: (v) => done(() => resolve(v)), reject: (e) => done(() => reject(e)), timer })
     const wc = s.win.webContents
     const send = () => { if (!wc.isDestroyed()) wc.send('mcp-req', { id, op, args }) }
     if (wc.isLoading()) wc.once('did-finish-load', send); else send()
   })
   ipcMain.on('mcp-res', (e, id: unknown, result: unknown) => {
     const p = typeof id === 'number' ? mcpPending.get(id) : undefined
-    if (p && p.wc === e.sender.id) p.resolve(result) // only the window that was asked can answer
+    if (p && p.wc === e.sender.id && e.senderFrame === e.sender.mainFrame) p.resolve(result) // only the window that was asked can answer
   })
   const mcpProjects = (): ProjectRow[] => {
     const st = projects.state()
@@ -493,10 +493,16 @@ if (!app.requestSingleInstanceLock({ paths })) {
     moldExists: (slug, name) => moldList(slug).some((m) => m.name === name),
     client,
   }), (client) => { mcpLast = { client, at: Date.now() }; mcpBroadcast() })
-  const applyMcp = async () => {
-    if (mcpSettings.enabled && mcpSettings.token()) await mcp.start(mcpSettings.port, mcpSettings.token())
-    else await mcp.stop()
-    mcpBroadcast()
+  // one at a time: overlapping start/stop calls would leave a listening server nobody tracks
+  let mcpChain: Promise<void> = Promise.resolve()
+  const applyMcp = (): Promise<void> => {
+    const run = mcpChain.then(async () => {
+      if (mcpSettings.enabled && mcpSettings.token()) await mcp.start(mcpSettings.port, mcpSettings.token())
+      else await mcp.stop()
+      mcpBroadcast()
+    })
+    mcpChain = run.catch(() => {})
+    return run
   }
   const mcpDto = (): McpSettingsDto => ({ enabled: mcpSettings.enabled, port: mcpSettings.port, token: mcpSettings.token(), running: mcp.running, error: mcp.error, lastUsed: mcpLast, encryption: safeStorage.isEncryptionAvailable() })
   const mcpIpc = (ch: string, fn: (input: Record<string, unknown>) => void) => ipcMain.handle(ch, async (_e, input: unknown) => {
@@ -627,6 +633,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       if (project) { claude.windowClosed(project.slug); runners.get(project.slug)?.halt() } // nobody is left to answer its permission asks
       if (s.search) s.search.cancelled = true
       states.delete(id)
+      for (const p of mcpPending.values()) if (p.wc === id) p.reject(new Error('Urus did not answer'))
       const fi = focusOrder.indexOf(id); if (fi >= 0) focusOrder.splice(fi, 1)
       if (project) registry.forget(project.slug, win); else registry.clearHome(win)
     })

@@ -49,6 +49,9 @@ export class McpSettings {
     }
     if (typeof input.enabled === 'boolean') s.enabled = input.enabled
     this.write(s)
-    if (s.enabled && this.token() === '') this.newToken()
+    // roll back when the token cannot be made, so mcp.json never says "on" without a token
+    if (s.enabled && this.token() === '') {
+      try { this.newToken() } catch (e) { this.write({ ...this.read(), enabled: false }); throw e }
+    }
   }
 }
