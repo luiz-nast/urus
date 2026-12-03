@@ -26,6 +26,10 @@ import { accept, approve, buildStrip, discardPlan, needsCount, parseBoard, retry
 import { validMoldName } from '../shared/molds'
 import { readFileSync } from 'node:fs'
 import { MODELS, EFFORTS, type AskDecision, type ClaudeSettingsInput } from '../shared/claude'
+import { McpSettings, validPort } from './mcp/settings'
+import { McpController } from './mcp/server'
+import type { ProjectRow, Target } from './mcp/tools'
+import type { McpSettingsDto, McpStatusDto } from '../shared/api'
 
 const FONT_KEYS: Record<string, 'in' | 'out' | 'reset'> = { '+': 'in', '=': 'in', '-': 'out', _: 'out', '0': 'reset' }
 const rawCwd = process.env.INIT_CWD ?? process.cwd()
@@ -291,16 +295,11 @@ if (!app.requestSingleInstanceLock({ paths })) {
     pushTimers.set(slug, t)
   }
   // open projects use their live board; closed ones are read fresh from disk (a board that fails the check is skipped)
-  const homeStrip = () => {
-    const src = projects.state().projects.map((p) => {
-      let board: Board | null = null
-      if (projectWin(p.slug)) { const s = boardOf(p.slug); board = s.corrupt ? null : s.board } else {
-        try { const r = parseBoard(readFileSync(boardFile(dirOf(p.slug)), 'utf8')); if (r.ok) board = r.board } catch { /* no board */ }
-      }
-      return { slug: p.slug, name: p.name, board, asks: asksOf(p.slug) }
-    })
-    return buildStrip(src)
+  const boardFor = (slug: string): Board | null => {
+    if (projectWin(slug)) { const s = boardOf(slug); return s.corrupt ? null : s.board }
+    try { const r = parseBoard(readFileSync(boardFile(dirOf(slug)), 'utf8')); return r.ok ? r.board : null } catch { return null /* no board */ }
   }
+  const homeStrip = () => buildStrip(projects.state().projects.map((p) => ({ slug: p.slug, name: p.name, board: boardFor(p.slug), asks: asksOf(p.slug) })))
   const boardServer = (slug: string) => {
     if (!sdkMod || !zodMod) return undefined
     return buildBoardServer(sdkMod, zodMod.z, boardTools(boardOf(slug), { moldExists: (n) => moldList(slug).some((m) => m.name === n) }))
@@ -440,6 +439,82 @@ if (!app.requestSingleInstanceLock({ paths })) {
   ipcMain.handle('stripAllow', (_e, slug: unknown, askId: unknown) => validSlug(slug) && typeof askId === 'string' && /^ask\d+$/.test(askId) && claude.answer(slug, askId, 'allow'))
   claude.asks.on('change', (slug: string) => pushBoard(slug))
 
+  // ---- MCP server: other apps (Claude Code first) see what the owner edits. Off until turned on in Settings. ----
+  const mcpSettings = new McpSettings(app.getPath('userData'), {
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (x) => safeStorage.encryptString(x),
+    decrypt: (b) => safeStorage.decryptString(b),
+  })
+  let mcpLast: { client: string; at: number } | null = null
+  const focusOrder: number[] = [] // webContents ids, most recently focused first
+  const touchFocus = (id: number) => { const i = focusOrder.indexOf(id); if (i >= 0) focusOrder.splice(i, 1); focusOrder.unshift(id) }
+  const targetOf = (s: WinState): Target => ({ id: s.win.webContents.id, slug: s.project?.slug ?? null, name: s.project?.name ?? 'Urus', root: s.workspace })
+  const mcpWindows = (): Target[] => {
+    const live = [...states.values()].filter((s) => !s.win.isDestroyed())
+    const rank = (s: WinState) => { const i = focusOrder.indexOf(s.win.webContents.id); return i < 0 ? focusOrder.length : i }
+    return live.sort((a, b) => rank(a) - rank(b)).map(targetOf)
+  }
+  // main asks a window, the renderer answers with mcp-res; no answer in 3 s is an error for the tool
+  let mcpSeq = 0
+  const mcpPending = new Map<number, { wc: number; resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>()
+  const mcpAsk = (t: Target, op: string, args: unknown) => new Promise<unknown>((resolve, reject) => {
+    const s = states.get(t.id)
+    if (!s || s.win.isDestroyed()) return reject(new Error('Urus did not answer'))
+    const id = ++mcpSeq
+    const done = (fn: () => void) => { clearTimeout(timer); mcpPending.delete(id); fn() }
+    const timer = setTimeout(() => done(() => reject(new Error('Urus did not answer'))), 3000)
+    mcpPending.set(id, { wc: t.id, resolve: (v) => done(() => resolve(v)), reject, timer })
+    const wc = s.win.webContents
+    const send = () => { if (!wc.isDestroyed()) wc.send('mcp-req', { id, op, args }) }
+    if (wc.isLoading()) wc.once('did-finish-load', send); else send()
+  })
+  ipcMain.on('mcp-res', (e, id: unknown, result: unknown) => {
+    const p = typeof id === 'number' ? mcpPending.get(id) : undefined
+    if (p && p.wc === e.sender.id) p.resolve(result) // only the window that was asked can answer
+  })
+  const mcpProjects = (): ProjectRow[] => {
+    const st = projects.state()
+    const strip = homeStrip()
+    return st.projects.map((p) => ({
+      slug: p.slug, name: p.name, shelf: st.layout.shelves.find((x) => x.id === p.shelf)?.name ?? p.shelf, folder: dirOf(p.slug), open: projectWin(p.slug) !== undefined,
+      needs: strip.needs.filter((r) => r.slug === p.slug).length, working: strip.working.filter((r) => r.slug === p.slug).length,
+      review: boardFor(p.slug)?.cards.filter((c) => c.status === 'review').length ?? 0,
+    }))
+  }
+  const mcpStatus = (): McpStatusDto => ({ running: mcp.running, client: mcpLast?.client ?? null, at: mcpLast?.at ?? null })
+  const mcpBroadcast = () => { for (const s of states.values()) if (!s.win.isDestroyed()) s.win.webContents.send('mcp-status', mcpStatus()) }
+  const mcp = new McpController((client) => ({
+    windows: mcpWindows,
+    homeWindow: () => targetOf(states.get(openHome().webContents.id)!),
+    focus: (t) => { const s = states.get(t.id); if (s && !s.win.isDestroyed()) focusWin(s.win) },
+    ask: mcpAsk,
+    projects: mcpProjects,
+    board: (slug) => (projects.state().projects.some((p) => p.slug === slug) && existsSync(dirOf(slug)) ? boardOf(slug) : null),
+    moldExists: (slug, name) => moldList(slug).some((m) => m.name === name),
+    client,
+  }), (client) => { mcpLast = { client, at: Date.now() }; mcpBroadcast() })
+  const applyMcp = async () => {
+    if (mcpSettings.enabled && mcpSettings.token()) await mcp.start(mcpSettings.port, mcpSettings.token())
+    else await mcp.stop()
+    mcpBroadcast()
+  }
+  const mcpDto = (): McpSettingsDto => ({ enabled: mcpSettings.enabled, port: mcpSettings.port, token: mcpSettings.token(), running: mcp.running, error: mcp.error, lastUsed: mcpLast, encryption: safeStorage.isEncryptionAvailable() })
+  const mcpIpc = (ch: string, fn: (input: Record<string, unknown>) => void) => ipcMain.handle(ch, async (_e, input: unknown) => {
+    try {
+      fn((input && typeof input === 'object' ? input : {}) as Record<string, unknown>)
+      await applyMcp()
+      return { kind: 'ok', value: mcpDto() }
+    } catch (err) { return { kind: 'error', message: msg(err) } }
+  })
+  ipcMain.handle('mcpSettingsGet', () => mcpDto())
+  mcpIpc('mcpSettingsSave', (i) => {
+    if (i.port !== undefined && !validPort(i.port)) throw new Error('The port must be a whole number from 1024 to 65535')
+    mcpSettings.save({ enabled: i.enabled, port: i.port })
+  })
+  mcpIpc('mcpNewToken', () => { mcpSettings.newToken() })
+  app.on('browser-window-focus', (_e, w) => touchFocus(w.webContents.id))
+  app.on('before-quit', () => { void mcp.stop() })
+
   const closeWindow = (s: WinState) => {
     if (s.answerTimer) clearTimeout(s.answerTimer)
     s.closeAllowed = true
@@ -487,6 +562,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       term: new Terminal((ch, ...a) => { if (!win.isDestroyed()) wc.send(ch, ...a) }),
     }
     states.set(id, s)
+    touchFocus(id)
     if (!project) registry.home = win // project windows are registered by projectOpen
 
     wc.on('page-title-updated', (e) => { e.preventDefault(); win.setTitle(s.title) }) // the title is ours: "<project> — Urus"
@@ -551,9 +627,10 @@ if (!app.requestSingleInstanceLock({ paths })) {
       if (project) { claude.windowClosed(project.slug); runners.get(project.slug)?.halt() } // nobody is left to answer its permission asks
       if (s.search) s.search.cancelled = true
       states.delete(id)
+      const fi = focusOrder.indexOf(id); if (fi >= 0) focusOrder.splice(fi, 1)
       if (project) registry.forget(project.slug, win); else registry.clearHome(win)
     })
-    wc.once('did-finish-load', () => { wc.send('open-paths', project ? [] : openPaths); if (project) pushBoard(project.slug) })
+    wc.once('did-finish-load', () => { wc.send('open-paths', project ? [] : openPaths); wc.send('mcp-status', mcpStatus()); if (project) pushBoard(project.slug) })
     const query = project ? { project: project.slug } : undefined
     if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL + (project ? `?project=${project.slug}` : ''))
     else win.loadFile(join(__dirname, '../renderer/index.html'), query ? { query } : undefined)
@@ -563,6 +640,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
     createWindow(null, paths)
+    void applyMcp()
   })
 
   app.on('window-all-closed', () => app.quit())

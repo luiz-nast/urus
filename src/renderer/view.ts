@@ -18,6 +18,7 @@ import { SessionsView } from './sessions'
 import { openClaudeSettings } from './claudesettings'
 import { linesToSend, payload, sentMessage } from '../shared/send'
 import { netrwAction } from '../shared/netrwkeys'
+import type { McpStatusDto } from '../shared/api'
 import { clampFont, FONT_DEFAULT, lineHeight, nextFont, termFont } from '../shared/layout'
 
 type Hint = [string, string, boolean?] // key, text, highlighted
@@ -137,6 +138,7 @@ export class View implements EditorHost, NavHost {
         <div class="pillwrap"><div class="pill"><span class="gl"></span><span class="lb" role="status">Normal</span></div></div>
         <div class="path"></div>
         <span class="sp"></span>
+        <span class="mcpchip" hidden>MCP</span>
         <span class="hints" style="display:flex;gap:4px"></span>
         <span class="pos">1:1</span>
       </footer>
@@ -354,11 +356,37 @@ export class View implements EditorHost, NavHost {
     if (line) this.jumpTo(line)
   }
 
-  private jumpTo(line: number): void {
+  private jumpTo(line: number, col = 1): void {
     const doc = this.view.state.doc
     const ln = doc.line(Math.min(Math.max(1, line), doc.lines))
-    this.view.dispatch({ selection: { anchor: ln.from }, effects: EditorView.scrollIntoView(ln.from, { y: 'center' }) })
+    const at = ln.from + Math.min(Math.max(1, col) - 1, ln.length)
+    this.view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'center' }) })
     this.view.focus()
+  }
+
+  // an MCP client opens a file: the same path as a search hit, with a column
+  async openAt(path: string, line?: number, col?: number): Promise<void> {
+    this.setView('editor')
+    await this.app.openFile(path)
+    if (line && this.app.store.findByPath(path)) this.jumpTo(line, col)
+  }
+
+  // what an MCP client may see of this window: the view, the cursor and the selection (text capped)
+  mcpSnapshot(): { view: string; mode: string; line: number; col: number; selection: { text: string; startLine: number; endLine: number } | null } {
+    const st = this.view.state
+    const m = st.selection.main
+    const ln = st.doc.lineAt(m.head)
+    return {
+      view: this.viewName === 'home' ? (this.project ? 'sessions' : 'projects') : this.viewName === 'db' ? 'databases' : 'editor',
+      mode: this.vimMode, line: ln.number, col: m.head - ln.from + 1,
+      selection: m.empty ? null : { text: st.sliceDoc(m.from, Math.min(m.to, m.from + 20_000)), startLine: st.doc.lineAt(m.from).number, endLine: st.doc.lineAt(m.to).number },
+    }
+  }
+
+  setMcp(s: McpStatusDto): void {
+    const chip = this.root.querySelector<HTMLElement>('.mcpchip')!
+    chip.hidden = !s.running
+    chip.title = s.client && s.at ? `MCP server is on. Last used by ${s.client} at ${new Date(s.at).toLocaleTimeString()}` : 'MCP server is on. No app has used it yet.'
   }
 
   // files opened from the command line or a second launch belong to the Editor
