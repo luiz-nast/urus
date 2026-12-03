@@ -146,8 +146,14 @@ export class HomeView {
     const sub = this.host.querySelector('#hm-sub')
     if (sub && n) sub.textContent = `${n} project${n === 1 ? '' : 's'}. ${this.strip.working.length} working, ${this.strip.needs.length} waiting for you.`
     const host = this.host.querySelector('#hm-strip')!
-    if (host.contains(document.activeElement)) return // do not pull a button from under the keyboard
+    // redraw even with focus inside, then give focus back to the same button by key
+    const a = host.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
+    const key = a ? { act: a.dataset.act, slug: a.dataset.slug, ask: a.dataset.ask } : null
     host.innerHTML = this.stripHTML()
+    if (!key) return
+    const btns = [...host.querySelectorAll<HTMLElement>('button')]
+    const hit = btns.find((b) => b.dataset.act === key.act && b.dataset.slug === key.slug && b.dataset.ask === key.ask) ?? btns[0]
+    hit?.focus()
   }
 
   private cardHTML(p: ProjectInfo, q: string): string {
@@ -325,7 +331,7 @@ export class HomeView {
       return
     }
     if (this.overlay && e.key === 'Tab') return this.trap(e)
-    if (!this.visible || this.overlay || this.menu || e.ctrlKey || e.altKey || e.metaKey) return
+    if (!this.visible || this.overlay || this.menu || document.querySelector('.hm-scrim, .scrim') || e.ctrlKey || e.altKey || e.metaKey) return
     if ((e.target as HTMLElement).matches('input,textarea,select,.cm-content')) return
     if (e.key === '/') { e.preventDefault(); this.host.querySelector<HTMLInputElement>('#hm-q')!.focus() }
     else if (e.key === 'n') { e.preventDefault(); this.newProject() }

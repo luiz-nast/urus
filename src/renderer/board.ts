@@ -12,7 +12,7 @@ export type Sub = 'chat' | 'agents' | 'kanban'
 export interface BoardHost {
   say(msg: string): void
   goto(sub: Sub): void
-  answer(askId: string, d: AskDecision, note?: string): Promise<void>
+  answer(askId: string, d: AskDecision, note?: string): Promise<boolean>
   brain(): { state: 'working' | 'need' | 'idle'; now: string }
   changed(): void // the snapshot changed: the header and the chat tail redraw
   focusChat(): void
@@ -240,6 +240,7 @@ export class BoardUI {
     this.sendBackFor = null
     this.sbText = ''
     if (id) this.back = document.activeElement as HTMLElement
+    this.root.querySelector('#ss-drawer')!.innerHTML = '' // a fresh card starts at the top
     this.renderDrawer()
     if (id) this.root.querySelector<HTMLElement>('.cdr .db')?.focus()
     else if (this.back?.isConnected) this.back.focus()
@@ -251,6 +252,9 @@ export class BoardUI {
     if (!c) { host.innerHTML = ''; if (this.drawer) this.drawer = null; return }
     const ta = host.querySelector<HTMLTextAreaElement>('#sbtext')
     const had = ta && document.activeElement === ta
+    const ae = document.activeElement as HTMLElement | null
+    const fb = !had && ae && host.contains(ae) ? { b: ae.dataset.b, id: ae.dataset.id, db: ae.classList.contains('db') } : null
+    const top = host.querySelector<HTMLElement>('.db')?.scrollTop ?? 0
     const ask = this.snap?.asks.find((a) => a.cardId === c.id)
     const sb = this.sendBackFor === c.id
     const acc = c.acceptance.length ? c.acceptance : ['The goal above is met']
@@ -275,6 +279,9 @@ export class BoardUI {
     const nt = host.querySelector<HTMLTextAreaElement>('#sbtext')
     if (nt) { nt.value = this.sbText; if (had || this.sbJustOpened) { nt.focus(); nt.setSelectionRange(nt.value.length, nt.value.length) } }
     this.sbJustOpened = false
+    // same card redrawn: keep the scroll position and the focused control
+    if (top) host.querySelector<HTMLElement>('.db')!.scrollTop = top
+    if (fb) (fb.db ? host.querySelector<HTMLElement>('.db') : [...host.querySelectorAll<HTMLElement>('[data-b]')].find((x) => x.dataset.b === fb.b && x.dataset.id === fb.id))?.focus()
   }
   private sbJustOpened = false
 
@@ -291,12 +298,15 @@ export class BoardUI {
   }
   approvePlan(): boolean { if (!this.plan.length) return false; void this.act({ a: 'approve', ids: this.plan.filter((c) => !this.planOff.has(c.id)).map((c) => c.id) }); return true }
 
-  private async act(a: Parameters<UrusApi['boardAct']>[1]): Promise<void> {
+  private async act(a: Parameters<UrusApi['boardAct']>[1]): Promise<boolean> {
     const r = await this.api.boardAct(this.slug, a)
     if (r.kind === 'ok') {
       this.toast(r.value)
       if (a.a === 'approve') { this.planEdit = false; this.planOff.clear() }
-    } else this.toast(r.message)
+      return true
+    }
+    this.toast(r.message)
+    return false
   }
 
   private onClick(e: MouseEvent): void {
@@ -311,11 +321,11 @@ export class BoardUI {
       case 'approve': this.approvePlan(); break
       case 'planedit': this.planEdit = !this.planEdit; this.renderAll(); break
       case 'discard': void this.act({ a: 'discard' }); break
-      case 'ans': void this.h.answer(el.dataset.ask!, el.dataset.d as AskDecision).then(() => this.toast(el.dataset.d === 'deny' ? 'Denied. The agent looks for another way.' : 'Allowed. The agent is back to work.')); break
-      case 'accept': void this.act({ a: 'accept', id }).then(() => this.openCard(null)); break
+      case 'ans': void this.h.answer(el.dataset.ask!, el.dataset.d as AskDecision).then((ok) => { if (ok) this.toast(el.dataset.d === 'deny' ? 'Denied. The agent looks for another way.' : 'Allowed. The agent is back to work.') }); break
+      case 'accept': void this.act({ a: 'accept', id }).then((ok) => { if (ok) this.openCard(null) }); break
       case 'sendback': this.sendBackFor = id; this.sbJustOpened = true; this.renderDrawer(); break
       case 'sbno': this.sendBackFor = null; this.renderDrawer(); break
-      case 'sbok': { const note = this.sbText.trim(); if (!note) { this.toast('Tell the agent what to change first.'); break } void this.act({ a: 'sendback', id, note }).then(() => { this.sbText = ''; this.sendBackFor = null; this.openCard(null) }); break }
+      case 'sbok': { const note = this.sbText.trim(); if (!note) { this.toast('Tell the agent what to change first.'); break } void this.act({ a: 'sendback', id, note }).then((ok) => { if (ok) { this.sbText = ''; this.sendBackFor = null; this.openCard(null) } }); break }
       case 'retry': void this.act({ a: 'retry', id }); break
       case 'stop': void this.act({ a: 'stop', id }); break
       case 'run': void this.act({ a: 'run' }); break

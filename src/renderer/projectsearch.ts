@@ -167,7 +167,7 @@ export function openProjectSearch(h: ProjectSearchHost, from: Element | null, on
       const up = k === 'ArrowUp' || (e.ctrlKey && (k === 'p' || k === 'k'))
       if (down || up) {
         e.preventDefault()
-        sel = Math.min(items.length - 1, Math.max(0, sel + (down ? 1 : -1)))
+        sel = Math.max(0, Math.min(items.length - 1, sel + (down ? 1 : -1)))
         render(true)
       } else if (k === 'Enter') { e.preventDefault(); choose(sel) }
     }

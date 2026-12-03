@@ -88,7 +88,7 @@ export class SessionsView {
     })
     document.addEventListener('keydown', (e) => this.keys(e)) // on the document: after a click on the page background focus is on <body>
     api.onClaudeUpdate((s) => this.onUpdate(s))
-    api.onClaudeSessions((r) => { this.rows = r; this.renderList(); this.board.renderAll(); this.renderPulse() })
+    api.onClaudeSessions((r) => { this.rows = r; if (!this.renaming) this.renderList(); this.board.renderAll(); this.renderPulse() })
   }
 
   // ---- loading ----
@@ -141,7 +141,7 @@ export class SessionsView {
   private onUpdate(s: SessionSnap): void {
     const row = this.rows.find((r) => r.id === s.id)
     const was = row?.badge
-    if (row) { row.badge = s.badge; row.title = s.title; this.renderList() }
+    if (row) { row.badge = s.badge; row.title = s.title; if (!this.renaming) this.renderList() }
     if (row && was !== row.badge) { this.board.renderAll(); this.renderPulse() }
     if (s.id !== this.cur) return
     for (const it of s.state.items) {
@@ -178,14 +178,15 @@ export class SessionsView {
     if (r.kind !== 'ok') { inp.value = text; this.grow(); this.say(r.message) }
   }
 
-  private async answer(askId: string, d: 'allow' | 'always' | 'deny'): Promise<void> {
+  private async answer(askId: string, d: 'allow' | 'always' | 'deny'): Promise<boolean> {
     const note = d === 'deny' ? this.root.querySelector<HTMLInputElement>(`[data-note="${askId}"]`)?.value : undefined
     return this.answerAsk(askId, d, note)
   }
 
-  private async answerAsk(askId: string, d: AskDecision, note?: string): Promise<void> {
+  private async answerAsk(askId: string, d: AskDecision, note?: string): Promise<boolean> {
     const r = await this.api.claudeAnswer(this.slug, askId, d, note)
-    if (r.kind !== 'ok' || !r.value) this.say('That request is no longer waiting.')
+    if (r.kind !== 'ok' || !r.value) { this.say('That request is no longer waiting.'); return false }
+    return true
   }
 
   private setSub(s: Sub): void {
