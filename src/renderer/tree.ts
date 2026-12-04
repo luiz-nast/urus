@@ -138,7 +138,7 @@ export class Tree {
         } else {
           row.dataset.file = ''
           row.style.paddingLeft = `${26 + level * 14}px`
-          row.innerHTML = `<span class="fi" style="--c:${colorOf(e.name)}"></span>`
+          row.innerHTML = `<span class="fi" style="--c:${colorOf(e.name)}">${icon('file')}</span>`
           row.append(label)
           rows.push(row)
         }

@@ -228,7 +228,10 @@ function showTip(el: HTMLElement): void {
   const r = el.getBoundingClientRect()
   const w = t.offsetWidth
   const below = r.bottom + 8 + t.offsetHeight < innerHeight
-  t.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))}px`
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))
+  t.style.left = `${left}px`
+  t.style.setProperty('--ax', `${Math.round(r.left + r.width / 2 - left)}px`) // the arrow stays on the trigger when the box is clamped
+  t.classList.toggle('up', !below)
   t.style.top = `${below ? r.bottom + 8 : r.top - t.offsetHeight - 8}px`
   el.setAttribute('aria-describedby', 'k-tip')
   tipEl = t

@@ -1,6 +1,7 @@
 import { rankFiles } from '../shared/fuzzy'
 import { joinPath } from '../shared/paths'
 import { icon } from './icons'
+import { colorOf } from './tree'
 import type { App } from './app'
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
@@ -11,13 +12,16 @@ export function openPicker(app: App, from: Element | null, onClose: (restored: b
   const scrim = document.createElement('div')
   scrim.className = 'scrim'
   scrim.innerHTML = `<div class="picker" role="dialog" aria-modal="true" aria-label="Go to file">
-    <div class="inp">${icon('search')}<input role="combobox" aria-expanded="true" aria-controls="pk-list" aria-autocomplete="list" placeholder="Type a file name" autocomplete="off" spellcheck="false" aria-label="File name"></div>
-    <div class="body"><div class="res" id="pk-list" role="listbox" aria-label="Files"></div><div class="prev" aria-hidden="true"></div></div>
+    <div class="inp">${icon('search')}<input role="combobox" aria-expanded="true" aria-controls="pk-list" aria-autocomplete="list" placeholder="Type a file name" autocomplete="off" spellcheck="false" aria-label="File name"><span class="cnt" aria-hidden="true"></span></div>
+    <div class="body"><div class="res" id="pk-list" role="listbox" aria-label="Files"></div><div class="prev" aria-hidden="true"><div class="pf"></div><div class="pl"></div></div></div>
     <div class="foot"><span><kbd>Up</kbd> <kbd>Down</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="note" role="status"></span><button class="browse" type="button">Browse…</button></div>
   </div>`
   const input = scrim.querySelector('input')!
   const res = scrim.querySelector<HTMLElement>('.res')!
-  const prev = scrim.querySelector<HTMLElement>('.prev')!
+  const prevFile = scrim.querySelector<HTMLElement>('.prev .pf')!
+  const prev = scrim.querySelector<HTMLElement>('.prev .pl')!
+  const cnt = scrim.querySelector<HTMLElement>('.cnt')!
+  const body = scrim.querySelector<HTMLElement>('.body')!
   const note = scrim.querySelector<HTMLElement>('.note')!
   const browse = scrim.querySelector<HTMLElement>('.browse')!
   let files: string[] = []
@@ -46,25 +50,32 @@ export function openPicker(app: App, from: Element | null, onClose: (restored: b
   const showPreview = async () => {
     const it = list[sel]
     const seq = ++previewSeq
-    if (!it) { prev.replaceChildren(); return }
+    if (!it) { prev.replaceChildren(); prevFile.textContent = ''; return }
+    prevFile.textContent = it.path
     const r = await app.api.readPreview(joinPath(app.workspace, it.path.replace(/\//g, '\\')), 65536).catch(() => null)
     if (seq !== previewSeq || closed) return
     const lines = r != null ? r.split('\n').slice(0, PREVIEW_LINES) : []
-    prev.innerHTML = lines.map((l, i) => `<div class="row"><span class="num">${i + 1}</span><span class="txt">${esc(l.replace(/\r$/, '')) || ' '}</span></div>`).join('')
+    const q = input.value.trim().toLowerCase()
+    const hit = Math.max(0, q ? lines.findIndex((l) => l.toLowerCase().includes(q)) : 0) // first line that holds the query, else the top
+    prev.innerHTML = lines.map((l, i) => `<div class="row${i === hit ? ' hit' : ''}"><span class="num">${i + 1}</span><span class="txt">${esc(l.replace(/\r$/, '')) || ' '}</span></div>`).join('')
   }
 
   const render = (keep = false) => {
     list = rankFiles(input.value, files)
     sel = Math.min(sel, Math.max(0, list.length - 1))
+    cnt.textContent = files.length ? `${list.length} of ${files.length.toLocaleString('en-US')}` : ''
+    body.style.height = `${Math.min(340, Math.max(220, list.length * 40 + 60))}px` // few results, short panel
     if (list.length === 0) {
       const msg = failure ? ['Cannot list files', failure] : loading ? ['Reading folder…', ''] : ['Nothing by that name', 'Try fewer letters']
       res.innerHTML = `<div class="empty"><b>${esc(msg[0])}</b><span>${esc(msg[1])}</span></div>`
     } else {
       res.innerHTML = list.map((x, i) => {
         const at = new Set(x.idx)
-        const name = [...x.path].map((c, j) => (at.has(j) ? `<mark>${esc(c)}</mark>` : esc(c))).join('')
-        return `<div class="it${i === sel ? ' on' : ''}" id="pk-${i}" role="option" aria-selected="${i === sel}" data-i="${i}"><span class="pa">${name}</span></div>`
-      }).join('')
+        const cut = x.path.lastIndexOf('/') + 1
+        const chars = [...x.path].map((c, j) => (at.has(j) ? `<mark>${esc(c)}</mark>` : esc(c)))
+        const base = x.path.slice(cut)
+        return `<div class="it${i === sel ? ' on' : ''}" id="pk-${i}" role="option" aria-selected="${i === sel}" data-i="${i}"><span class="fi" style="--c:${colorOf(base)}">${icon('file')}</span><span class="pa">${chars.slice(cut).join('')}</span><span class="dr" title="${esc(x.path)}">${cut ? chars.slice(0, cut - 1).join('') : ''}</span></div>`
+      }).join('') + '<div class="more">No more matches</div>'
       input.setAttribute('aria-activedescendant', `pk-${sel}`)
       if (keep) res.querySelector('.on')?.scrollIntoView({ block: 'nearest' })
     }

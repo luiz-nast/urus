@@ -9,6 +9,7 @@ const ICONS: Record<string, string> = {
   term: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m7.5 10 3 2.5-3 2.5M13 15.5h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
+  file: '<path d="M7 3h7l4 4v14H7Z"/><path d="M14 3v4h4"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
   play: '<path d="M7 5.5v13l11-6.5z"/>',

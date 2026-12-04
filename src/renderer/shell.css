@@ -1,6 +1,5 @@
 /* shell: top bar, status bar, message line, command palette, shortcut sheet, which-key */
-#app{height:100vh;min-height:620px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:52px minmax(0,1fr) 32px 30px;max-width:1920px;margin:0 auto;position:relative}
-#app[data-view=home]{grid-template-rows:52px minmax(0,1fr) 32px}
+#app{height:100vh;min-height:620px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:52px minmax(0,1fr) 32px;max-width:1920px;margin:0 auto;position:relative}
 #app[data-view=home] .cmd{display:none}
 #app[data-mode=normal]{--mode:var(--peri)} #app[data-mode=insert]{--mode:var(--mint)} #app[data-mode=visual]{--mode:var(--apricot)}
 #app[data-mode=vline]{--mode:var(--rose)} #app[data-mode=command]{--mode:var(--m-command)} #app[data-mode=replace]{--mode:var(--coral)}
@@ -59,6 +58,10 @@
 #app:not([data-view=editor]):not([data-view=db]) .st-edb{display:none}
 #app:not([data-view=home]) .st-pj,#app[data-project] .st-pj{display:none}
 #app[data-view=home]:not([data-project]) .st-slot{display:none}
+#app[data-view=db] .hints.st-edb,#app[data-view=db] .cmd .msg.idle,#app:not([data-view=db]) .st-dbh{display:none}
+.status .it.t{gap:4px}
+.status .it .mut{color:var(--text-3)}
+.status .it.err{color:var(--err)}
 .modepill{display:inline-flex;align-items:center;gap:8px;height:22px;padding:0 10px 0 8px;border-radius:999px;background:var(--mode);color:var(--mode-on);font-weight:650;font-size:var(--t-xs);transition:background-color var(--d2)}
 .modepill .gl{width:8px;height:12px;border-radius:2px;background:var(--mode-on);display:block}
 #app[data-mode=insert] .modepill .gl{width:2px}
@@ -86,7 +89,9 @@
 .hint kbd,.st-help kbd{white-space:nowrap}
 
 /* message line (Vim) */
-.cmd{display:flex;align-items:center;padding:0 18px;font-family:var(--font-mono);font-size:var(--t-sm);position:relative;z-index:20;gap:8px}
+/* the message line replaces the status bar while a message or ':' is active; idle it does not exist */
+.cmd{display:flex;align-items:center;padding:0 18px;font-family:var(--font-mono);font-size:var(--t-sm);position:absolute;left:0;right:0;bottom:0;height:32px;background:var(--ink-0);z-index:25;gap:8px}
+.cmd:has(.msg.idle){display:none}
 .cmd .msg{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmd .msg.err{color:var(--err)} .cmd .msg.ok{color:var(--ok)} .cmd .msg.idle{color:var(--text-3)}
 #app[data-mode=command] .cmd{background:color-mix(in srgb,var(--m-command) 10%,transparent);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--m-command) 45%,transparent)}
@@ -131,3 +136,6 @@
 .hp-k{display:flex;gap:4px;flex:none}
 .hp-none{padding:24px 0;color:var(--text-3)}
 @media (prefers-reduced-motion:reduce){.modepill .lb,.pal,.whichkey{animation:none}.modepill{transition:none}}
+
+.hints.st-dbh{align-items:center;gap:6px}
+.st-dbh .hint-t{margin-right:12px;font-size:var(--t-xs)}

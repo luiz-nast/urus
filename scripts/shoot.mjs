@@ -167,17 +167,12 @@ screen('databases', async ({ app, theme }) => {
   await type(p, 'Local scratch')
   await click(p, '[data-ty="duckdb"]'); await click(p, '#f-file'); await type(p, app.duckFile.replace('demo.duckdb', 'scratch.duckdb'))
   await click(p, '#f-save'); await settle(p, 300)
-  await click(p, '.conn:first-child .nm'); await waitFor(p, '[data-tb]', 15000)
+  await p.reload(); await p.setViewport({ width: VIEWPORT.width, height: VIEWPORT.height - 1, deviceScaleFactor: 1 }); await p.setViewport(VIEWPORT); await waitFor(p, '#nav-db'); await click(p, '#nav-db') // reconnect: only the first card is live, the scratch one stays offline
+  await waitFor(p, '[data-tb]', 15000)
   await click(p, '[data-tb]', 'orders'); await settle(p, 200)
   await click(p, '.sqled .cm-content'); await press(p, 'Escape')
   for (const k of ['g', 'g', 'd', 'G', 'i']) await press(p, k) // drop the generated SELECT, then insert
-  await type(p, "select c.country, count(*) as orders,
-round(sum(o.total), 2) as revenue,
-histogram(o.status) as by_status,
-histogram(floor(o.total / 50) * 50) as spend,
-[1, 2, 3] as l, {'a': 1, 'b': 'x'} as s
-from orders o join customers c on c.id = o.customer_id
-group by 1 order by revenue desc")
+  await type(p, "select c.country, count(*) as orders,\nround(sum(o.total), 2) as revenue,\nhistogram(o.status) as by_status,\nhistogram(floor(o.total / 50) * 50) as spend,\n[1, 2, 3] as l, {'a': 1, 'b': 'x'} as s\nfrom orders o join customers c on c.id = o.customer_id\ngroup by 1 order by revenue desc")
   await chord(p, 'Control', 'Enter')
   await waitFor(p, '#gridsc td', 15000)
   await press(p, 'Escape'); await press(p, '0') // scroll the long query back to its start
@@ -194,6 +189,12 @@ screen('kit', async ({ app, theme }) => {
   await settle(p, 300)
   await shot(p, 'kit', theme, 'House kit sheet: avatars, buttons, select, segmented, switch, chips, dot, cost, empty, lamps')
 })
+screen('kit-more', async ({ app, theme }) => {
+  const p = app.home
+  await p.evaluate(() => { const b = document.querySelector('.k-scrim.page .k-db'); b.scrollTop = b.scrollHeight }); await settle(p, 150)
+  await shot(p, 'kit-more', theme, 'House kit sheet scrolled to the bottom: dialog and drawer previews, avatar sizes')
+  await p.evaluate(() => { document.querySelector('.k-scrim.page .k-db').scrollTop = 0 })
+})
 screen('kit-select', async ({ app, theme }) => {
   const p = app.home
   await p.focus('#kd-sel'); await press(p, 'ArrowDown'); await waitFor(p, '.k-pop'); await press(p, 'ArrowDown')
@@ -204,7 +205,7 @@ screen('kit-select', async ({ app, theme }) => {
 })
 screen('kit-tooltip', async ({ app, theme }) => {
   const p = app.home
-  const b = await p.waitForSelector('.k-dlg [data-tip]'); const r = await b.boundingBox()
+  await p.evaluate(() => document.activeElement?.blur()); const b = await p.waitForSelector('.k-dlg [data-tip]'); const r = await b.boundingBox()
   await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await waitFor(p, '.k-tip')
   await shot(p, 'kit-tooltip', theme, 'Tooltip with chord kbd over an icon button')
   await p.mouse.move(5, 5)
