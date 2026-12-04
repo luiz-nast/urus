@@ -3,7 +3,7 @@ import type { StripRow } from '../shared/board'
 import { slugify, type CreateKind, type Layout, type LayoutOp, type LayoutResult, type ProjectInfo, type ProjectsState, type Shelf, type Strip } from '../shared/projects'
 import { icon } from './icons'
 import { displayPath } from '../shared/format'
-import { selectHTML, selectValue, showToast, trapTab } from './kit'
+import { av, costPill, groupHTML, groupValue, money, openOverlay as kitOverlay, selectHTML, selectValue, showToast, type Agent, type Overlay } from './kit'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const colorOf = (slug: string) => {
@@ -30,7 +30,15 @@ function hl(t: string, q: string): string {
   return i < 0 ? esc(t) : `${esc(t.slice(0, i))}<mark>${esc(t.slice(i, i + q.length))}</mark>${esc(t.slice(i + q.length))}`
 }
 
-const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex="0"]'
+const EMBLEMS = ['folder', 'board', 'shelf', 'code', 'db', 'chat', 'grid', 'term'] as const
+const emblemOf = (slug: string) => { let h = 7; for (const c of slug) h = (h * 33 + c.charCodeAt(0)) >>> 0; return EMBLEMS[h % EMBLEMS.length]! }
+const KIND: Record<StripRow['kind'], { label: string; agent: Agent }> = {
+  permission: { label: 'Permission', agent: 'builder' }, plan: { label: 'Plan to approve', agent: 'brain' },
+  mold: { label: 'Proposed agent', agent: 'brain' }, card: { label: 'Card waiting', agent: 'builder' }, chat: { label: 'Question', agent: 'brain' },
+}
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+const greeting = (h = new Date().getHours()) => (h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening')
+
 
 // The Projects tab of the home window: strip, shelves with compact cards on a plank, dialogs, Undo.
 export class HomeView {
@@ -39,9 +47,8 @@ export class HomeView {
   private q = ''
   private renaming: string | null = null
   private focusSlug: string | null = null
-  private overlay: HTMLElement | null = null
+  private ov: Overlay | null = null
   private returnFocus: HTMLElement | null = null
-  private toastTimer: ReturnType<typeof setTimeout> | undefined
   private live: HTMLElement
   private body: HTMLElement
   private menu: HTMLElement | null = null
@@ -50,13 +57,13 @@ export class HomeView {
     host.className = 'hm-view'
     host.innerHTML = `<div class="hm-wrap">
       <div class="hm-head">
-        <div class="t"><h1>Projects</h1><p class="pmut" id="hm-sub"></p></div>
+        <div class="t"><h1 id="hm-h">Projects</h1><p class="pmut" id="hm-sub"></p></div>
         <label class="hm-srch">${icon('search', 16)}<span class="sr">Search projects</span><input id="hm-q" placeholder="Search projects" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
-        <button class="pbtn" id="hm-newshelf" type="button">${icon('plus', 14)}New shelf</button>
-        <button class="pbtn pri" id="hm-new" type="button">${icon('plus', 14)}New project <kbd>n</kbd></button>
+        <button class="k-btn" id="hm-newshelf" type="button">${icon('plus', 14)}New shelf</button>
+        <button class="k-btn pri" id="hm-new" type="button">${icon('plus', 14)}New project <kbd>n</kbd></button>
       </div>
       <div id="hm-strip"></div>
-      <div id="hm-shelves" style="display:flex;flex-direction:column;gap:20px"></div>
+      <div id="hm-shelves"></div>
     </div>
     <div class="sr" id="hm-live" role="status" aria-live="polite"></div>`
     this.live = host.querySelector('#hm-live')!
@@ -118,40 +125,60 @@ export class HomeView {
 
   // ---- render ----
   private render(): void {
-    const st = this.state
-    if (!st) return
-    const n = st.projects.length
-    this.host.querySelector('#hm-sub')!.textContent = n === 0
-      ? 'Nothing here yet. A project is a folder with its own window.'
-      : `${n} project${n === 1 ? '' : 's'}. ${this.strip.working.length} working, ${this.strip.needs.length} waiting for you.`
+    if (!this.state) return
+    this.renderHead()
     this.host.querySelector('#hm-strip')!.innerHTML = this.stripHTML()
     this.renderShelves()
   }
 
-  // Needs you and Doing now across projects. Allow once answers a permission ask in place, only while its session is live.
+  // the headline is one sentence built from the strip; Esc-free, no invented numbers
+  private renderHead(): void {
+    const n = this.state?.projects.length ?? 0
+    const h = this.host.querySelector('#hm-h')!
+    const sub = this.host.querySelector('#hm-sub')!
+    if (n === 0) { h.textContent = 'Projects'; sub.textContent = 'Nothing here yet. A project is a folder with its own window.'; return }
+    const { needs, working } = this.strip
+    const a = needs.length ? `<button class="lnk" type="button" data-act="focusneeds">${plural(needs.length, 'thing')} ${needs.length === 1 ? 'needs' : 'need'} you</button>` : '<b>nothing needs you</b>'
+    const b = working.length ? `${plural(working.length, 'agent')} working` : 'no agent is working'
+    const cost = working.reduce((t, r) => t + r.cost, 0)
+    h.textContent = greeting()
+    sub.innerHTML = `Here is where things stand: ${cost > 0 ? `${a}, ${b}, and ${money(cost)} is running now` : `${a} and ${b}`}.`
+  }
+
+  // Three panels. Allow once answers a permission ask in place, only while its session is live.
   private stripHTML(): string {
     const needs = this.strip.needs
     const work = this.strip.working
-    const open = (r: StripRow, label: string) => `<button class="pbtn sm" type="button" data-act="open" data-slug="${esc(r.slug)}" aria-label="${label} ${esc(r.name)}: ${esc(r.title)}">${label}</button>`
-    const need = (r: StripRow) => `<div class="hm-srow"><span class="hm-lnk">${esc(r.name)}</span><span class="txt" title="${esc(r.title)}${r.detail ? ' — ' + esc(r.detail) : ''}">${esc(r.title)}${r.detail ? ` <code>${esc(r.detail.length > 80 ? r.detail.slice(0, 79) + '…' : r.detail)}</code>` : ''}</span>${r.askId ? `<button class="pbtn sm pri" type="button" data-act="allow" data-slug="${esc(r.slug)}" data-ask="${esc(r.askId)}" aria-label="Allow once in ${esc(r.name)}: ${esc(r.title)}">Allow once</button>` : ''}${open(r, 'Open')}</div>`
-    const doing = (r: StripRow) => `<div class="hm-srow"><span class="hm-lnk">${esc(r.name)}</span><span class="txt" title="${esc(r.now)}">${esc(r.title)}${r.now ? ' · ' + esc(r.now) : ''}</span><span class="hm-cost">$${r.cost.toFixed(2)}</span>${open(r, 'Watch')}</div>`
-    return `<section class="hm-strip${needs.length ? ' need' : ''}" aria-label="What needs you across projects">
-      <div><h2>${icon('bell', 16)}Needs you <span class="pbd need">${needs.length}</span></h2>${needs.map(need).join('') || '<div class="hm-calm">Nothing waits for you. Enjoy the quiet.</div>'}</div>
-      <div><h2>${icon('spark', 16)}Doing now <span class="pbd work">${work.length}</span></h2>${work.map(doing).join('') || '<div class="hm-calm">No agent is working right now.</div>'}</div></section>`
+    const open = (r: StripRow, label: string, cls = 'ghost') => `<button class="k-btn sm ${cls}" type="button" data-act="open" data-slug="${esc(r.slug)}" aria-label="${label} ${esc(r.name)}: ${esc(r.title)}">${label}</button>`
+    const need = (r: StripRow, i: number) => {
+      const k = KIND[r.kind]
+      const act = r.kind === 'permission' && r.askId
+        ? `<button class="k-btn sm ${i === 0 ? 'pri' : 'ow'}" type="button" data-act="allow" data-slug="${esc(r.slug)}" data-ask="${esc(r.askId)}" aria-label="Allow once in ${esc(r.name)}: ${esc(r.title)}">Allow once</button>`
+        : open(r, 'Open', i === 0 ? 'pri' : 'ow')
+      const det = r.detail ? ` <code>${esc(r.detail.length > 80 ? r.detail.slice(0, 79) + '…' : r.detail)}</code>` : ''
+      return `<div class="hm-srow">${av(k.agent, 'waiting', 32, { label: false })}<div class="col"><div class="pj"><button class="hm-lnk" type="button" data-act="open" data-slug="${esc(r.slug)}">${esc(r.name)}</button><span class="k-chip warm">${k.label}</span></div><p title="${esc(r.title)}${r.detail ? ' — ' + esc(r.detail) : ''}">${esc(r.title)}${det}</p></div>${act}</div>`
+    }
+    const doing = (r: StripRow) => `<div class="hm-srow">${av('builder', 'working', 28, { label: false })}<div class="col"><div class="pj">${esc(r.name)}</div><p title="${esc(r.now)}">${esc(r.title)}${r.now ? ' · ' + esc(r.now) : ''}</p></div>${costPill(r.cost)}${open(r, 'Watch')}</div>`
+    const total = work.reduce((t, r) => t + r.cost, 0)
+    const byProj = [...work.reduce((m, r) => m.set(r.name, (m.get(r.name) ?? 0) + r.cost), new Map<string, number>())]
+    return `<section class="hm-strip l2${needs.length ? ' need' : ''}" aria-label="Briefing">
+      <div id="hm-needs"><h2>${icon('bell', 16)}Needs you <span class="k-chip ${needs.length ? 'need' : ''}">${needs.length}</span></h2><div class="hm-rows">${needs.map(need).join('') || '<div class="hm-calm">Nothing waits for you. Finished work shows up here.</div>'}</div></div>
+      <div><h2>${icon('spark', 16)}Running now <span class="k-chip">${work.length}</span></h2><div class="hm-rows">${work.map(doing).join('') || '<div class="hm-calm">No agent is working right now.</div>'}</div></div>
+      <div><h2>${icon('board', 16)}Cost</h2><div class="hm-bigcost">${money(total)}</div><div class="hm-calm">running across ${plural(byProj.length, 'project')} right now</div>
+        <div class="hm-chips">${byProj.map(([n, c]) => `<span class="k-chip mono">${esc(n)} ${money(c)}</span>`).join('')}</div></div></section>`
   }
 
   // the strip changes while the window is idle: main says so, and only the strip is redrawn
   async refreshStrip(): Promise<void> {
     if (!this.state) return
     this.strip = await this.api.projectsStrip().catch(() => this.strip)
-    const n = this.state.projects.length
-    const sub = this.host.querySelector('#hm-sub')
-    if (sub && n) sub.textContent = `${n} project${n === 1 ? '' : 's'}. ${this.strip.working.length} working, ${this.strip.needs.length} waiting for you.`
+    this.renderHead()
     const host = this.host.querySelector('#hm-strip')!
     // redraw even with focus inside, then give focus back to the same button by key
     const a = host.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
     const key = a ? { act: a.dataset.act, slug: a.dataset.slug, ask: a.dataset.ask } : null
     host.innerHTML = this.stripHTML()
+    this.renderShelves()
     if (!key) return
     const btns = [...host.querySelectorAll<HTMLElement>('button')]
     const hit = btns.find((b) => b.dataset.act === key.act && b.dataset.slug === key.slug && b.dataset.ask === key.ask) ?? btns[0]
@@ -160,8 +187,19 @@ export class HomeView {
 
   private cardHTML(p: ProjectInfo, q: string): string {
     const meta = p.lastOpened ? `Opened ${ago(p.lastOpened)}` : `Created ${ago(p.created)}`
-    return `<div class="hm-card" draggable="true" data-slug="${esc(p.slug)}" style="--bk:${spineColor(p.slug)}"><span class="sp"></span>
-      <button class="hm-open" type="button" data-act="open" data-slug="${esc(p.slug)}" aria-label="Open ${esc(p.name)} in its own window. ${esc(meta)}." title="Enter opens it in its own window. m moves it to another shelf."><span class="nm">${hl(p.name, q)}</span><span class="meta">${esc(meta)}</span></button>
+    const need = this.strip.needs.filter((r) => r.slug === p.slug)
+    const work = this.strip.working.filter((r) => r.slug === p.slug)
+    const you = need.length
+    const last = need[0] ? need[0].title : work[0] ? (work[0].now || work[0].title) : 'Idle'
+    const pills = [
+      you ? `<span class="k-chip need">${icon('bell', 12)}${you} for you</span>` : '',
+      work.length ? `<span class="k-chip">${work.length} working</span>` : '',
+    ].join('')
+    const faces = [...need.map((r) => av(KIND[r.kind].agent, 'waiting', 22, { label: false })), ...work.map(() => av('builder', 'working', 22, { label: false }))].slice(0, 3).join('')
+    const state = [you && `${you} for you`, work.length && `${work.length} working`].filter(Boolean).join(', ')
+    return `<div class="hm-card${need.length ? ' wait' : ''}" draggable="true" data-slug="${esc(p.slug)}" style="--bk:${spineColor(p.slug)}"><span class="sp" aria-hidden="true">${icon(emblemOf(p.slug), 40)}</span>
+      <button class="hm-open" type="button" data-act="open" data-slug="${esc(p.slug)}" aria-label="Open ${esc(p.name)} in its own window. ${state ? state + '. ' : ''}${esc(meta)}." title="Enter opens it in its own window. m moves it to another shelf."><span class="nm">${hl(p.name, q)}</span><span class="left" title="${esc(last)}">${esc(last)}</span><span class="st">${pills}</span><span class="meta">${esc(meta)}</span></button>
+      ${faces ? `<span class="fc" aria-hidden="true">${faces}</span>` : ''}
       <button class="pib hm-more" type="button" data-act="pmenu" data-slug="${esc(p.slug)}" aria-label="Actions for ${esc(p.name)}" aria-haspopup="menu" aria-expanded="false">${icon('more', 16)}</button></div>`
   }
 
@@ -181,12 +219,12 @@ export class HomeView {
       const count = q ? `${list.length} of ${all.length}` : `${all.length} ${all.length === 1 ? 'project' : 'projects'}`
       const body = !open
         ? `<div class="hm-spines" aria-hidden="true">${all.map((p) => `<i style="--bk:${spineColor(p.slug)}" title="${esc(p.name)}"></i>`).join('')}</div>`
-        : `<div class="hm-row">${list.map((p) => this.cardHTML(p, q)).join('') || `<div class="hm-empty">${icon('shelf', 22)}<div class="tx"><b>This shelf is empty.</b><span>Drag a project here, or focus a project and press <kbd>m</kbd> to move it.</span></div></div>`}</div>`
-      return `<section class="hm-shelf" data-shelf="${esc(sh.id)}" aria-label="Shelf ${esc(sh.name)}"><div class="hm-sh">${title}<span class="ct">${count}</span>${sh.id === layout.default ? '<span class="pbd def" title="New projects start here">Default</span>' : ''}<span class="pgrow"></span>
-        <button class="pib" type="button" data-act="shmenu" data-id="${esc(sh.id)}" aria-label="Shelf actions for ${esc(sh.name)}" aria-haspopup="menu" aria-expanded="false">${icon('more', 18)}</button></div>${body}<div class="hm-plank"></div></section>`
+        : `<div class="hm-row">${list.map((p) => this.cardHTML(p, q)).join('') || (sh.id === layout.default ? '' : `<div class="hm-empty">${icon('shelf', 22)}<div class="tx"><b>This shelf is empty.</b><span>Drag a project here, or focus a project and press <kbd>m</kbd> to move it.</span></div></div>`)}${q ? '' : `<button class="hm-ghost" type="button" data-act="newproject" data-shelf="${esc(sh.id)}">${icon('plus', 18)}<span>New project here</span></button>`}</div>`
+      return `<section class="hm-shelf" data-shelf="${esc(sh.id)}" aria-label="Shelf ${esc(sh.name)}"><div class="hm-sh">${title}<span class="ct">${count}</span>${sh.id === layout.default ? '<span class="k-chip" title="New projects start here">Default</span>' : ''}<span class="pgrow"></span>
+        <button class="pib" type="button" data-act="shmenu" data-id="${esc(sh.id)}" aria-label="Shelf actions for ${esc(sh.name)}" aria-haspopup="menu" aria-expanded="false">${icon('more', 18)}</button></div>${body}<div class="hm-line"></div></section>`
     }).join('')
     if (st.projects.length === 0 && !q) {
-      this.body.innerHTML = `<div class="hm-big"><h2>No projects yet</h2><p>A project is a folder inside <span title="${esc(st.root)}">${esc(displayPath(st.root))}</span> with its own window, its own terminal and its own search. Start with a blank folder, a git address or a folder you already have.</p><button class="pbtn pri" type="button" data-act="newproject">${icon('plus', 14)}New project</button></div>`
+      this.body.innerHTML = `<div class="hm-big"><h2>No projects yet</h2><p>A project is a folder inside <span title="${esc(st.root)}">${esc(displayPath(st.root))}</span> with its own window, its own terminal and its own search. Start with a blank folder, a git address or a folder you already have.</p><button class="k-btn pri" type="button" data-act="newproject">${icon('plus', 14)}New project</button></div>`
     } else {
       this.body.innerHTML = parts || `<div class="hm-big"><h2>No project matches "${esc(this.q)}"</h2><p>Search looks at project names. Press <kbd>Esc</kbd> in the search field to clear it.</p></div>`
     }
@@ -212,7 +250,7 @@ export class HomeView {
 
   // ---- state changes, each with a way back ----
   private say(text: string, undo?: () => Promise<void>): void {
-    showToast({ text, undo: undo && (() => void undo()), ms: 6500 })
+    showToast({ text, undo: undo && (() => void undo()) })
   }
 
   private async apply(op: LayoutOp, o: { rename?: boolean; done?: (r: Extract<LayoutResult, { kind: 'ok' }>) => string; focus?: string } = {}): Promise<boolean> {
@@ -270,7 +308,8 @@ export class HomeView {
     switch (el.dataset.act) {
       case 'open': void this.open(slug); break
       case 'allow': void this.api.stripAllow(slug, el.dataset.ask ?? '').then((ok) => { this.say(ok ? 'Allowed once.' : 'That request is no longer waiting. Open the project to see where it stands.'); void this.refreshStrip() }); break
-      case 'newproject': this.newProject(); break
+      case 'newproject': this.newProject(el.dataset.shelf); break
+      case 'focusneeds': this.host.querySelector<HTMLElement>('#hm-needs .k-btn')?.focus(); break
       case 'fold': {
         const sh = this.state?.layout.shelves.find((s) => s.id === id)
         if (sh) void this.apply({ op: 'collapse', id, collapsed: !sh.collapsed }).then(() => this.host.querySelector<HTMLElement>(`.fold[data-id="${CSS.escape(id)}"]`)?.focus())
@@ -284,7 +323,7 @@ export class HomeView {
   private cardOf(t: EventTarget | null): HTMLElement | null { return (t as HTMLElement | null)?.closest<HTMLElement>('.hm-card') ?? null }
 
   private onKey(e: KeyboardEvent): void {
-    if (this.overlay || (e.target as HTMLElement).matches('input,textarea,select') || e.ctrlKey || e.altKey || e.metaKey) return
+    if (this.ov || (e.target as HTMLElement).matches('input,textarea,select') || e.ctrlKey || e.altKey || e.metaKey) return
     const card = this.cardOf(e.target)
     const k = e.key
     if (card && (k === 'm' || k === '[' || k === ']')) {
@@ -319,11 +358,10 @@ export class HomeView {
 
   private onGlobalKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
-      if (this.menu) { e.preventDefault(); this.closeMenu(true) } else if (this.overlay) { e.preventDefault(); this.closeOverlay() }
+      if (this.menu) { e.preventDefault(); this.closeMenu(true) }
       return
     }
-    if (this.overlay && e.key === 'Tab') return this.trap(e)
-    if (!this.visible || this.overlay || this.menu || document.querySelector('.hm-scrim, .scrim') || e.ctrlKey || e.altKey || e.metaKey) return
+    if (!this.visible || this.ov || this.menu || document.querySelector('.hm-scrim, .scrim') || e.ctrlKey || e.altKey || e.metaKey) return
     if ((e.target as HTMLElement).matches('input,textarea,select,.cm-content')) return
     if (e.key === '/') { e.preventDefault(); this.host.querySelector<HTMLInputElement>('#hm-q')!.focus() }
     else if (e.key === 'n') { e.preventDefault(); this.newProject() }
@@ -410,72 +448,55 @@ export class HomeView {
     })
   }
 
-  // ---- dialogs ----
-  private openOverlay(html: string, label: string): HTMLElement {
-    this.closeOverlay()
-    this.returnFocus = document.activeElement as HTMLElement | null
-    const s = document.createElement('div')
-    s.className = 'hm-scrim'
-    s.innerHTML = `<div class="hm-modal" role="dialog" aria-modal="true" aria-label="${esc(label)}">${html}</div>`
-    s.addEventListener('mousedown', (e) => { if (e.target === s) this.closeOverlay() })
-    document.body.append(s)
-    this.overlay = s
-    ;(s.querySelector<HTMLElement>('[data-first]') ?? s.querySelector<HTMLElement>(FOCUSABLE))?.focus()
-    return s
-  }
-
-  private closeOverlay(): void {
-    if (!this.overlay) return
-    this.overlay.remove()
-    this.overlay = null
-    if (this.returnFocus?.isConnected) this.returnFocus.focus()
-  }
-
-  private trap(e: KeyboardEvent): void {
-    if (this.overlay) trapTab(e, this.overlay)
+  // ---- dialogs (kit overlay: Esc closes and returns focus, Tab trapped, app behind inert) ----
+  private openOverlay(title: string, body: string, footer: string, initialFocus?: string): Overlay {
+    this.ov?.close()
+    const ov = kitOverlay({ title, body, footer, width: 520, initialFocus, onClose: () => { if (this.ov === ov) this.ov = null } })
+    this.ov = ov
+    return ov
   }
 
   private confirmDelete(p: ProjectInfo): void {
-    const s = this.openOverlay(`<h2>Move ${esc(p.name)} to the Recycle Bin?</h2>
-      <p class="pmut">The folder <span class="mono" title="${esc(this.state!.root)}\\${esc(p.slug)}">${esc(displayPath(`${this.state!.root}\\${p.slug}`))}</span> and everything in it goes to the Recycle Bin. You can restore it from there.</p>
-      <p class="hm-err" role="alert"></p>
-      <div class="hm-acts"><span class="pgrow"></span><button class="pbtn" type="button" data-first data-close>Keep project</button><button class="pbtn danger" type="button" id="del-ok">${icon('trash', 16)}Move to the Recycle Bin</button></div>`, 'Delete project')
-    s.querySelector('[data-close]')!.addEventListener('click', () => this.closeOverlay())
-    s.querySelector<HTMLButtonElement>('#del-ok')!.addEventListener('click', async (ev) => {
+    const full = `${this.state!.root}\\${p.slug}`
+    const ov = this.openOverlay(`Move ${p.name} to the Recycle Bin?`,
+      `<p class="pmut">The folder <span class="mono" title="${esc(full)}">${esc(displayPath(full))}</span> and everything in it goes to the Recycle Bin. You can restore it from there.</p><p class="hm-err" role="alert"></p>`,
+      `<button class="k-btn" type="button" data-first data-kclose>Keep project</button><button class="k-btn warn" type="button" id="del-ok">${icon('trash', 16)}Move to the Recycle Bin</button>`)
+    ov.box.querySelector<HTMLButtonElement>('#del-ok')!.addEventListener('click', async (ev) => {
       const btn = ev.currentTarget as HTMLButtonElement
       btn.disabled = true
       const r = await this.api.projectDelete(p.slug)
-      if (r.kind === 'error') { s.querySelector('.hm-err')!.textContent = r.message; btn.disabled = false; return }
+      if (r.kind === 'error') { ov.box.querySelector('.hm-err')!.textContent = r.message; btn.disabled = false; return }
       this.state = r.state
-      this.closeOverlay()
+      ov.close()
       this.render()
       this.focusFirst()
       this.say(`${p.name} is in the Recycle Bin`)
     })
   }
 
-  newProject(): void {
+  newProject(shelf?: string): void {
     const st = this.state
     if (!st) return
     const shelves = st.layout.shelves
     const taken = new Set(st.projects.map((p) => p.slug))
-    const s = this.openOverlay(`<div class="hm-acts"><h2>New project</h2><span class="pgrow"></span><button class="pib" type="button" data-close aria-label="Close">${icon('x', 16)}</button></div>
+    const ov = this.openOverlay('New project', `<div class="hm-form">
       <label class="hm-f">Name<input class="pin" id="np-n" data-first placeholder="My cool app" autocomplete="off" spellcheck="false" aria-describedby="np-e" maxlength="80"></label>
       <div class="hm-where">${icon('folder', 18)}<div><div class="pmut3" style="font-size:var(--t-xs)">It will live in</div><div class="path" id="np-p" title="${esc(st.root)}">${esc(displayPath(st.root))}/</div></div></div>
-      <div class="hm-f" id="np-tl">Start from<div class="hm-opts" role="radiogroup" aria-labelledby="np-tl">
-        <label class="hm-opt"><input type="radio" name="tpl" value="blank" checked><span><b>Blank folder</b><span>An empty folder with a short CLAUDE.md and git ready.</span></span></label>
-        <label class="hm-opt"><input type="radio" name="tpl" value="git"><span><b>From a git address</b><span>Clones a repository into the folder.</span></span></label>
-        <label class="hm-opt"><input type="radio" name="tpl" value="folder"><span><b>From a folder I have</b><span>Moves it into the projects folder after you confirm. It is never copied.</span></span></label></div></div>
-      <div class="hm-f" id="np-src" hidden><span id="np-sl">Address</span><div class="hm-acts"><input class="pin" id="np-x" aria-labelledby="np-sl" autocomplete="off" spellcheck="false"><button class="pbtn" type="button" id="np-pick" hidden>Choose folder…</button></div></div>
-      <div class="hm-f">Shelf${selectHTML({ id: 'np-s', label: 'Shelf', value: st.layout.default, options: shelves.map((x: Shelf) => ({ value: x.id, label: x.name + (x.id === st.layout.default ? ' (default)' : '') })) })}</div>
-      <p class="hm-err" id="np-e" role="alert"></p>
-      <div class="hm-acts"><span class="pgrow"></span><button class="pbtn" type="button" data-close>Cancel</button><button class="pbtn pri" type="button" id="np-ok" disabled>Create and open</button></div>`, 'New project')
+      ${groupHTML({ id: 'np-t', label: 'Start from', kind: 'chips', value: 'blank', items: [
+        { value: 'blank', label: 'Blank folder', hint: 'An empty folder with a short CLAUDE.md and git ready.' },
+        { value: 'git', label: 'From a git address', hint: 'Clones a repository into the folder.' },
+        { value: 'folder', label: 'From a folder I have', hint: 'Moves it into the projects folder after you confirm. It is never copied.' }] })}
+      <div class="hm-f" id="np-src" hidden><span id="np-sl">Address</span><div class="hm-acts"><input class="pin" id="np-x" aria-labelledby="np-sl" autocomplete="off" spellcheck="false"><button class="k-btn" type="button" id="np-pick" hidden>Choose folder…</button></div></div>
+      <div class="hm-f">Shelf${selectHTML({ id: 'np-s', label: 'Shelf', value: shelf && shelves.some((x) => x.id === shelf) ? shelf : st.layout.default, options: shelves.map((x: Shelf) => ({ value: x.id, label: x.name + (x.id === st.layout.default ? ' (default)' : '') })) })}</div>
+      <p class="hm-err" id="np-e" role="alert"></p></div>`,
+      `<button class="k-btn" type="button" data-kclose>Cancel</button><button class="k-btn pri" type="button" id="np-ok" disabled>Create and open</button>`)
+    const s = ov.box
     const $ = <T extends HTMLElement>(sel: string) => s.querySelector<T>(sel)!
     const name = $<HTMLInputElement>('#np-n')
     const ok = $<HTMLButtonElement>('#np-ok')
     const err = $('#np-e')
     const src = $<HTMLInputElement>('#np-x')
-    const kind = (): CreateKind => s.querySelector<HTMLInputElement>('input[name=tpl]:checked')!.value as CreateKind
+    const kind = (): CreateKind => groupValue($('#np-t')) as CreateKind
     const check = () => {
       const sl = slugify(name.value)
       $('#np-p').textContent = displayPath(`${st.root}\\${sl}`)
@@ -486,7 +507,7 @@ export class HomeView {
     }
     name.addEventListener('input', check)
     src.addEventListener('input', check)
-    s.querySelectorAll('input[name=tpl]').forEach((r) => r.addEventListener('change', () => {
+    $('#np-t').addEventListener('change', () => {
       const k = kind()
       $('#np-src').hidden = k === 'blank'
       $('#np-pick').hidden = k !== 'folder'
@@ -495,13 +516,11 @@ export class HomeView {
       src.placeholder = k === 'git' ? 'https://github.com/you/repo.git' : 'No folder chosen yet'
       src.value = ''
       check()
-      if (k === 'git') src.focus()
-    }))
+    })
     $('#np-pick').addEventListener('click', async () => {
       const p = await this.api.pickDirectory()
       if (p) { src.value = p; check() }
     })
-    s.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => this.closeOverlay()))
     const go = async () => {
       if (ok.disabled) return
       ok.disabled = true
@@ -509,12 +528,12 @@ export class HomeView {
       const r = await this.api.projectCreate({ name: name.value, kind: kind(), source: src.value, shelf: selectValue($('#np-s')) })
       if (r.kind === 'error') { err.textContent = r.message; ok.disabled = false; return }
       if (r.kind === 'cancelled') { err.textContent = 'Nothing was moved.'; ok.disabled = false; return }
-      this.closeOverlay()
+      ov.close()
       await this.refresh()
       this.say(r.notes.length ? `Created ${r.slug}. ${r.notes.join(' ')}` : `Created ${displayPath(`${st.root}\\${r.slug}`)}`)
       void this.open(r.slug)
     }
     ok.addEventListener('click', () => void go())
-    s.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target as HTMLElement).matches('input[type=text],#np-n,#np-x')) { e.preventDefault(); void go() } })
+    s.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target as HTMLElement).matches('#np-n,#np-x')) { e.preventDefault(); void go() } })
   }
 }
