@@ -132,6 +132,7 @@ screen('picker', async ({ app, theme }) => {
 })
 screen('editor-whichkey', async ({ app, theme }) => {
   const p = app.home
+  await click(p, '.tabs [role="tab"]', 'orders_report.ts') // which-key only shows on a file, not the netrw buffer
   await click(p, '.cm-content'); await press(p, 'Escape'); await press(p, 'g')
   await waitFor(p, '.whichkey')
   await shot(p, 'editor-whichkey', theme, 'Which-key popover after g in Normal mode, key hints in the status bar')
