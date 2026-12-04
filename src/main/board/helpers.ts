@@ -41,6 +41,9 @@ export class BoardHelpers {
     await Promise.allSettled(runs.map((r) => r.done))
   }
 
+  // task ids a reviewer reads right now
+  reviewing(): string[] { return [...this.live].filter(([t, set]) => t && set.size > 0).map(([t]) => t) }
+
   // One query, no session kept; returns the final text and its cost.
   private async oneShot(prompt: string, o: Options, taskId = ''): Promise<{ text: string; usd: number }> {
     const input = new InputQueue()
@@ -101,17 +104,28 @@ export class BoardHelpers {
     }
   }
 
-  // After a Send back: the brain offers one line for CLAUDE.md. Null when it has none or the call failed.
-  async learn(id: string, reason: string): Promise<Suggestion | null> {
+  // The brain's one line for CLAUDE.md after a Send back; '' when it has none or the call failed.
+  async draftLine(id: string, reason: string): Promise<string> {
     try {
       const c = find(this.d.svc.board, id)
       // the worker's own words are not fed back into a rule: summary stays empty
       const r = await this.oneShot(learnPrompt({ title: c.title, goal: c.goal, reason, summary: '' }), {
         cwd: this.d.dir, model: 'haiku', tools: [], maxTurns: 1, maxBudgetUsd: 0.1, canUseTool: async () => deny('No tools here.'),
       })
-      const line = cleanLearnLine(r.text)
-      return line ? this.d.svc.mutate((b) => addSuggestion(b, { cardId: id, line })) : null
-    } catch { return null }
+      return cleanLearnLine(r.text)
+    } catch { return '' }
+  }
+
+  // After a Send back without a line from the owner: the brain offers one, kept as a suggestion. Null when it has none.
+  async learn(id: string, reason: string): Promise<Suggestion | null> {
+    const line = await this.draftLine(id, reason)
+    try { return line ? this.d.svc.mutate((b) => addSuggestion(b, { cardId: id, line })) : null } catch { return null }
+  }
+
+  // The owner kept the line in the Send back panel (maybe edited): it goes into CLAUDE.md now. Returns the line written, '' when it was there already.
+  learnNow(id: string, line: string): string {
+    const s = this.d.svc.mutate((b) => addSuggestion(b, { cardId: id, line }))
+    return s ? this.acceptSuggestion(s.id) : ''
   }
 
   // Accept: the line goes into CLAUDE.md (atomic write) first, then the board forgets the suggestion. A write error leaves both as they were.

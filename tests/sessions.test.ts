@@ -1,0 +1,222 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, test } from 'vitest'
+import { BoardService } from '../src/main/board/service'
+import { buildSnap } from '../src/main/board/snap'
+import { boardTools } from '../src/main/board/tools'
+import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board'
+import type { Item } from '../src/shared/chat'
+import { brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, spentToday, verdictOf } from '../src/shared/sessions'
+import { createTask, markConflict, setAsk, setSession, taskOfSession } from '../src/shared/tasks'
+
+const money = (n: number) => `$${n.toFixed(2)}`
+const views = (b: Board) => buildViews(b, [], { worktreeReady: () => false })
+const planOf = (b: Board, n: number, check = 'npm test') => {
+  const t = createTask(b, { title: 'Dark mode', brief: 'add it', mode: 'plan' })
+  for (let i = 0; i < n; i++) addCard(b, { title: `S${i + 1}`, goal: 'g', taskId: t.id, check: i < n - 1 || check ? check : undefined }, 'orchestrator')
+  return t
+}
+
+describe('task views', () => {
+  test('a plan that waits shows its proposed steps, the estimate and the plan need', () => {
+    const b = emptyBoard()
+    const t = planOf(b, 3)
+    const v = views(b)
+    expect(v.views[t.id]).toMatchObject({ stage: 'shaping', estimate: 0.45, progress: { done: 0, total: 0 }, since: expect.any(Number) })
+    expect(v.views[t.id].steps).toHaveLength(3)
+    expect(v.needs.map((n) => n.kind)).toEqual(['plan'])
+  })
+  test('check state: none, pending, running, passed, failed', () => {
+    const base = { status: 'doing' as const, now: '' }
+    expect(checkState({ ...base, check: null })).toBe('none')
+    expect(checkState({ ...base, check: { command: 'x', output: '', ok: null, at: 0 } })).toBe('pending')
+    expect(checkState({ status: 'doing', now: 'Running check: npm test', check: { command: 'x', output: '', ok: null, at: 0 } })).toBe('running')
+    expect(checkState({ ...base, check: { command: 'x', output: '', ok: true, at: 0 } })).toBe('passed')
+    expect(checkState({ ...base, check: { command: 'x', output: '', ok: false, at: 0 } })).toBe('failed')
+  })
+  test('rollup: two of three steps proven reads partial, a failure beats everything', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'T', brief: 'b', mode: 'quick', check: 'npm test' })
+    addCard(b, { title: 'B', goal: 'g', taskId: t.id, check: 'npm test' }, 'human')
+    addCard(b, { title: 'C', goal: 'g', taskId: t.id }, 'human')
+    for (const c of b.cards) { c.status = 'ready'; if (c.check) c.check.ok = true }
+    expect(views(b).views[t.id].check).toBe('partial')
+    expect(views(b).views[t.id].checks).toMatchObject({ steps: 3, withCheck: 2, passed: 2 })
+    b.cards[0].check!.ok = false
+    expect(views(b).views[t.id].check).toBe('failed')
+  })
+  test('the live one-liner and the agent come from the step that works; a worktree counts only when ready', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'T', brief: 'b', mode: 'quick' })
+    b.cards[0].agent = 'builder'
+    applyEvent(b, 'C-1', { t: 'start' })
+    applyEvent(b, 'C-1', { t: 'now', text: 'Editing src/a.ts' })
+    t.worktree = 'x/T-1'
+    const v = buildViews(b, [], { worktreeReady: () => true }).views[t.id]
+    expect(v).toMatchObject({ stage: 'running', running: true, now: 'Editing src/a.ts', agent: 'builder', worktreeReady: true })
+  })
+  test('a merge conflict puts the task in Needs you and keeps its files', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'T', brief: 'b', mode: 'quick' })
+    for (const c of b.cards) { applyEvent(b, c.id, { t: 'start' }); applyEvent(b, c.id, { t: 'review', evidence: [], summary: '' }); c.status = 'done' }
+    markConflict(b, t.id, 'stopped', 5, ['a.ts', 'b.ts'])
+    expect(views(b).views[t.id]).toMatchObject({ stage: 'needs', group: 'review' })
+    expect(t.conflictFiles).toEqual(['a.ts', 'b.ts'])
+  })
+})
+
+describe('verdict', () => {
+  const step = (o: Partial<{ check: { command: string; output: string; ok: boolean | null; at: number } | null; findings: { file: string; line: number; summary: string; severity: 'high' | 'medium' | 'low' }[] }>) => ({ status: 'review' as const, check: { command: 'npm test', output: '', ok: true, at: 0 }, findings: [], ...o })
+  test('everything passed: Accept is the primary', () => {
+    expect(verdictOf([step({})])).toMatchObject({ line: 'Every check passed', primary: 'accept' })
+  })
+  test('an open important finding makes Send back the primary; a low one does not', () => {
+    const f = (severity: 'high' | 'medium' | 'low') => ({ file: 'a', line: 1, summary: 's', severity })
+    expect(verdictOf([step({ findings: [f('medium')] })])).toMatchObject({ open: 1, primary: 'sendback', line: '1 finding open' })
+    expect(verdictOf([step({ findings: [f('low')] })])).toMatchObject({ open: 0, primary: 'accept' })
+  })
+  test('a step without a check is said out loud and does not change the primary', () => {
+    expect(verdictOf([step({}), step({ check: null })])).toMatchObject({ noCheck: 1, primary: 'accept', line: '1 step without a check' })
+  })
+  test('a failed check wins', () => {
+    expect(verdictOf([step({ check: { command: 'x', output: '', ok: false, at: 0 } })])).toMatchObject({ failed: 1, primary: 'sendback', line: '1 check failed' })
+  })
+})
+
+describe('floor', () => {
+  test('brain waits for a plan, builders follow the running steps, idle desks fill the parallel slots', () => {
+    const b = emptyBoard()
+    planOf(b, 2)
+    const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    applyEvent(b, b.cards.find((c) => c.taskId === q.id)!.id, { t: 'start' })
+    const needs = views(b).needs
+    const d = buildDesks(b, needs, { parallel: 2, brainWorking: '', reviewing: [], askWorking: false })
+    expect(d.map((x) => [x.key, x.state])).toEqual([['brain', 'waiting'], ['builder0', 'working'], ['builder1', 'idle'], ['reviewer', 'idle'], ['scout', 'idle']])
+    expect(d[0].line).toBe('Waiting for you: a plan')
+    expect(d[1].name).toBe('builder')
+    expect(d[2].name).toBe('builder 2')
+  })
+  test('a reviewer at work and the brain writing a plan', () => {
+    const d = buildDesks({ tasks: [], cards: [] }, [], { parallel: 1, brainWorking: 'T-3', reviewing: ['T-7'], askWorking: true })
+    expect(d.map((x) => x.state)).toEqual(['working', 'idle', 'working', 'working'])
+    expect(d[2].taskId).toBe('T-7')
+  })
+})
+
+describe('headline and spend', () => {
+  test('sentences with the right plural', () => {
+    expect(headline({ need: 5, running: 2, spent: 1.42 }, money)).toBe('5 things need you. 2 tasks are running. You spent $1.42 today.')
+    expect(headline({ need: 1, running: 1, spent: 0 }, money)).toBe('1 thing needs you. 1 task is running. You spent $0.00 today.')
+    expect(headline({ need: 0, running: 0, spent: 0.5 }, money)).toBe('Nothing needs you. Nothing is running. You spent $0.50 today.')
+  })
+  test('spent today counts cards touched since local midnight', () => {
+    const b = emptyBoard()
+    createTask(b, { title: 'a', brief: 'a', mode: 'quick' })
+    createTask(b, { title: 'b', brief: 'b', mode: 'quick' })
+    const now = new Date(2026, 11, 4, 15).getTime()
+    b.cards[0].costUsd = 0.4; b.cards[0].updated = now - 3600_000
+    b.cards[1].costUsd = 9; b.cards[1].updated = now - 3 * 86400_000
+    expect(spentToday(b, now)).toBeCloseTo(0.4)
+  })
+})
+
+describe('CLAUDE.md view', () => {
+  const md = '# Atlas\n\nRules.\n\n## Learned in Urus\n\n- Keep routes thin\n- Run lint first\n\n## Other\n\n- not learned\n'
+  test('marks the learned items, links them to their task and says where the next one lands', () => {
+    const v = claudeMdView(md, [{ id: 'T-4', learned: ['Run lint first'] }])
+    expect(v.lines.filter((l) => l.learned).map((l) => [l.n, l.taskId])).toEqual([[7, ''], [8, 'T-4']])
+    expect(v.landsAt).toBe(9)
+    expect(v.lines.find((l) => l.text === '- not learned')?.learned).toBe(false)
+  })
+  test('no file, and a file without the section', () => {
+    expect(claudeMdView(null, [])).toMatchObject({ exists: false, lines: [], landsAt: 1 })
+    expect(claudeMdView('# A\n', []).landsAt).toBe(5)
+  })
+})
+
+describe('Ask to task', () => {
+  const items: Item[] = [
+    { k: 'user', id: 'u1', text: 'Where do we keep sessions?' },
+    { k: 'tool', id: 't1', name: 'Read', summary: 'Read src/auth/session.ts', detail: '', status: 'ok', out: '' },
+    { k: 'tool', id: 't2', name: 'Read', summary: 'Read src/auth/session.ts', detail: '', status: 'ok', out: '' },
+    { k: 'text', id: 'a1', text: 'In memory, in a Map.', streaming: false },
+  ]
+  test('title from the first question, brief from the chat, files once', () => {
+    const r = briefFromChat(items)
+    expect(r.title).toBe('Where do we keep sessions?')
+    expect(r.files).toEqual(['src/auth/session.ts'])
+    expect(r.brief).toContain('In memory, in a Map.')
+    expect(r.asked).toBe(1)
+  })
+  test('an empty chat gives an empty brief', () => {
+    expect(briefFromChat([])).toEqual({ title: '', brief: '', files: [], asked: 0 })
+  })
+})
+
+describe('send back and the brain', () => {
+  test('ticked findings become lines for the worker, bad indexes are ignored', () => {
+    const fs = [{ file: 'a.ts', line: 3, summary: 'x', severity: 'high' as const }, { file: 'b.ts', line: 0, summary: 'y', severity: 'low' as const }]
+    expect(findingLines(fs, [1, 0, 0, 9, -1])).toBe('- b.ts y\n- a.ts:3 x')
+    expect(findingLines(fs, [])).toBe('')
+  })
+  test('the opening names the task; an interview tells the brain to ask with task_ask', () => {
+    const t = { id: 'T-5', title: 'Cache rates', brief: 'for an hour', mode: 'plan' as const }
+    expect(brainOpening(t)).toContain('Task T-5: Cache rates')
+    expect(brainOpening(t)).toContain('card_create')
+    expect(brainOpening({ ...t, mode: 'interview' })).toContain('task_ask')
+  })
+})
+
+describe('brain thread of a task', () => {
+  const setup = () => {
+    const svc = new BoardService(mkdtempSync(join(tmpdir(), 'urus-brain-')))
+    const t = svc.mutate((b) => createTask(b, { title: 'T', brief: 'b', mode: 'plan' }))
+    svc.mutate((b) => { setSession(b, t.id, 'sess-1') })
+    return { svc, t, tools: boardTools(svc, { moldExists: () => false, taskFor: () => taskOfSession(svc.board, 'sess-1')?.id }) }
+  }
+  test('card_create from the linked thread attaches the card to its task', () => {
+    const { svc, t, tools } = setup()
+    expect(tools.card_create({ title: 'Step', goal: 'g' }).isError).toBeUndefined()
+    expect(svc.board.cards[0]).toMatchObject({ taskId: t.id, proposed: true })
+    expect(svc.board.tasks).toHaveLength(1) // no "Earlier work" task was made
+  })
+  test('task_ask stores the question; bad options are refused; a thread without a task cannot ask', () => {
+    const { svc, t, tools } = setup()
+    expect(tools.task_ask({ question: 'Which store?', options: ['one'] }).isError).toBe(true)
+    expect(tools.task_ask({ question: 'Which store?', options: ['Redis', 'Postgres'] }).isError).toBeUndefined()
+    expect(svc.board.tasks[0].ask).toEqual({ text: 'Which store?', options: ['Redis', 'Postgres'], n: 1 })
+    expect(t.id).toBe('T-1')
+    const loose = boardTools(svc, { moldExists: () => false })
+    expect(loose.task_ask({ question: 'Q', options: ['a', 'b'] }).isError).toBe(true)
+  })
+  test('the question survives a save and load', () => {
+    const { svc } = setup()
+    svc.mutate((b) => { setAsk(b, 'T-1', { text: 'Q?', options: ['a', 'b'] }) })
+    expect(new BoardService(svc.dir).board.tasks[0].ask?.text).toBe('Q?')
+  })
+})
+
+describe('snapshot', () => {
+  const input = (board: Board, over = {}) => ({ board, corrupt: null, asks: [], running: null, queued: 0, cardCap: 5, parallel: 2, reviewer: 'risky' as const, autonomy: 'ask' as const, trusted: true, commits: true, reviewing: [], worktreeReady: () => false, files: { 'package.json': '{"scripts":{"test":"vitest run","typecheck":"tsc"}}' }, claudeMd: '# A\n', demo: null, ...over })
+  test('carries the views, the queue, the detected checks and CLAUDE.md', () => {
+    const b = emptyBoard()
+    planOf(b, 2)
+    const s = buildSnap(input(b))
+    expect(Object.keys(s.views)).toEqual(['T-1'])
+    expect(s.needs).toHaveLength(1)
+    expect(s.checks.map((c) => c.kind)).toEqual(['test', 'typecheck'])
+    expect(s.claudeMd.exists).toBe(true)
+    expect(s.parallel).toBe(2)
+  })
+  test('the demo overlay shows a running step and a waiting permission without touching the board', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'T', brief: 'b', mode: 'quick' })
+    const s = buildSnap(input(b, { demo: { cards: { 'C-1': { status: 'needs', now: 'Editing a.ts', started: 9 } }, asks: [{ id: 'ask9', sessionId: 'card:C-1', cardId: 'C-1', tool: 'Bash', title: 'Run it', detail: '', at: 1 }], running: 'C-1', reviewing: ['T-7'], worktrees: [t.id], brain: '' } }))
+    expect(s.views[t.id]).toMatchObject({ stage: 'needs', group: 'running', now: 'Editing a.ts' })
+    expect(s.running).toBe('C-1')
+    expect(s.reviewing).toEqual(['T-7'])
+    expect(b.cards[0].status).toBe('ready') // the real board is untouched
+    expect(s.needs[0]).toMatchObject({ kind: 'permission', askId: 'ask9' })
+  })
+})

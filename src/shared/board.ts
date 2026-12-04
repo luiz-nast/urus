@@ -2,7 +2,9 @@
 // Urus owns every transition; the model only proposes. No Node or DOM imports (the SDK types are type-only).
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { toolSummary } from './chat'
-import type { LoopNumbers } from './tasks'
+import type { NeedItem, LoopNumbers, Stage } from './tasks'
+import type { DetectedCheck } from './checks'
+import type { ClaudeMdView, TaskView } from './sessions'
 import { parseFindings, parseExplain, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
 
 export const STATUSES = ['inbox', 'ready', 'doing', 'needs', 'review', 'done', 'blocked', 'failed'] as const
@@ -50,6 +52,8 @@ export type TaskMode = (typeof TASK_MODES)[number]
 // The stored part of a task's stage; the rest is derived from its cards (see taskStage in tasks.ts).
 export const TASK_STATES = ['shaping', 'open', 'merged', 'parked'] as const
 export type TaskState = (typeof TASK_STATES)[number]
+// The question the brain asks in an interview: the owner answers with a chip (1 to 4) or in words.
+export interface TaskAsk { text: string; options: string[]; n: number }
 export interface Task {
   id: string
   title: string
@@ -64,6 +68,9 @@ export interface Task {
   risks: string[]
   learned: string[] // lines offered for CLAUDE.md after a send back
   conflict: string // why the merge stopped; '' when there is none
+  conflictFiles: string[] // the files that conflict, relative to the project
+  ask: TaskAsk | null // the interview question that waits for an answer
+  asked: number // how many questions the brain asked so far
   created: number
   updated: number
   accepted: number // ms the task was merged, 0 while it is not
@@ -74,7 +81,7 @@ export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, nextSugges
 
 export const LEGACY_TITLE = 'Earlier work'
 export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
-  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', created: at, updated: at, accepted: 0 }
+  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, created: at, updated: at, accepted: 0 }
   b.tasks.push(t)
   return t
 }
@@ -342,6 +349,11 @@ const checkOf = (v: unknown): Check | null => {
   return e && typeof e === 'object' && isStr(e.command) && e.command.trim() ? { command: e.command, output: isStr(e.output) ? e.output : '', ok: typeof e.ok === 'boolean' ? e.ok : null, at: num(e.at) } : null
 }
 
+const askOf = (v: unknown): TaskAsk | null => {
+  const a = v as Record<string, unknown> | null
+  return a && typeof a === 'object' && isStr(a.text) && a.text.trim() ? { text: a.text, options: strs(a.options).slice(0, 4), n: Math.max(1, num(a.n, 1)) } : null
+}
+
 // Version 1 boards (cards only) and version 2 boards both load; a v1 board comes back as v2 and is saved as v2 on the next change.
 export function parseBoard(text: string): { ok: true; board: Board } | { ok: false; message: string } {
   let j: unknown
@@ -357,7 +369,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       id: raw.id, title: raw.title, brief: isStr(raw.brief) ? raw.brief : '', mode: TASK_MODES.find((m) => m === raw.mode) ?? 'plan', state: TASK_STATES.find((m) => m === raw.state) ?? 'open',
       sessionId: isStr(raw.sessionId) ? raw.sessionId : '', branch: raw.branch === `urus/${raw.id}` ? raw.branch : '', worktree: isStr(raw.worktree) && raw.worktree.split(/[\/]/).pop() === raw.id ? raw.worktree : '', // the file is shared through git: only the places Urus makes are believed
        base: isStr(raw.base) ? raw.base : '', summary: isStr(raw.summary) ? raw.summary : '',
-      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted),
+      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted),
     })
   }
   const cards: Card[] = []
@@ -434,15 +446,29 @@ export function buildStrip(src: StripSource[]): Strip {
 }
 
 // ---- what main sends to a project window, and what the window may ask for ----
-export interface BoardSnap { tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number; parallel: number; reviewer: ReviewPolicy; autonomy: Autonomy }
+// derived for the screens by buildViews and friends (sessions.ts); main fills it, the renderer only draws it
+export interface BoardSnap {
+  tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number; parallel: number; reviewer: ReviewPolicy; autonomy: Autonomy
+  views: Record<string, TaskView> // by task id
+  needs: NeedItem[] // the whole queue, most blocking first
+  reviewing: string[] // task ids a reviewer reads right now
+  checks: DetectedCheck[] // what Urus found in the project files
+  claudeMd: ClaudeMdView
+  commits: boolean // false: the project has no commit yet, the first run asks for one
+  trusted: boolean
+  spent: number // dollars spent today
+}
 export type BoardAct =
   | { a: 'approve'; ids: string[] }
-  | { a: 'discard' }
+  | { a: 'discard'; task?: string } // the plan nobody approved: one task's, or every task's
   | { a: 'accept'; id: string }
-  | { a: 'sendback'; id: string; note: string }
+  // findings: indexes of the findings the owner ticked; learn: the CLAUDE.md line to add now (undefined: the brain proposes one later; '': none)
+  | { a: 'sendback'; id: string; note: string; findings?: number[]; learn?: string }
+  | { a: 'learnDraft'; id: string; note: string } // the brain's one line for the send back panel; the answer is the line, '' for none
   | { a: 'retry'; id: string }
   | { a: 'stop'; id: string }
-  | { a: 'task'; mode: TaskMode; title: string; brief: string }
+  | { a: 'task'; mode: TaskMode; title: string; brief: string; check?: string }
+  | { a: 'answer'; task: string; text: string } // the owner answers the interview question
   | { a: 'approvePlan'; task: string; ids: string[] }
   | { a: 'setcheck'; id: string; command: string }
   | { a: 'park'; task: string; on: boolean }

@@ -1,6 +1,6 @@
 // Handlers of the urus_board MCP tools. The brain proposes; Urus checks every field here and owns the transitions.
 import { addCard, applyEvent, find, STATUSES, type Board, type Evidence, type Status } from '../../shared/board'
-import { setTaskFields } from '../../shared/tasks'
+import { setAsk, setTaskFields } from '../../shared/tasks'
 import { checkMold, validMoldName } from '../../shared/molds'
 import { MODELS } from '../../shared/claude'
 import type { BoardService } from './service'
@@ -74,6 +74,19 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       return ok(`Updated ${id}`)
     }),
 
+    // one question of the interview, shown to the owner as chips; the answer comes back as the next message
+    task_ask: (i: unknown): ToolResult => guard(() => {
+      const id = o.taskFor?.()
+      if (!id) return bad('This chat is not working on a task')
+      if (!isObj(i)) return bad('Send an object')
+      const question = text(i.question, 1, 300)
+      const options = i.options
+      if (question === null) return bad('question is required (up to 300 characters)')
+      if (!Array.isArray(options) || options.length < 2 || options.length > 4 || options.some((x) => text(x, 1, 80) === null)) return bad('options is a list of 2 to 4 short answers, each up to 80 characters')
+      svc.mutate((b) => { setAsk(b, id, { text: question, options: options as string[] }) })
+      return ok('The owner sees your question. Stop here and wait: the answer arrives as the next message.')
+    }),
+
     // note and evidence only: status never changes through this tool
     card_update: (i: unknown): ToolResult => guard(() => {
       if (!isObj(i) || typeof i.id !== 'string') return bad('id is required')
@@ -125,5 +138,6 @@ export const BRAIN_PROMPT = [
   'You work inside Urus, which keeps a kanban board for this project. Plan with the urus_board tools:',
   '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, check = the one command that passes when the step is done, optionally agent = a mold name and model). Give every step a check when the project has one. task_update sets the plain-language summary and the risks of the plan. Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
   '- The owner approves the plan, then Urus runs one worker per card. You do not start or move cards. card_update adds a note or evidence; card_request_review needs evidence (command and output).',
+  '- When the owner wants an interview, task_ask asks one multiple-choice question (2 to 4 short options); stop after it and wait for the answer.',
   '- agent_propose proposes a new agent; the owner approves it before it exists. Use agents that already exist when they fit.',
 ].join('\n')

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { accept, addCard, applyEvent, approve, emptyBoard, parseBoard, sendBack, type Board } from '../src/shared/board'
 import { defaultCheck, detectChecks } from '../src/shared/checks'
-import { acceptTask, addLearned, approvePlan, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
+import { acceptTask, addLearned, answerAsk, approvePlan, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setAsk, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
 import { BoardService, boardFile } from '../src/main/board/service'
 import { boardTools } from '../src/main/board/tools'
 
@@ -181,7 +181,7 @@ describe('needs you queue', () => {
     finish(b, c4.id); accept(b, c4.id); markConflict(b, m.id, 'a.ts')
     b.molds.push({ name: 'x', description: 'd', tools: [], model: 'haiku', prompt: 'p', at: 0 })
     const asks = [{ id: 'ask1', sessionId: 's', cardId: null, tool: 'Bash', title: 'Run it', detail: '', at: 0 }]
-    expect(buildNeeds(b, asks).map((n) => n.kind)).toEqual(['chat', 'conflict', 'failure', 'plan', 'review', 'mold'])
+    expect(buildNeeds(b, asks).map((n) => n.kind)).toEqual(['conflict', 'failure', 'chat', 'review', 'plan', 'mold'])
     expect(buildNeeds(b, asks).find((n) => n.kind === 'plan')?.taskId).toBe(a.id)
   })
   test('a fully accepted open task asks for the merge; a merged, parked or empty one asks nothing', () => {
@@ -201,7 +201,7 @@ describe('needs you queue', () => {
     createTask(b, { title: 'Q', brief: 'q', mode: 'quick', check: 'npm test' })
     finish(b, 'C-1')
     applyEvent(b, 'C-1', { t: 'check', ok: false, output: '2 failed' })
-    expect(buildNeeds(b, [])[0]).toMatchObject({ kind: 'review', title: 'Q: check failed', detail: '2 failed' })
+    expect(buildNeeds(b, [])[0]).toMatchObject({ kind: 'failure', title: 'Q: check failed', detail: '2 failed' })
   })
 })
 
@@ -289,4 +289,34 @@ test('approve still works for cards approved one by one', () => {
   const b = emptyBoard()
   const c = addCard(b, { title: 'A', goal: 'a' }, 'orchestrator')
   expect(approve(b, [c.id])).toBe(1)
+})
+
+describe('interview question', () => {
+  test('the brain asks, the queue shows it, the answer clears it', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Fuzzy', brief: '', mode: 'interview' }, 5)
+    setAsk(b, t.id, { text: 'Which store?', options: ['Redis', 'Postgres', 'Memory'] }, 10)
+    expect(t.ask).toEqual({ text: 'Which store?', options: ['Redis', 'Postgres', 'Memory'], n: 1 })
+    expect(buildNeeds(b, []).map((n) => [n.kind, n.taskId, n.at])).toEqual([['question', t.id, 10]])
+    expect(answerAsk(b, t.id, ' Postgres ', 20)).toBe('Postgres')
+    expect(t.ask).toBeNull()
+    setAsk(b, t.id, { text: 'Which table?', options: ['a', 'b'] })
+    expect(t.ask?.n).toBe(2)
+  })
+  test('refuses a question with one option, an empty answer and a task that is not shaping', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Fuzzy', brief: '', mode: 'interview' })
+    expect(() => setAsk(b, t.id, { text: 'Q', options: ['only'] })).toThrow('2 to 4')
+    expect(() => answerAsk(b, t.id, 'x')).toThrow('asks nothing')
+    const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    expect(() => setAsk(b, q.id, { text: 'Q', options: ['a', 'b'] })).toThrow('not being shaped')
+  })
+  test('oldest first inside one kind', () => {
+    const b = emptyBoard()
+    const a = createTask(b, { title: 'A', brief: 'a', mode: 'interview' })
+    const c = createTask(b, { title: 'C', brief: 'c', mode: 'interview' })
+    setAsk(b, c.id, { text: 'second', options: ['x', 'y'] }, 50)
+    setAsk(b, a.id, { text: 'first', options: ['x', 'y'] }, 90)
+    expect(buildNeeds(b, []).map((n) => n.taskId)).toEqual([c.id, a.id])
+  })
 })

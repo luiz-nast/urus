@@ -22,7 +22,7 @@ import { flashExt, flashLines, TermPanel, toast } from './terminal'
 import { DbView } from './dbview'
 import { HomeView, spineColor } from './projects'
 import { openProjectSearch } from './projectsearch'
-import { SessionsView } from './sessions'
+import { SessionsView } from './sessions/index'
 import { openClaudeSettings } from './claudesettings'
 import { linesToSend, payload, sentMessage } from '../shared/send'
 import { netrwAction } from '../shared/netrwkeys'
@@ -205,7 +205,7 @@ export class View implements EditorHost, NavHost {
     if (project) {
       q('#pchip .nm').textContent = project
       q('#go-home').onclick = () => void window.urus.homeOpen()
-      this.sessions = new SessionsView(q('#v-home'), window.urus, project)
+      this.sessions = new SessionsView(q('#v-home'), window.urus, project, { openFile: (rel, line) => { void this.openAt(joinPath(this.app.workspace, rel.replace(/\//g, '\\')), line) } })
     }
     q('#open-settings').onclick = () => void openClaudeSettings(window.urus, project !== null, () => { void this.sessions?.activate() }, { get: () => this.getTheme(), set: (t) => this.setTheme(t) })
     this.themeBtn = q('#themebtn')

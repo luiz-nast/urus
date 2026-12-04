@@ -32,8 +32,8 @@ export interface ManagerDeps {
   push(slug: string, channel: 'claude-update' | 'claude-sessions', payload: unknown): void
   budget(slug: string): number
   maxLive?: number
-  // the kanban: the urus_board server is attached to chat (orchestrator) sessions only
-  board?: { server(slug: string): McpSdkServerConfigWithInstance | undefined; allowed: string[]; disallowed(slug: string): string[]; prompt: string }
+  // the kanban: the urus_board server is attached to the brain thread of a task only (server returns undefined for any other chat)
+  board?: { server(slug: string, sessionId: string): McpSdkServerConfigWithInstance | undefined; allowed: string[]; disallowed(slug: string): string[]; prompt: string }
   workers?(): number // live worker processes of the card runners; they count against the same cap
   idleMs?: number
   throttleMs?: number
@@ -173,7 +173,7 @@ export class SessionManager {
     const ac = new AbortController()
     const l: Live = { key, slug, id, q: undefined as unknown as QueryLike, input, ac, lastUsed: Date.now(), closing: false, stderr: '' }
     const board = this.d.board
-    const server = board?.server(slug)
+    const server = board?.server(slug, id)
     const options: Options = {
       cwd: this.d.dirOf(slug),
       model: m.model,

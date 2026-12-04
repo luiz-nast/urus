@@ -8,7 +8,7 @@ type Sdk = Pick<typeof import('@anthropic-ai/claude-agent-sdk'), 'tool' | 'creat
 
 export const BOARD_SERVER = 'urus_board'
 // tools that need no question; agent_propose is left out and set to always_ask below
-export const BOARD_ALLOWED = ['board_list', 'card_create', 'task_update', 'card_update', 'card_request_review'].map((n) => `mcp__${BOARD_SERVER}__${n}`)
+export const BOARD_ALLOWED = ['board_list', 'card_create', 'task_update', 'task_ask', 'card_update', 'card_request_review'].map((n) => `mcp__${BOARD_SERVER}__${n}`)
 
 export function buildBoardServer(sdk: Sdk, z: typeof Zod, t: BoardTools): McpSdkServerConfigWithInstance {
   const evidence = z.array(z.object({ command: z.string(), output: z.string(), ok: z.boolean().optional() }))
@@ -28,6 +28,7 @@ export function buildBoardServer(sdk: Sdk, z: typeof Zod, t: BoardTools): McpSdk
         dependsOn: z.array(z.string()).optional().describe('Ids of cards that must be Done first'),
       }, run(t.card_create)),
       sdk.tool('task_update', 'Set the plain-language summary and the risks of the plan for the task of this chat.', { summary: z.string().optional(), risks: z.array(z.string()).optional() }, run(t.task_update)),
+      sdk.tool('task_ask', 'Ask the owner one multiple-choice question of an interview. Stop after it; the answer arrives as the next message.', { question: z.string(), options: z.array(z.string()).describe('2 to 4 short answers') }, run(t.task_ask)),
       sdk.tool('card_update', 'Add a note and/or evidence to a card. It never changes the status.', { id: z.string(), note: z.string().optional(), evidence: evidence.optional() }, run(t.card_update)),
       sdk.tool('card_request_review', 'Ask the owner to review a Doing card. Needs evidence: the command you ran and its output.', { id: z.string(), evidence, summary: z.string().optional() }, run(t.card_request_review)),
       sdk.tool('agent_propose', 'Propose a new agent (mold). The owner approves it before the file exists.', {

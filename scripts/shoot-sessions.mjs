@@ -1,0 +1,350 @@
+// Screenshots of every Sessions screen (Tasks, Task view, Studio, Memory, Ask, intake, first run) in dark and light, 1440x900.
+//   node scripts/shoot-sessions.mjs [--out .shots/sessions] [--only a,b] [--theme dark|light|both] [--no-build] [--port 9340]
+// It launches the REAL built app (scripts/lib/urus-app.mjs), seeds the "Atlas API" project as a real git repo with one commit,
+// a v2 .urus/board.json (12 tasks, the demo states of docs/design/sessions/team-c/NOTES.md) and a CLAUDE.md with a
+// "## Learned in Urus" section. recipe-box (no commit, no board) is the first-run project.
+//
+// URUS_DEMO=1 (test only, see src/main/board/demo.ts): a running worker and a waiting permission are live state and cannot come
+// from board.json (startup recovery turns running cards into failed ones). The script writes .urus/demo-live.json next to the
+// board and main lays it over the snapshot it sends. No worker starts and no Claude session is launched: nothing here submits a task.
+//
+// Routing uses the harness hook window event "urus:sessions" ({ tab, task }); everything else is driven with the real keyboard.
+// Selectors the screens must keep: [data-row="T-n"] (list row / board card), [data-mode="quick|plan|interview"] (intake),
+// [data-panel="sendback"] (send back panel), .sx-screen[data-screen] (set by the shell).
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { launch, VIEWPORT } from './lib/urus-app.mjs'
+
+const args = process.argv.slice(2)
+const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d }
+const out = resolve(opt('out', join('.shots', 'sessions')))
+const only = opt('only', '') ? opt('only', '').split(',') : null
+const themeArg = opt('theme', 'both')
+const themes = themeArg === 'both' ? ['dark', 'light'] : [themeArg]
+const port = Number(opt('port', '9340'))
+let build = !args.includes('--no-build')
+mkdirSync(out, { recursive: true })
+process.env.URUS_DEMO = '1' // inherited by the app launch() starts
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const rows = []
+const errors = new WeakMap()
+const watch = (page) => {
+  if (errors.has(page)) return
+  errors.set(page, [])
+  page.on('console', (m) => { if (m.type() === 'error') errors.get(page).push(m.text().slice(0, 160)) })
+  page.on('pageerror', (e) => errors.get(page).push(String(e.message).slice(0, 160)))
+}
+
+// ---- input helpers ----
+const press = (page, k) => page.keyboard.press(k)
+const type = (page, text) => page.keyboard.type(text, { delay: 6 })
+const settle = (page, ms = 250) => page.evaluate((m) => new Promise((r) => setTimeout(r, m)), ms)
+const waitFor = (page, sel, timeout = 8000) => page.waitForSelector(sel, { visible: true, timeout })
+async function click(page, sel, text) {
+  const h = await page.waitForFunction((s, t) => {
+    const el = [...document.querySelectorAll(s)].find((e) => e.offsetParent !== null && (!t || e.textContent.trim().includes(t)))
+    if (!el) return null
+    el.scrollIntoView({ block: 'nearest' })
+    return el
+  }, { timeout: 8000 }, sel, text)
+  const box = await h.asElement().boundingBox()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+}
+async function setTheme(page, t) { const cur = await page.evaluate(() => document.documentElement.dataset.theme); if (cur !== t) await click(page, '#themebtn'); await settle(page, 150) }
+const blur = (page) => page.evaluate(() => document.activeElement?.blur())
+// the harness hook: route without depending on a screen's own markup
+const go = async (page, detail, key) => {
+  await page.evaluate((d) => window.dispatchEvent(new CustomEvent('urus:sessions', { detail: d })), detail)
+  await waitFor(page, `.sx-screen[data-screen="${key}"]`)
+  await settle(page, 350)
+  await blur(page)
+}
+
+async function shot(page, name, theme, shows) {
+  await settle(page, 200)
+  await page.setViewport(VIEWPORT)
+  const file = `${name}-${theme}.png`
+  await page.screenshot({ path: join(out, file) })
+  const errs = [...new Set(errors.get(page) ?? [])]
+  errors.set(page, [])
+  rows.push(`- ${file}: ${shows}. Console errors: ${errs.length ? errs.join(' | ') : 'none'}`)
+  console.log('shot', file)
+}
+
+// ---- seed: Atlas API ----
+const MIN = 60_000
+const DAY = 86_400_000
+const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=Urus Demo', '-c', 'user.email=demo@urus.invalid', ...a], { cwd, stdio: 'ignore', windowsHide: true })
+
+function seedAtlas(projectsRoot) {
+  const dir = join(projectsRoot, 'atlas-api')
+  const now = Date.now()
+  const at = (min) => now - min * MIN
+  const wt = (id) => join(projectsRoot, '.urus', 'worktrees', 'atlas-api', id)
+  const chk = (command, ok, output = '') => ({ command, output, ok, at: at(5) })
+  const TS = 'npm run typecheck'
+  const T = 'npm test'
+
+  const task = (n, title, o = {}) => ({
+    id: `T-${n}`, title, brief: o.brief ?? title, mode: o.mode ?? 'plan', state: o.state ?? 'open', sessionId: '',
+    branch: o.wt ? `urus/T-${n}` : '', worktree: o.wt ? wt(`T-${n}`) : '', base: o.wt ? 'main' : '', summary: o.summary ?? '', risks: o.risks ?? [], learned: o.learned ?? [],
+    conflict: o.conflict ?? '', conflictFiles: o.conflictFiles ?? [], ask: o.ask ?? null, asked: o.asked ?? 0, created: o.created ?? at(60), updated: o.updated ?? at(10), accepted: o.accepted ?? 0,
+  })
+  let cn = 0
+  const card = (taskN, title, status, o = {}) => {
+    const id = `C-${++cn}`
+    const created = o.created ?? at(50)
+    return {
+      id, title, goal: o.goal ?? title, acceptance: o.acceptance ?? [], status, agent: o.agent ?? 'builder', model: '', dependsOn: o.dependsOn ?? [], files: o.files ?? [],
+      evidence: o.evidence ?? [], costUsd: o.cost ?? 0, createdBy: 'orchestrator', taskId: `T-${taskN}`, check: o.check === undefined ? null : o.check, sendBacks: o.sendBacks ?? [],
+      proposed: o.proposed ?? false, now: o.now ?? '', reason: o.reason ?? '', summary: o.summary ?? '', changed: o.changed ?? '', why: o.why ?? '', findings: o.findings ?? [], notes: o.notes ?? [],
+      sendBack: '', diff: o.diff ?? '', started: 0, history: o.history ?? [{ at: created, status: 'inbox', note: 'Proposed by the brain' }], created, updated: o.updated ?? created,
+    }
+  }
+  const tasks = []
+  const cards = []
+  const add = (t, cs) => { tasks.push(t); cards.push(...cs) }
+  const demo = { cards: {}, asks: [], running: null, reviewing: [], worktrees: [], brain: 'T-15' }
+
+  // T-15 plan waits (oldest need, 11 min), step 3 has no check
+  add(task(15, 'Add cursor pagination to the orders list', { state: 'shaping', created: at(30), updated: at(11), summary: 'Orders come back in pages of 50 with an opaque cursor, so the list stays fast when a customer has thousands of orders. Old clients keep working: without a cursor the first page is returned.', risks: ['Clients that count on the full list will only see the first page.', 'The cursor must not expose row ids.'] }), [
+    card(15, 'Add the cursor to the orders query', 'inbox', { proposed: true, created: at(11), check: chk(T, null), goal: 'Return a page of orders and the cursor of the next page.' }),
+    card(15, 'Return nextCursor from GET /orders', 'inbox', { proposed: true, created: at(11), check: chk(TS, null) }),
+    card(15, 'Document the cursor in the API notes', 'inbox', { proposed: true, created: at(11) }),
+  ])
+  // T-12 review with a medium finding; step 3 has no check
+  const f12 = [{ file: 'src/auth/session.ts', line: 41, summary: 'The store is read before it is connected on cold start, so the first request can get a 500.', severity: 'medium' }]
+  add(task(12, 'Keep sessions in the store, not in memory', { wt: true, created: at(150), updated: at(8), summary: 'Sessions move from a Map in the server process to the shared store, so a restart no longer signs everyone out.', risks: ['A store outage now blocks sign-in.'] }), [
+    card(12, 'Add a session store interface', 'done', { check: chk(T, true), cost: 0.31, files: ['src/auth/store.ts'] }),
+    card(12, 'Write sessions to the store', 'done', { check: chk(T, true), cost: 0.42, files: ['src/auth/session.ts'] }),
+    card(12, 'Read sessions from the store on every request', 'review', {
+      cost: 0.39, files: ['src/auth/session.ts', 'src/server.ts', 'tests/session.test.ts'], findings: f12, now: '', updated: at(8),
+      changed: 'Every request now reads its session from the store. The in-memory Map is gone.', why: 'A restart used to sign everyone out, because sessions lived only in the process.',
+      summary: '## What changed\nEvery request now reads its session from the store.\n## Why\nA restart used to sign everyone out.',
+      diff: ' src/auth/session.ts    | 38 ++++++++++++++-----\n src/server.ts          |  6 ++--\n tests/session.test.ts  | 22 +++++++++++\n 3 files changed, 52 insertions(+), 14 deletions(-)',
+      evidence: [{ command: 'npm test -- session', output: 'Tests: 9 passed', ok: true, at: at(9) }], notes: ['Reviewer: the changes match the plan.'],
+    }),
+  ])
+  demo.worktrees.push('T-12')
+  // T-16 permission (builder 2): needs the owner for a command
+  const c16 = [
+    card(16, 'List the routes that only v0 uses', 'done', { check: chk(T, true), cost: 0.07 }),
+    card(16, 'Delete the v0 routes', 'ready', { check: chk(T, null), cost: 0.15 }),
+    card(16, 'Remove the v0 docs', 'ready', {}),
+  ]
+  add(task(16, 'Remove the old v0 routes', { wt: true, created: at(40), updated: at(6) }), c16)
+  demo.cards[c16[1].id] = { status: 'needs', now: 'Wants to run git rm -r src/routes/v0', started: at(6), costUsd: 0.15, reason: '' }
+  demo.asks.push({ id: 'ask1', sessionId: `card:${c16[1].id}`, cardId: c16[1].id, tool: 'Bash', title: 'Wants to run a command', detail: 'git rm -r src/routes/v0', at: at(6) })
+  demo.worktrees.push('T-16')
+  // T-17 the brain asks an interview question
+  add(task(17, 'Draft the API changelog', { mode: 'interview', state: 'shaping', created: at(20), updated: at(4), asked: 2, ask: { text: 'Who reads the changelog first?', options: ['Developers who call the API', 'Our support team', 'Customers, in plain words', 'Something else'], n: 2 } }), [])
+  // T-11 check failed after two rounds (step 2)
+  add(task(11, 'Retry failed webhook deliveries', { wt: true, created: at(90), updated: at(3), summary: 'Failed webhook deliveries are retried with a growing delay, and the last failure is kept for the dashboard.' }), [
+    card(11, 'Add a delivery attempts table', 'done', { check: chk(T, true), cost: 0.22 }),
+    card(11, 'Retry with exponential backoff', 'review', {
+      check: chk(T, false, 'FAIL tests/retry.test.ts\n  x retries three times with growing delay\n  x gives up after the last attempt\nTests: 2 failed, 7 passed'), cost: 0.52, files: ['src/webhooks/retry.ts', 'tests/retry.test.ts'], updated: at(3),
+      notes: ['The builder tried twice and stopped.'], summary: '## What changed\nAdded the retry loop.\n## Why\nDeliveries failed once and were lost.', changed: 'Added the retry loop.', why: 'Deliveries failed once and were lost.',
+      diff: ' src/webhooks/retry.ts | 41 +++++++++++++++\n 1 file changed, 41 insertions(+)',
+    }),
+    card(11, 'Show the last failure on the dashboard', 'ready', { check: chk(TS, null) }),
+    card(11, 'Add retry settings to the docs', 'ready', {}),
+  ])
+  demo.worktrees.push('T-11')
+  // T-9 merge conflict
+  add(task(9, 'Add a request id to every log line', { wt: true, created: at(200), updated: at(26), conflict: 'The merge into main stopped on a conflict in src/log/index.ts, src/log/format.ts. Resolve it in your editor and commit, or abort the merge.', conflictFiles: ['src/log/index.ts', 'src/log/format.ts'] }), [
+    card(9, 'Create the request id in the middleware', 'done', { check: chk(T, true), cost: 0.3 }),
+    card(9, 'Put the id in the log context', 'done', { check: chk(T, true), cost: 0.28 }),
+    card(9, 'Print it on every line', 'done', { check: chk(TS, true), cost: 0.3 }),
+  ])
+  demo.worktrees.push('T-9')
+  // T-14 running, check running (step 2 of 4)
+  const c14 = [
+    card(14, 'Add the refresh_token column', 'done', { check: chk(TS, true, ''), cost: 0.14, files: ['db/migrations/014_refresh.sql'] }),
+    card(14, 'Issue a refresh token on login', 'ready', { check: chk(TS, null), cost: 0.12 }),
+    card(14, 'Accept it on /auth/refresh', 'ready', { check: chk(T, null) }),
+    card(14, 'Document the endpoint', 'ready', {}),
+  ]
+  add(task(14, 'Add refresh tokens to the session store', { wt: true, created: at(70), updated: at(2), summary: 'Mobile clients stay signed in with a refresh token that lasts 30 days.' }), c14)
+  demo.cards[c14[1].id] = { status: 'doing', now: 'Running check: npm run typecheck', started: at(2), costUsd: 0.12, reason: '' }
+  demo.running = c14[1].id
+  demo.worktrees.push('T-14')
+  // T-7 review, the reviewer reads the diff
+  add(task(7, 'Cache currency rates for an hour', { wt: true, created: at(120), updated: at(1) }), [
+    card(7, 'Add a one hour cache', 'done', { check: chk(T, true), cost: 0.46 }),
+    card(7, 'Use it in the invoice totals', 'review', { check: chk(T, true), cost: 0.51, files: ['src/billing/rates.ts'], changed: 'Totals read the cached rate.', why: 'Every invoice hit the rates service.', diff: ' src/billing/rates.ts | 24 +++++++\n 1 file changed, 24 insertions(+)' }),
+  ])
+  demo.reviewing.push('T-7')
+  demo.worktrees.push('T-7')
+  // T-13 ready, T-18 shaping (queued)
+  add(task(13, 'Rename the session cookie to urus_sid', { created: at(60), updated: at(9) }), [card(13, 'Rename the cookie', 'ready', {}), card(13, 'Accept the old name for a week', 'ready', {})])
+  add(task(18, 'Add rate limits to the public API', { state: 'shaping', created: at(15), updated: at(15) }), [])
+  // T-8 merged with a learned line, T-10 parked
+  add(task(8, 'Add a health check route', { state: 'merged', created: at(DAY / MIN * 2), updated: at(300), accepted: at(300), learned: ['Run npm run typecheck before you say a step is done.'] }), [
+    card(8, 'Add GET /health', 'done', { check: chk(T, true), cost: 0.18, files: ['src/routes/health.ts'] }),
+  ])
+  add(task(10, 'Rotate the signing key', { state: 'parked', created: at(DAY / MIN * 3), updated: at(DAY / MIN) }), [card(10, 'Read the key from the environment', 'ready', {})])
+  tasks.sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)))
+
+  const board = {
+    v: 2, next: cn + 1, nextTask: 19, nextSuggestion: 3, tasks, cards, molds: [],
+    suggestions: [
+      { id: 'S-1', taskId: 'T-12', cardId: cards.find((c) => c.title.startsWith('Read sessions'))?.id ?? 'C-1', line: 'Connect the store before the first request is served.', at: at(7) },
+      { id: 'S-2', taskId: 'T-11', cardId: cards.find((c) => c.title.startsWith('Retry with'))?.id ?? 'C-1', line: 'Run npm run typecheck before you say a step is done.', at: at(3) },
+    ],
+  }
+  const put = (rel, text) => { mkdirSync(join(dir, ...rel.split('/').slice(0, -1)), { recursive: true }); writeFileSync(join(dir, ...rel.split('/')), text) }
+  put('.urus/board.json', JSON.stringify(board, null, 2) + '\n')
+  put('.urus/demo-live.json', JSON.stringify(demo, null, 2) + '\n')
+  put('.gitignore', '.urus/\nnode_modules/\n')
+  put('CLAUDE.md', `# Atlas API
+
+## What this is
+The orders and sessions API for Atlas. Fastify, Postgres, zod.
+
+## Rules
+- Routes stay thin: parse with zod, call a service, return.
+- Money is integer cents, never floats.
+- Tests live next to the code they cover.
+
+## Learned in Urus
+
+- Run npm run typecheck before you say a step is done.
+- Never log a session id in full.
+- Keep migrations small and reversible.
+`)
+  // project settings: two parallel tasks, a reviewer for risky work, edits allowed in the task's own copy
+  const pj = join(dir, '.urus', 'project.json')
+  const j = JSON.parse(readFileSync(pj, 'utf8'))
+  writeFileSync(pj, JSON.stringify({ ...j, parallelTasks: 2, reviewer: 'risky', autonomy: 'edits' }, null, 2))
+  // a real repo with one commit
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'Initial commit')
+}
+
+// ---- screens ----
+const S = []
+const screen = (name, f) => S.push({ name, f })
+async function atlas(app) {
+  if (app.proj) return app.proj
+  const p = app.home
+  await click(p, '#nav-home'); await waitFor(p, '.hm-open[data-slug="atlas-api"]')
+  await click(p, '.hm-open[data-slug="atlas-api"]')
+  app.proj = await app.waitForProjectPage('atlas-api')
+  watch(app.proj)
+  await setTheme(app.proj, app.theme)
+  await waitFor(app.proj, '.sx')
+  await settle(app.proj, 600)
+  return app.proj
+}
+const tasksTab = async (p) => { await go(p, { tab: 'tasks', task: null, list: 'list', chip: 'all', filter: '' }, 'tasks'); await settle(p, 200) }
+
+screen('tasks', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await tasksTab(p)
+  await shot(p, 'tasks', theme, 'Tasks: floor band, Needs-you wall, list by stage, composer bar')
+})
+screen('tasks-board', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await tasksTab(p)
+  await press(p, 'b'); await settle(p, 350)
+  await shot(p, 'tasks-board', theme, 'Tasks, board view (key b)')
+  await press(p, 'b'); await settle(p, 200)
+})
+for (const [name, mode, text, shows] of [
+  ['intake-quick', 'quick', 'Fix the typo in the 404 message', 'Intake sheet, Quick: one step with the proof command'],
+  ['intake-plan', 'plan', 'Add rate limits to the public API', 'Intake sheet, Plan: cost and the Interview suggestion'],
+  ['intake-interview', 'interview', 'Make the changelog better', 'Intake sheet, Interview'],
+]) {
+  screen(name, async ({ app, theme }) => {
+    const p = await atlas(app)
+    await tasksTab(p)
+    await press(p, 'n'); await waitFor(p, '.sx-sheet:not([hidden])')
+    try { await click(p, `.sx-sheet [data-mode="${mode}"]`) } catch { /* the stub has no modes */ }
+    await settle(p, 250)
+    await type(p, text) // the sheet focuses its field when it opens; a stub ignores it
+    await shot(p, name, theme, shows)
+    await press(p, 'Escape'); await settle(p, 200)
+  })
+}
+const TASKS = [
+  ['task-plan', 'T-15', 'Task view: a plan waits for approval (3 steps, step 3 has no check)'],
+  ['task-interview', 'T-17', 'Task view: the brain asks an interview question'],
+  ['task-running', 'T-14', 'Task view: step 2 running, its check running'],
+  ['task-review', 'T-12', 'Task view: review with a finding and a step without a check'],
+]
+for (const [name, id, shows] of TASKS) {
+  screen(name, async ({ app, theme }) => {
+    const p = await atlas(app)
+    await go(p, { tab: 'tasks', task: id }, `task:${id}`)
+    await shot(p, name, theme, shows)
+  })
+}
+screen('task-sendback', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
+  await press(p, 'b'); await settle(p, 400)
+  await shot(p, 'task-sendback', theme, 'Task view: the send back panel with the finding ticked and the CLAUDE.md line')
+  await press(p, 'Escape'); await settle(p, 200)
+})
+for (const [name, id, shows] of [
+  ['task-failed', 'T-11', 'Task view: a step whose check failed twice'],
+  ['task-conflict', 'T-9', 'Task view: the merge stopped on a conflict'],
+  ['task-merged', 'T-8', 'Task view: merged, Learned filled'],
+]) {
+  screen(name, async ({ app, theme }) => {
+    const p = await atlas(app)
+    await go(p, { tab: 'tasks', task: id }, `task:${id}`)
+    await shot(p, name, theme, shows)
+  })
+}
+for (const [name, tab, shows] of [
+  ['studio', 'studio', 'Studio: the cast, autonomy, reviewer policy, parallel tasks'],
+  ['memory', 'memory', 'Memory: CLAUDE.md with learned lines, suggestions, detected checks, loop numbers'],
+  ['ask', 'ask', 'Ask: the free chat and Make this a task'],
+]) {
+  screen(name, async ({ app, theme }) => {
+    const p = await atlas(app)
+    await go(p, { tab, task: null }, tab)
+    await shot(p, name, theme, shows)
+  })
+}
+screen('first-run', async ({ app, theme }) => {
+  const p = app.home
+  await click(p, '#nav-home'); await waitFor(p, '.hm-open[data-slug="recipe-box"]')
+  await click(p, '.hm-open[data-slug="recipe-box"]')
+  const q = await app.waitForProjectPage('recipe-box')
+  watch(q)
+  await setTheme(q, theme)
+  await waitFor(q, '.sx')
+  await go(q, { tab: 'tasks', task: null }, 'first-run')
+  await shot(q, 'first-run', theme, 'First run: a project with no commit and no task')
+})
+
+// ---- run ----
+const failures = []
+for (const theme of themes) {
+  const app = await launch({ port, label: 'sessions', build })
+  build = false
+  app.theme = theme
+  watch(app.home)
+  try {
+    seedAtlas(app.projectsRoot)
+    await setTheme(app.home, theme)
+    for (const s of S) {
+      if (only && !only.includes(s.name)) continue
+      try { await s.f({ app, theme }) } catch (e) {
+        failures.push(`${s.name}-${theme}: ${e.message.split('\n')[0]}`)
+        console.log('FAILED', s.name, theme, e.message.split('\n')[0])
+        try { await (app.proj ?? app.home).screenshot({ path: join(out, `FAILED-${s.name}-${theme}.png`) }) } catch { /* ignore */ }
+        try { await press(app.proj ?? app.home, 'Escape') } catch { /* ignore */ }
+      }
+    }
+  } finally {
+    await app.close()
+  }
+}
+writeFileSync(join(out, 'index.md'), `# Sessions screenshots, 1440x900\n\n${rows.join('\n')}\n${failures.length ? `\n## Not reached\n${failures.map((f) => `- ${f}`).join('\n')}\n` : ''}`)
+console.log(failures.length ? `Done with ${failures.length} failure(s)` : 'Done')

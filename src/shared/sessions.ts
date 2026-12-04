@@ -1,0 +1,228 @@
+// The view model of the Sessions screens, derived from the board. Pure: main fills BoardSnap with it, the renderer only draws it.
+// No Node or DOM imports.
+import type { AskDto, Board, Card, Status, Task } from './board'
+import type { Item } from './chat'
+import type { Finding } from './review'
+import { appendLearned, LEARNED_HEADING } from './review'
+import { buildNeeds, checkFailed, resetDue, stepsOf, taskProgress, taskStage, type NeedItem, type Stage } from './tasks'
+
+const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+// ---- checks of a step ----
+export type CheckState = 'none' | 'pending' | 'running' | 'passed' | 'failed'
+// 'partial': some steps are proven and some have no check; the row says "2 of 3 checks"
+export type TaskCheck = CheckState | 'partial'
+
+export function checkState(c: Pick<Card, 'check' | 'status' | 'now'>): CheckState {
+  if (!c.check) return 'none'
+  if (c.check.ok === true) return 'passed'
+  if (c.check.ok === false) return 'failed'
+  return c.status === 'doing' && c.now.startsWith('Running check') ? 'running' : 'pending'
+}
+
+export interface StepView {
+  id: string
+  title: string
+  status: Status
+  agent: string
+  check: CheckState
+  command: string // '' when the step has no check
+  now: string
+  cost: number
+  started: number
+  sendBacks: number
+  restarted: boolean // the second send back started a fresh worker
+  findings: number // open findings of high or medium severity
+}
+export interface CheckSummary { steps: number; withCheck: number; passed: number; failed: number; running: number }
+// The honest line of a review: what the owner still has to judge
+export interface Verdict { open: number; noCheck: number; failed: number; line: string; primary: 'accept' | 'sendback' }
+
+export interface TaskView {
+  id: string
+  stage: Stage // the real stage; 'needs' when a step or the merge waits for the owner
+  group: Stage // where the list files it: the same without 'needs'. Needs you is a flag on the row (needs.length), never a place.
+  progress: { done: number; total: number }
+  steps: StepView[]
+  needs: NeedItem[]
+  since: number // when the oldest of its needs began, 0 without one
+  cost: number
+  checks: CheckSummary
+  check: TaskCheck
+  now: string // the live one-liner of the step that works, or why it waits
+  agent: string // mold name of the step that works, '' for none
+  running: boolean
+  worktreeReady: boolean
+  estimate: number // dollars the plan would cost, from the steps of this project that finished
+  verdict: Verdict | null
+}
+
+// the stage the list groups a task under: what it is doing, whether or not the owner has to act
+export function groupStage(b: Pick<Board, 'cards'>, t: Task): Stage {
+  const s = taskStage(b, t)
+  if (s !== 'needs') return s
+  if (t.conflict) return 'review'
+  return stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs') ? 'running' : 'review'
+}
+
+const IMPORTANT = (f: Finding) => f.severity !== 'low'
+export const openFindings = (c: Pick<Card, 'findings'>): Finding[] => c.findings.filter(IMPORTANT)
+
+export function verdictOf(steps: Pick<Card, 'check' | 'findings' | 'status'>[]): Verdict {
+  const open = steps.reduce((n, c) => n + openFindings(c).length, 0)
+  const noCheck = steps.filter((c) => !c.check).length
+  const failed = steps.filter((c) => checkFailed(c)).length
+  const parts = [failed && `${plural(failed, 'check')} failed`, open && `${plural(open, 'finding')} open`, noCheck && `${plural(noCheck, 'step')} without a check`].filter(Boolean) as string[]
+  const line = parts.length ? parts.join(', ') : 'Every check passed'
+  return { open, noCheck, failed, line: line[0].toUpperCase() + line.slice(1), primary: open || failed ? 'sendback' : 'accept' }
+}
+
+const DEFAULT_STEP_COST = 0.15
+// what a step of this project costs: the mean of the finished ones that spent anything
+export function stepCost(b: Pick<Board, 'cards'>): number {
+  const paid = b.cards.filter((c) => c.status === 'done' && c.costUsd > 0)
+  return paid.length ? paid.reduce((s, c) => s + c.costUsd, 0) / paid.length : DEFAULT_STEP_COST
+}
+
+function rollup(cs: StepView[]): { sum: CheckSummary; check: TaskCheck } {
+  const sum: CheckSummary = { steps: cs.length, withCheck: cs.filter((c) => c.check !== 'none').length, passed: cs.filter((c) => c.check === 'passed').length, failed: cs.filter((c) => c.check === 'failed').length, running: cs.filter((c) => c.check === 'running').length }
+  const check: TaskCheck = !sum.steps || !sum.withCheck ? 'none' : sum.failed ? 'failed' : sum.running ? 'running' : sum.passed === sum.steps ? 'passed' : sum.withCheck < sum.steps ? 'partial' : 'pending'
+  return { sum, check }
+}
+
+export interface ViewOpts { worktreeReady(t: Task): boolean }
+export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[], o: ViewOpts): { views: Record<string, TaskView>; needs: NeedItem[] } {
+  const needs = buildNeeds(b, asks)
+  const per = stepCost(b)
+  const views: Record<string, TaskView> = {}
+  for (const t of b.tasks) {
+    const all = stepsOf(b, t)
+    const live = all.filter((c) => c.status !== 'inbox')
+    const planned = all.filter((c) => c.proposed && c.status === 'inbox')
+    const steps = (planned.length && t.state === 'shaping' ? planned : live).map<StepView>((c) => ({
+      id: c.id, title: c.title, status: c.status, agent: c.agent, check: checkState(c), command: c.check?.command ?? '', now: c.now, cost: c.costUsd, started: c.started,
+      sendBacks: c.sendBacks.length, restarted: resetDue(c), findings: openFindings(c).length,
+    }))
+    const mine = needs.filter((n) => n.taskId === t.id)
+    const worker = all.find((c) => c.status === 'doing') ?? all.find((c) => c.status === 'needs')
+    const stage = taskStage(b, t)
+    const { sum, check } = rollup(steps)
+    const reviewing = live.filter((c) => c.status === 'review' || (stage === 'review' && c.status === 'done'))
+    views[t.id] = {
+      id: t.id, stage, group: groupStage(b, t), progress: taskProgress(b, t), steps, needs: mine, since: mine.length ? Math.min(...mine.map((n) => n.at)) : 0,
+      cost: all.reduce((s, c) => s + c.costUsd, 0), checks: sum, check,
+      now: worker?.now || mine[0]?.detail || (stage === 'ready' ? 'Waiting for a free desk' : ''), agent: worker?.agent ?? '', running: !!worker && worker.status === 'doing',
+      worktreeReady: o.worktreeReady(t), estimate: Math.round(planned.length * per * 100) / 100,
+      verdict: stage === 'review' || stage === 'needs' ? verdictOf(reviewing.length ? reviewing : live) : null,
+    }
+  }
+  return { views, needs }
+}
+
+// ---- the floor: one desk per agent ----
+export type DeskState = 'idle' | 'working' | 'waiting'
+export type Sticky = 'done' | 'cur' | 'todo'
+export interface Desk {
+  key: string; agent: 'brain' | 'builder' | 'reviewer' | 'scout'; name: string; state: DeskState; taskId: string; line: string
+  since: number // ms the current step began, 0 when it does not tick
+  cost: number
+  stickies: Sticky[] // a builder's task as step squares
+  board: { text: string; kind: 'plan' | 'ask' }[] // the brain's whiteboard: what waits for an answer
+}
+export interface DeskInput { parallel: number; brainWorking: string; reviewing: string[]; askWorking: boolean }
+
+// Brain, one builder desk per parallel slot, reviewer, scout. The brain and a builder wait when a need of theirs is open.
+export function buildDesks(b: Pick<Board, 'tasks' | 'cards'>, needs: NeedItem[], i: DeskInput): Desk[] {
+  const out: Desk[] = []
+  const ask = needs.find((n) => (n.kind === 'plan' || n.kind === 'question' || n.kind === 'chat') && !n.cardId)
+  const brainTask = ask?.taskId ?? i.brainWorking
+  const board = needs.filter((n) => (n.kind === 'plan' || n.kind === 'question') && n.taskId).map((n) => ({ text: `${n.taskId} ${n.kind === 'plan' ? 'plan' : 'ask'}`, kind: n.kind === 'plan' ? 'plan' as const : 'ask' as const }))
+  out.push({ key: 'brain', agent: 'brain', name: 'the brain', state: ask ? 'waiting' : i.brainWorking ? 'working' : 'idle', taskId: brainTask, line: ask ? `Waiting for you: ${ask.kind === 'plan' ? 'a plan' : 'an answer'}` : i.brainWorking ? 'Reading the code and writing the plan' : '', since: 0, cost: 0, stickies: [], board })
+  const running = b.cards.filter((c) => c.status === 'doing' || c.status === 'needs')
+  const lanes = Math.max(i.parallel, running.length)
+  for (let n = 0; n < lanes; n++) {
+    const c = running[n]
+    const nm = lanes > 1 ? (n === 0 ? 'builder' : `builder ${n + 1}`) : 'builder'
+    const mine = c ? b.cards.filter((x) => x.taskId === c.taskId && x.status !== 'inbox') : []
+    const stickies = mine.map<Sticky>((x) => (x.status === 'done' ? 'done' : x.id === c?.id ? 'cur' : 'todo'))
+    out.push(c
+      ? { key: `builder${n}`, agent: 'builder', name: nm, state: c.status === 'needs' ? 'waiting' : 'working', taskId: c.taskId, line: c.status === 'needs' ? `Waiting for you: ${c.now || 'a question'}` : c.now || 'Working', since: c.status === 'doing' ? c.started : 0, cost: c.costUsd, stickies, board: [] }
+      : { key: `builder${n}`, agent: 'builder', name: nm, state: 'idle', taskId: '', line: '', since: 0, cost: 0, stickies: [], board: [] })
+  }
+  const rv = i.reviewing[0]
+  out.push({ key: 'reviewer', agent: 'reviewer', name: 'reviewer', state: rv ? 'working' : 'idle', taskId: rv ?? '', line: rv ? `Reading ${rv}` : '', since: 0, cost: 0, stickies: [], board: [] })
+  out.push({ key: 'scout', agent: 'scout', name: 'scout', state: i.askWorking ? 'working' : 'idle', taskId: '', line: i.askWorking ? 'Looking through the code' : '', since: 0, cost: 0, stickies: [], board: [] })
+  return out
+}
+
+// ---- the headline of Tasks: "5 things need you. 2 tasks are running. You spent $1.42 today." ----
+export function headline(v: { need: number; running: number; spent: number }, money: (n: number) => string): string {
+  const parts = [
+    v.need ? `${v.need === 1 ? '1 thing needs' : `${v.need} things need`} you.` : 'Nothing needs you.',
+    v.running ? `${plural(v.running, 'task is', 'tasks are')} running.` : 'Nothing is running.',
+    `You spent ${money(v.spent)} today.`,
+  ]
+  return parts.join(' ')
+}
+// dollars of cards touched since local midnight (card cost is cumulative, so this counts the cards updated today)
+export const spentToday = (b: Pick<Board, 'cards'>, now = Date.now()): number => {
+  const d = new Date(now)
+  d.setHours(0, 0, 0, 0)
+  return b.cards.filter((c) => c.updated >= d.getTime()).reduce((s, c) => s + c.costUsd, 0)
+}
+
+// ---- Memory: CLAUDE.md with the lines learned from send backs marked ----
+export interface MdLine { n: number; text: string; learned: boolean; taskId: string }
+export interface ClaudeMdView { exists: boolean; lines: MdLine[]; landsAt: number /* the line a new suggestion would take */; truncated: boolean }
+const MD_LINES = 400
+export function claudeMdView(md: string | null, tasks: Pick<Task, 'id' | 'learned'>[]): ClaudeMdView {
+  if (md === null) return { exists: false, lines: [], landsAt: 1, truncated: false }
+  const raw = md.split(/\r?\n/)
+  let inLearned = false
+  const lines = raw.map<MdLine>((text, i) => {
+    if (/^#{1,2}\s/.test(text)) inLearned = text.trim() === LEARNED_HEADING
+    const item = inLearned ? /^\s*-\s+(.*)$/.exec(text)?.[1]?.trim() : undefined
+    const owner = item === undefined ? undefined : tasks.find((t) => t.learned.includes(item))
+    return { n: i + 1, text, learned: item !== undefined, taskId: owner?.id ?? '' }
+  })
+  const MARK = '\u0000'
+  const landed = appendLearned(md, MARK).split(/\r?\n/).findIndex((l) => l.includes(MARK)) + 1
+  return { exists: true, lines: lines.slice(0, MD_LINES), landsAt: landed, truncated: lines.length > MD_LINES }
+}
+
+// ---- Ask -> task ----
+// The brief of a task made from an Ask chat: what was asked, what Claude found, the files it looked at. No model call.
+export function briefFromChat(items: Item[]): { title: string; brief: string; files: string[]; asked: number } {
+  const users = items.filter((i): i is Extract<Item, { k: 'user' }> => i.k === 'user')
+  const lastText = [...items].reverse().find((i): i is Extract<Item, { k: 'text' }> => i.k === 'text' && !i.streaming)
+  const files: string[] = []
+  for (const i of items) {
+    if (i.k !== 'tool') continue
+    const f = /^(?:Read|Edited|Wrote) (.+)$/.exec(i.summary)?.[1]
+    if (f && !files.includes(f)) files.push(f)
+  }
+  const first = users[0]?.text.replace(/\s+/g, ' ').trim() ?? ''
+  const brief = [
+    users.length ? `Asked:\n${users.map((u) => `- ${cut(u.text.replace(/\s+/g, ' ').trim(), 300)}`).join('\n')}` : '',
+    lastText ? `What Claude found:\n${cut(lastText.text.trim(), 1500)}` : '',
+    files.length ? `Files looked at: ${files.slice(0, 8).join(', ')}` : '',
+  ].filter(Boolean).join('\n\n')
+  return { title: cut(first, 80), brief, files: files.slice(0, 8), asked: users.length }
+}
+
+// ---- send back ----
+// The findings the owner ticked, as lines for the worker
+export function findingLines(findings: Finding[], picked: number[]): string {
+  const rows = [...new Set(picked)].filter((i) => Number.isInteger(i) && i >= 0 && i < findings.length).map((i) => findings[i])
+  return rows.map((f) => `- ${f.file}${f.line ? `:${f.line}` : ''} ${f.summary}`).join('\n')
+}
+
+// ---- the first message of a task's brain thread ----
+export function brainOpening(t: Pick<Task, 'id' | 'title' | 'brief' | 'mode'>): string {
+  const head = `Task ${t.id}: ${t.title}${t.brief && t.brief !== t.title ? `\n\n${t.brief}` : ''}`
+  const plan = 'Read the code (you may only read), then write the plan: one card_create per step (small, one worker can finish it alone, with a check = the command that passes when it is done), then task_update with a plain-language summary and the risks. Create every step before you stop.'
+  return t.mode === 'interview'
+    ? `${head}\n\nThe request is still fuzzy. Before you plan, ask me one question at a time with task_ask (a short question, 2 to 4 short options). Ask about 3 to 4 questions at most, then ${plan[0].toLowerCase() + plan.slice(1)}`
+    : `${head}\n\n${plan}`
+}

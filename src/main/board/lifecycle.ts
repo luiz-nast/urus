@@ -40,7 +40,7 @@ export class TaskLifecycle {
       const r = await this.git.merge(t.branch, t.base, `Merge ${t.branch}: ${t.title}`)
       if (r.kind === 'conflict') {
         const list = r.files.length ? r.files.join(', ') : 'some files'
-        this.svc.mutate((b) => { markConflict(b, taskId, `The merge into ${t.base} stopped on a conflict in ${list}. Resolve it in your editor and commit, or abort the merge.`) })
+        this.svc.mutate((b) => { markConflict(b, taskId, `The merge into ${t.base} stopped on a conflict in ${list}. Resolve it in your editor and commit, or abort the merge.`, Date.now(), r.files) })
         return r
       }
     }

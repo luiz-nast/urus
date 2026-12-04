@@ -29,9 +29,12 @@ import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
-import { approvePlan, buildNeeds, createTask, freshNeeds, loopNumbers, needKey, needNotice, parkTask, setCheck } from '../shared/tasks'
+import { answerAsk, approvePlan, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, setCheck, setSession, taskOfSession } from '../shared/tasks'
+import { brainOpening, findingLines } from '../shared/sessions'
+import { buildSnap } from './board/snap'
+import { readDemo } from './board/demo'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
-import { approve, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
+import { approve, find as findCard, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
 import { MAX_PARALLEL } from '../shared/worktree'
 import { validMoldName } from '../shared/molds'
 import { readFileSync } from 'node:fs'
@@ -325,10 +328,33 @@ if (!app.requestSingleInstanceLock({ paths })) {
     }
     return r
   }
+  // CLAUDE.md and the project files the checks are read from change rarely: read them at most every 2 s
+  const statics = new Map<string, { at: number; files: Record<string, string>; md: string | null }>()
+  const staticsOf = (slug: string) => {
+    const c = statics.get(slug)
+    if (c && Date.now() - c.at < 2000) return c
+    let md: string | null = null
+    try { md = readFileSync(join(dirOf(slug), 'CLAUDE.md'), 'utf8') } catch { /* none yet */ }
+    const fresh = { at: Date.now(), files: readCheckFiles(dirOf(slug)), md }
+    statics.set(slug, fresh)
+    return fresh
+  }
+  const commits = new Map<string, boolean>() // does the project have a first commit; asked from git, not on every push
+  const refreshCommits = async (slug: string): Promise<void> => {
+    const v = await gitOf(slug).hasCommits().catch(() => false)
+    if (commits.get(slug) !== v) { commits.set(slug, v); pushBoard(slug) }
+  }
   const snapOf = (slug: string): BoardSnap => {
     const svc = boardOf(slug)
     const r = runners.get(slug)
-    return { tasks: svc.board.tasks, loop: loopNumbers(svc.board), cards: svc.board.cards, molds: svc.board.molds, suggestions: svc.board.suggestions, asks: asksOf(slug), corrupt: svc.corrupt, running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length, cardCap: readCardBudget(dirOf(slug)), parallel: readParallel(dirOf(slug)), reviewer: readReviewer(dirOf(slug)), autonomy: autonomyOf(slug) }
+    const dir = dirOf(slug)
+    const st = staticsOf(slug)
+    return buildSnap({
+      board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
+      cardCap: readCardBudget(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
+      commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
+      files: st.files, claudeMd: st.md, demo: readDemo(dir),
+    })
   }
   // pushes are debounced: a worker's tool use can fire many changes a second
   const pushTimers = new Map<string, NodeJS.Timeout>()
@@ -369,6 +395,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
     lifes.delete(slug)
     helpers.delete(slug)
     needSeen.delete(slug)
+    statics.delete(slug)
+    commits.delete(slug)
     clearTimeout(pushTimers.get(slug))
     pushTimers.delete(slug)
   }
@@ -378,9 +406,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
     try { const r = parseBoard(readFileSync(boardFile(dirOf(slug)), 'utf8')); return r.ok ? r.board : null } catch { return null /* no board */ }
   }
   const homeStrip = () => buildStrip(projects.state().projects.map((p) => ({ slug: p.slug, name: p.name, board: boardFor(p.slug), asks: asksOf(p.slug) })))
-  const boardServer = (slug: string) => {
+  // only the brain thread of a task plans: its card_create calls attach to that task. Ask and any other chat get no board tools.
+  const boardServer = (slug: string, sessionId: string) => {
     if (!sdkMod || !zodMod) return undefined
-    return buildBoardServer(sdkMod, zodMod.z, boardTools(boardOf(slug), { moldExists: (n) => moldList(slug).some((m) => m.name === n), isRunning: (id) => runners.get(slug)?.isRunning(id) ?? false }))
+    const svc = boardOf(slug)
+    if (!taskOfSession(svc.board, sessionId)) return undefined
+    return buildBoardServer(sdkMod, zodMod.z, boardTools(svc, { moldExists: (n) => moldList(slug).some((m) => m.name === n), isRunning: (id) => runners.get(slug)?.isRunning(id) ?? false, taskFor: () => taskOfSession(svc.board, sessionId)?.id }))
   }
 
   const claude = new SessionManager({
@@ -464,7 +495,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const cardId = (v: unknown): string => { if (typeof v !== 'string' || !CARD_ID.test(v)) throw new Error('Invalid card'); return v }
   const taskId = (v: unknown): string => { if (typeof v !== 'string' || !/^T-\d+$/.test(v)) throw new Error('Invalid task'); return v }
   const suggestionId = (v: unknown): string => { if (typeof v !== 'string' || !/^S-\d+$/.test(v)) throw new Error('Invalid suggestion'); return v }
-  boardIpc('boardGet', (slug) => snapOf(slug))
+  boardIpc('boardGet', async (slug) => { await refreshCommits(slug); return snapOf(slug) })
   boardIpc('boardAct', async (slug, act) => {
     const a = (act && typeof act === 'object' ? act : {}) as Partial<BoardAct> & Record<string, unknown>
     const svc = boardOf(slug)
@@ -480,26 +511,54 @@ if (!app.requestSingleInstanceLock({ paths })) {
         await kick()
         return `Plan approved. ${ids.length} card${ids.length === 1 ? ' is' : 's are'} Ready, ${next} starts ${busy ? 'next' : 'now'}.`
       }
-      case 'discard': { const n = svc.mutate((b) => discardPlan(b)); return `Plan discarded. ${n} card${n === 1 ? '' : 's'} removed.` }
+      case 'discard': { const n = svc.mutate((b) => discardPlan(b, a.task === undefined ? undefined : taskId(a.task))); return `Plan discarded. ${n} card${n === 1 ? '' : 's'} removed.` }
       case 'accept': { const id = cardId(a.id); await lifeOf(slug).acceptStep(id); return `${id} is Done and committed.` }
       case 'sendback': {
         const id = cardId(a.id)
         if (typeof a.note !== 'string') throw new Error('Tell the agent what to change')
-        const note = (a.note as string).slice(0, 2000)
+        if (a.learn !== undefined && typeof a.learn !== 'string') throw new Error('Invalid request')
+        const picked = Array.isArray(a.findings) ? a.findings.filter((n): n is number => typeof n === 'number') : []
+        const fixes = findingLines(findCard(svc.board, id).findings, picked)
+        const note = ((a.note as string).trim() + (fixes ? `\n\nReviewer findings to fix:\n${fixes}` : '')).slice(0, 2000)
+        const reason = (a.note as string).slice(0, 600)
         svc.mutate((b) => sendBack(b, id, note))
         await kick()
-        void loadSdk().then(() => helpersOf(slug).learn(id, note)) // one line for CLAUDE.md, offered later in Memory
+        // the line for CLAUDE.md: the owner's own (written now), none, or one the brain offers later in Memory
+        if (typeof a.learn === 'string' && a.learn.trim()) { helpersOf(slug).learnNow(id, a.learn.trim().replace(/\s+/g, ' ')); statics.delete(slug) }
+        else if (a.learn === undefined) void loadSdk().then(() => helpersOf(slug).learn(id, reason))
         return `${id} went back to Doing with your note.`
+      }
+      case 'learnDraft': {
+        const id = cardId(a.id)
+        if (typeof a.note !== 'string') throw new Error('Invalid request')
+        await loadSdk()
+        return helpersOf(slug).draftLine(id, (a.note as string).slice(0, 600))
       }
       case 'retry': { const id = cardId(a.id); svc.mutate((b) => retry(b, id)); await kick(); return `${id} is Ready again and starts next.` }
       case 'stop': { const id = cardId(a.id); if (!(await run.stop(id))) throw new Error(`${id} is not running`); return `Stopping ${id}.` }
       case 'task': {
         if (!TASK_MODES.includes(a.mode as TaskMode) || typeof a.title !== 'string' || typeof a.brief !== 'string') throw new Error('Invalid request')
+        if (a.check !== undefined && typeof a.check !== 'string') throw new Error('Invalid request')
         const mode = a.mode as TaskMode
-        const check = mode === 'quick' && projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : ''
+        const check = mode === 'quick' ? ((a.check as string | undefined)?.trim().slice(0, 300) || (projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : '')) : ''
         const t = svc.mutate((b) => createTask(b, { title: a.title!.slice(0, 120), brief: (a.brief as string).slice(0, 4000), mode, check }))
-        if (mode === 'quick') await kick()
+        if (mode === 'quick') { await kick(); return `${t.id} created.` }
+        // plan and interview: the task gets its own brain thread, whose card_create calls attach to it (see boardServer)
+        const sid = claude.create(slug)
+        svc.mutate((b) => { setSession(b, t.id, sid) })
+        try { await claude.send(slug, sid, brainOpening(t)) } catch (e) { return `${t.id} created, but the brain did not start: ${msg(e)}` }
         return `${t.id} created.`
+      }
+      case 'answer': {
+        const id = taskId(a.task)
+        if (typeof a.text !== 'string') throw new Error('Write an answer or pick one')
+        const t = findTask(svc.board, id)
+        if (!t.ask || !t.sessionId) throw new Error(`${id} asks nothing right now`)
+        const text = (a.text as string).trim().slice(0, 1000)
+        if (!text) throw new Error('Write an answer or pick one')
+        await claude.send(slug, t.sessionId, text) // first: a refusal (the brain is still replying) leaves the question in place
+        svc.mutate((b) => answerAsk(b, id, text))
+        return 'Answer sent.'
       }
       case 'approvePlan': {
         const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
@@ -517,7 +576,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       }
       case 'abortMerge': { const id = taskId(a.task); await lifeOf(slug).abortMerge(id); return `The merge of ${id} was aborted.` }
       case 'discardTask': { const id = taskId(a.task); await lifeOf(slug).discardTask(id); return `${id} was discarded.` }
-      case 'initGit': { await gitOf(slug).ensureCommit(); return 'The project has its first commit.' }
+      case 'initGit': { await gitOf(slug).ensureCommit(); await refreshCommits(slug); return 'The project has its first commit.' }
       case 'parallel': {
         if (typeof a.n !== 'number' || !Number.isInteger(a.n) || a.n < 1 || a.n > MAX_PARALLEL) throw new Error(`Parallel tasks: 1 to ${MAX_PARALLEL}`)
         writeParallel(dirOf(slug), a.n)
@@ -535,7 +594,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         pushBoard(slug)
         return 'Settings saved.'
       }
-      case 'suggestAccept': { const line = helpersOf(slug).acceptSuggestion(suggestionId(a.id)); return `Added to CLAUDE.md: ${line}` }
+      case 'suggestAccept': { const line = helpersOf(slug).acceptSuggestion(suggestionId(a.id)); statics.delete(slug); return `Added to CLAUDE.md: ${line}` }
       case 'suggestDrop': { helpersOf(slug).dropSuggestion(suggestionId(a.id)); return 'Suggestion dropped.' }
       case 'run': { await kick(); return svc.board.cards.some((c) => c.status === 'ready') ? 'Running the Ready cards one at a time.' : 'No card is Ready.' }
       default: throw new Error('Invalid request')

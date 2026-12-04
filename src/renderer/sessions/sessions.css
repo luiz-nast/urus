@@ -1,0 +1,75 @@
+/* Sessions shell and the classes every screen shares. Screens add their own in tasks.css, task.css, studio.css, memory.css, ask.css, states.css.
+   Prefix sx- (fl- for the floor). Tokens only; no text under 12 px; targets 24 px or more; every control shows the kit focus ring. */
+.ss-view{padding:0 12px 6px;min-height:0;display:flex}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.sx{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;border-radius:var(--r-lg);background:var(--col-bg);border:1px solid var(--line);overflow:hidden;
+  --st-shaping:var(--lilac);--st-ready:var(--text-2);--st-running:var(--sky);--st-review:var(--peri);--st-done:var(--ok);--st-parked:var(--text-3);--st-needs:var(--wait)}
+.sx .dim{color:var(--text-3)} .sx .mut{color:var(--text-2)}
+.sx .mono{font-family:var(--font-mono)}
+.sx h1,.sx h2,.sx h3{margin:0;font-weight:650}
+
+/* sub tabs, spend, new task */
+.sx-sub{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;flex:none;border-bottom:1px solid var(--line)}
+.sx-tabs{display:flex;gap:2px}
+.sx-tabs button{display:flex;gap:8px;align-items:center;min-height:32px;padding:6px 14px;border-radius:var(--r-md);color:var(--text-2);font-weight:550;position:relative}
+.sx-tabs button:hover{color:var(--text);background:var(--hover)}
+.sx-tabs button[aria-selected=true]{color:var(--text)}
+.sx-tabs button[aria-selected=true]::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--peri)}
+.sx-spend{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--text-2);font-size:var(--t-sm)}
+.sx-spend .k-meter{width:56px}
+
+/* body */
+.sx-trust{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 16px;background:color-mix(in srgb,var(--butter) 12%,transparent);border-bottom:1px solid var(--line);font-size:var(--t-sm)}
+.sx-trust[hidden]{display:none}
+.sx-floor{padding:12px 12px 0}
+.sx-floor[hidden]{display:none}
+.sx-body{flex:1;min-height:0;display:flex;flex-direction:column}
+.sx-screen{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:auto;padding:12px;scrollbar-gutter:stable}
+.sx-sheet{position:absolute;left:0;right:0;top:48px;bottom:0;z-index:5;display:grid;justify-items:center;align-content:start;padding:16px 12px;background:var(--scrim);backdrop-filter:blur(2px)}
+.sx-sheet[hidden]{display:none}
+.sx-calm{display:grid;place-items:center;align-content:center;text-align:center;gap:8px;padding:28px;color:var(--text-2)}
+.sx-calm p{margin:0;max-width:56ch}
+
+/* stage chip: a colour and a word, never colour alone */
+.sx-st{--c:var(--text-2);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:var(--t-xs);font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) var(--tint),transparent);white-space:nowrap}
+.sx-st[data-st=shaping]{--c:var(--st-shaping)} .sx-st[data-st=ready]{--c:var(--st-ready)} .sx-st[data-st=running]{--c:var(--st-running)} .sx-st[data-st=review]{--c:var(--st-review)}
+.sx-st[data-st=done]{--c:var(--st-done)} .sx-st[data-st=parked]{--c:var(--st-parked)} .sx-st[data-st=needs]{--c:var(--st-needs)}
+
+/* check chip: one per step or per task */
+.sx-ck{--c:var(--text-2);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:var(--t-xs);font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) var(--tint),transparent);white-space:nowrap}
+.sx-ck[data-ck=passed]{--c:var(--ok)} .sx-ck[data-ck=failed]{--c:var(--err)} .sx-ck[data-ck=running]{--c:var(--sky)} .sx-ck[data-ck=none],.sx-ck[data-ck=partial]{--c:var(--butter)} .sx-ck[data-ck=pending]{--c:var(--text-2)}
+
+/* step dots and fraction */
+.sx-dots{display:inline-flex;gap:4px;align-items:center}
+.sx-dots i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--text-3);background:transparent;display:inline-block}
+.sx-dots i.d{background:var(--ok);border-color:var(--ok)} .sx-dots i.c{background:var(--sky);border-color:var(--sky)}
+.sx-frac{font:600 var(--t-sm) var(--font-mono);color:var(--text-2)}
+.sx-tm{font:600 var(--t-sm) var(--font-mono);color:var(--text)}
+
+/* a one-line need */
+.sx-need{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:40px;padding:6px 12px;border-radius:var(--r-md);border:1px solid var(--wait);background:color-mix(in srgb,var(--wait) 8%,transparent)}
+.sx-need .k{display:inline-flex;align-items:center;gap:6px;font-weight:650;color:var(--wait)}
+.sx-need .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2)}
+.sx-need .a{font-size:var(--t-xs);color:var(--text-3)}
+
+/* cards and rows the screens build on */
+.sx-card{border-radius:var(--r-lg);background:var(--s1);border:1px solid var(--line);padding:14px 16px}
+.sx-card.warm{background:var(--s-warm);border-color:var(--wait)}
+.sx-row{display:flex;align-items:center;gap:10px}
+.sx-row.wrap{flex-wrap:wrap}
+.sx-grow{flex:1;min-width:0}
+.sx-kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 12px;align-items:center;font-size:var(--t-sm)}
+.sx-kv dt{color:var(--text-2)} .sx-kv dd{margin:0}
+.sx-field{width:100%;background:var(--s2);border:1px solid var(--line-ctl);border-radius:var(--r-sm);padding:6px 10px;color:var(--text);min-height:32px}
+textarea.sx-field{resize:vertical;line-height:1.5}
+.sx-link{color:var(--peri);text-decoration:underline;text-underline-offset:2px;min-height:24px;display:inline-flex;align-items:center}
+.sx button:focus-visible,.sx [tabindex]:focus-visible,.sx a:focus-visible,.sx summary:focus-visible,.sx input:focus-visible,.sx textarea:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* the status slot of the footer (outside .sx) */
+.sx-slot{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--text-2);font-size:var(--t-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sx-slot .ava{flex:none}
+.sx-slot .hint{display:inline-flex;align-items:center;gap:6px;margin-left:10px}
+.sx-slot .hint kbd{flex:none}
+
+@media (prefers-reduced-motion:reduce){.sx *{transition-duration:.01ms!important;animation-duration:.01ms!important}}

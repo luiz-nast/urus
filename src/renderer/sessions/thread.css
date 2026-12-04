@@ -1,0 +1,44 @@
+/* The chat thread (Brief, Ask): feed, messages, tool lines, permission objects, composer. Moved from the old sessions.css. */
+.sx-th{display:flex;flex-direction:column;min-height:0;min-width:0;flex:1}
+.sx-feed{flex:1;min-height:0;overflow:auto;padding:14px 16px 8px;scrollbar-gutter:stable}
+.sx-feed .fin{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.sx-msg{display:flex;gap:12px;align-items:flex-start}
+.sx-msg .who{font-weight:650;margin-bottom:2px;display:flex;gap:8px;align-items:center}
+.sx-msg .tx{color:var(--text);line-height:1.55;max-width:66ch;overflow-wrap:anywhere}
+.sx-msg .col{min-width:0}
+.sx-msg.me{justify-content:flex-end}
+.sx-msg.me .tx{background:color-mix(in srgb,var(--peri) 16%,transparent);padding:9px 14px;border-radius:var(--r-md) var(--r-md) 4px var(--r-md);white-space:pre-wrap}
+.sx-msg.cont{padding-left:42px}
+.sx-msg .tx p{margin:0 0 .6em} .sx-msg .tx p:last-child{margin:0}
+.sx-msg .tx code{font-family:var(--font-mono);font-size:var(--t-sm);background:var(--s2);padding:1px 5px;border-radius:5px}
+.sx-msg .tx pre{background:var(--t-bg);color:var(--t-ink);padding:10px 12px;border-radius:var(--r-sm);overflow:auto;font:var(--t-sm)/1.5 var(--font-mono)}
+.sx-msg .tx pre code{background:none;padding:0}
+.sx .caret{display:inline-block;width:7px;height:1em;vertical-align:-2px;background:var(--peri);margin-left:2px;animation:sx-blink 1s steps(1) infinite}
+@keyframes sx-blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.sx .caret{animation:none}}
+.sx-tool{margin:-6px 0 0 42px;color:var(--text-2);font-size:var(--t-sm)}
+.sx-tool summary{cursor:pointer;display:inline-flex;gap:8px;align-items:center;min-height:24px;padding:2px 8px;border-radius:var(--r-sm);list-style:none;max-width:100%}
+.sx-tool summary span.sm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sx-tool summary:hover{background:var(--hover);color:var(--text)}
+.sx-tool summary::-webkit-details-marker{display:none}
+.sx-tool[open] summary svg.c{transform:rotate(90deg)}
+.sx-tool.error summary{color:var(--err)}
+.sx-tool ul{margin:6px 0 0 8px;padding:0 0 0 14px;border-left:1px solid var(--line-2);list-style:none;display:grid;gap:3px;font:var(--t-xs) var(--font-mono)}
+.sx-tool li{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
+.sx-obj{margin-left:42px;border-radius:var(--r-md);background:var(--glass);border:1px solid var(--line-2);box-shadow:var(--e1);max-width:700px}
+.sx-obj.need{border-color:var(--wait);background:var(--s-warm)}
+.sx-obj .oh{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
+.sx-obj .ob{padding:0 14px 12px;color:var(--text-2)}
+.sx-obj .ot{font-weight:650}
+.sx-obj .sx-code{display:block;margin:0 14px 10px;padding:8px 10px;border-radius:var(--r-sm);background:var(--t-bg);color:var(--t-ink);font:var(--t-sm)/1.45 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.sx-obj .oa{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.sx-obj .oa input{flex:1;min-width:160px;min-height:32px;background:var(--s2);border:1px solid var(--line-ctl);border-radius:var(--r-sm);padding:4px 10px;color:var(--text)}
+.sx-obj.done{opacity:.85}
+.sx-rfoot{margin-left:42px;display:flex;gap:12px;color:var(--text-3);font-size:var(--t-xs);flex-wrap:wrap}
+.sx-rfoot.bad{color:var(--butter)}
+.sx-notice{margin-left:42px;color:var(--text-2);font-size:var(--t-sm)}
+.sx-notice.err{color:var(--err)}
+.sx-compose{flex:none;padding:8px 16px 12px;border-top:1px solid var(--line)}
+.sx-compose .cin{display:flex;gap:10px;align-items:flex-end;max-width:780px;margin:0 auto}
+.sx-compose textarea{flex:1;min-height:36px;max-height:140px;resize:none;background:var(--s2);border:1px solid var(--line-ctl);border-radius:var(--r-md);padding:8px 12px;color:var(--text);line-height:1.45}
+.sx-compose textarea:focus-visible{outline:2px solid var(--focus);outline-offset:1px}

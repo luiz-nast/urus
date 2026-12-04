@@ -1,0 +1,57 @@
+/* The studio floor: band (Tasks), mini strip (Memory, Ask), compact strip (inside a task). Tokens only. */
+.sx [data-a=brain]{--ag:var(--ag-brain)} .sx [data-a=builder]{--ag:var(--ag-builder)} .sx [data-a=reviewer]{--ag:var(--ag-reviewer)} .sx [data-a=scout]{--ag:var(--ag-scout)}
+.sx-floor{flex:none}
+.sx-floor[hidden]{display:none}
+
+/* band, 160 px */
+.fl-band{position:relative;height:160px;border-radius:16px;overflow:hidden;border:1px solid var(--line);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;padding:0 8px;
+  background:linear-gradient(180deg,var(--wall) 0 84px,var(--wall-2) 84px 88px,var(--flr) 88px 100%)}
+.fl-band .sky{position:absolute;left:0;top:0;width:100%;height:84px;opacity:.5;fill:var(--sky-fx);pointer-events:none}
+.fl-bk{position:relative;min-width:0;display:flex;flex-direction:column;margin:8px 0 6px;border-radius:12px;cursor:pointer;transition:background-color var(--d1)}
+.fl-bk:hover{background:var(--hover)}
+.fl-bk[data-s=waiting]{background:color-mix(in srgb,var(--wait) 10%,transparent);box-shadow:inset 0 0 0 1.5px var(--wait)}
+.fl-bk[data-s=working]::before{content:"";position:absolute;inset:0 0 40% 0;background:radial-gradient(60% 70% at 40% 40%,color-mix(in srgb,var(--ag) 24%,transparent),transparent 74%);pointer-events:none}
+.fl-bk .st{position:relative;height:80px;flex:none}
+.fl-bk .st .ava{position:absolute;left:16px;top:8px;z-index:1}
+.fl-bk .st .tbl{position:absolute;left:4px;right:4px;bottom:0;height:14px;border-radius:7px 7px 3px 3px;background:linear-gradient(var(--desk-top) 0 5px,var(--desk-fr) 5px 100%);box-shadow:0 6px 10px -6px color-mix(in srgb,var(--shadow-ink) 55%,transparent);z-index:2}
+.fl-bk .st .lmp{position:absolute;left:84px;top:12px;z-index:3}
+.fl-bk .st .mug{position:absolute;right:14px;bottom:12px;width:11px;height:12px;border-radius:2px 2px 5px 5px;background:var(--butter);z-index:3}
+.fl-bk .stks{position:absolute;right:34px;bottom:12px;display:flex;gap:3px;z-index:3}
+.fl-bk .stks i,.fl-stk i{width:10px;height:10px;border-radius:2px;border:1.5px solid var(--text-3);background:var(--s2);display:inline-block}
+.fl-bk .stks i.d,.fl-stk i.d{background:var(--ok);border-color:var(--ok)}
+.fl-bk .stks i.c,.fl-stk i.c{background:var(--ag);border-color:var(--ag)}
+.fl-bk .wbs{position:absolute;right:10px;top:6px;width:118px;padding:4px 7px;border-radius:6px;background:var(--board);border:3px solid var(--desk-fr);color:var(--board-ink);font-size:var(--t-xs);line-height:1.25;z-index:1;box-shadow:var(--e1)}
+.fl-bk .wbs b{display:block;font-weight:700;font-size:var(--t-xs)}
+.fl-bk .wbs span{display:inline-block;margin:2px 3px 0 0;padding:0 5px;border-radius:3px;font:700 12px/16px var(--font-mono);background:color-mix(in srgb,var(--wait) 45%,var(--white))}
+.fl-bk .wbs span[data-k=ask]{background:color-mix(in srgb,var(--sky) 45%,var(--white))}
+.fl-bk .ml{padding:6px 10px 0;display:flex;flex-direction:column;gap:3px;min-width:0}
+.fl-bk .r1{display:flex;align-items:center;gap:7px;min-width:0}
+.fl-bk .nm{font-size:var(--t-md);font-weight:650}
+.fl-bk .tm,.fl-dk .tm,.fl-me .tm{font:600 var(--t-sm) var(--font-mono);color:var(--text)}
+.fl-bk .fl-l{font-size:var(--t-sm);color:var(--text-2);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-bk .fl-l.w,.fl-dk .lb.w,.fl-me .lb.w{color:var(--wait);font-weight:600}
+
+/* mini strip, 96 px: five desks across */
+.fl-band.mini{height:96px;background:none;border:0;overflow:visible;padding:0;gap:8px}
+.fl-dk,.fl-me{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;min-height:0;height:80px;margin:8px 0;padding:6px 8px 12px 10px;border-radius:14px;background:var(--s-warm);border:1px solid var(--line);position:relative;box-shadow:var(--e1);overflow:hidden;cursor:pointer;transition:transform var(--d1);text-align:left}
+.fl-dk::after,.fl-me::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:linear-gradient(var(--desk-top),var(--desk-fr))}
+.fl-dk[data-s=working],.fl-me[data-s=working]{background:radial-gradient(260px 120px at 92% 10%,color-mix(in srgb,var(--ag) 26%,transparent),transparent 72%),var(--s-warm)}
+.fl-dk[data-s=waiting],.fl-me[data-s=waiting]{border-color:var(--wait);box-shadow:0 0 0 1px var(--wait)}
+.fl-dk:hover{transform:translateY(-1px)}
+.fl-dk .col,.fl-me .col{display:flex;flex-direction:column;gap:1px;min-width:0}
+.fl-dk .mt,.fl-me .mt{display:flex;align-items:center;gap:8px;min-width:0}
+.fl-dk .nm,.fl-me .nm{font-size:var(--t-sm);font-weight:650}
+.fl-dk .lb,.fl-me .lb{font-size:var(--t-sm);color:var(--text-2);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* compact strip inside a task, 72 px */
+.fl-strip{display:flex;align-items:center;gap:14px;height:72px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,var(--wall) 0 44px,var(--flr) 44px 100%);overflow:hidden}
+.fl-me{margin:0;height:56px;min-width:240px;max-width:360px}
+.fl-stk{display:flex;gap:4px;align-items:center}
+.fl-cast{display:flex;gap:6px;margin-left:auto}
+.fl-sm{display:inline-grid;place-items:center;min-width:32px;height:32px;border-radius:10px;cursor:pointer}
+.fl-sm:hover{background:var(--hover)}
+.fl-sm[data-s=waiting]{box-shadow:inset 0 0 0 1.5px var(--wait)}
+
+/* one tab stop per region; every control shows the focus ring */
+.fl-bk:focus-visible,.fl-dk:focus-visible,.fl-me:focus-visible,.fl-sm:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.fl-bk,.fl-dk{transition:none}.fl-dk:hover{transform:none}}

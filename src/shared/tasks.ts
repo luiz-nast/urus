@@ -69,14 +69,16 @@ export function acceptTask(b: Board, taskId: string, at = Date.now()): Task {
   if (!cs.length || cs.some((c) => c.status !== 'done')) throw new BoardError(`Every step of ${t.id} must be accepted first`)
   t.state = 'merged'
   t.conflict = ''
+  t.conflictFiles = []
   t.accepted = t.updated = at
   return t
 }
 
-export function markConflict(b: Board, taskId: string, message: string, at = Date.now()): Task {
+export function markConflict(b: Board, taskId: string, message: string, at = Date.now(), files: string[] = []): Task {
   const t = findTask(b, taskId)
   if (t.state !== 'open') throw new BoardError(`${t.id} is not open`)
   t.conflict = cut(message.trim() || 'The merge stopped on a conflict.', 500)
+  t.conflictFiles = files.slice(0, 20)
   t.updated = at
   return t
 }
@@ -90,9 +92,19 @@ export function setWorktree(b: Board, taskId: string, w: { branch: string; workt
   return t
 }
 
+// the brain thread of a task: its card_create calls attach to this task (see taskFor in main)
+export function setSession(b: Board, taskId: string, sessionId: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  t.sessionId = sessionId
+  t.updated = at
+  return t
+}
+export const taskOfSession = (b: Pick<Board, 'tasks'>, sessionId: string): Task | undefined => b.tasks.find((t) => t.sessionId === sessionId)
+
 export function clearConflict(b: Board, taskId: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
   t.conflict = ''
+  t.conflictFiles = []
   t.updated = at
   return t
 }
@@ -128,6 +140,29 @@ export function setTaskFields(b: Board, taskId: string, f: { summary?: string; r
   return t
 }
 
+// the brain asks the owner one question of the interview; it waits until answerAsk
+export function setAsk(b: Board, taskId: string, a: { text: string; options: string[] }, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  if (t.state !== 'shaping') throw new BoardError(`${t.id} is not being shaped`)
+  const text = a.text.trim()
+  const options = a.options.map((o) => o.trim()).filter(Boolean)
+  if (!text) throw new BoardError('The question is empty')
+  if (options.length < 2 || options.length > 4) throw new BoardError('Give 2 to 4 short options')
+  t.ask = { text: cut(text, 300), options: options.map((o) => cut(o, 80)), n: ++t.asked }
+  t.updated = at
+  return t
+}
+// the owner answered: the question is gone and the answer text is what the brain gets next
+export function answerAsk(b: Board, taskId: string, answer: string, at = Date.now()): string {
+  const t = findTask(b, taskId)
+  if (!t.ask) throw new BoardError(`${t.id} asks nothing right now`)
+  const a = answer.trim().slice(0, 1000)
+  if (!a) throw new BoardError('Write an answer or pick one')
+  t.ask = null
+  t.updated = at
+  return a
+}
+
 export function addLearned(b: Board, taskId: string, line: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
   const l = line.trim().replace(/\s+/g, ' ')
@@ -155,9 +190,11 @@ export const checkFailed = (c: Pick<Card, 'check'>): boolean => c.check?.ok === 
 export const resetDue = (c: Pick<Card, 'sendBacks'>): boolean => c.sendBacks.length >= 2
 
 // ---- the Needs you queue ----
-export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat'
-export interface NeedItem { kind: NeedKind; taskId: string; cardId: string; askId: string; title: string; detail: string }
-const RANK: Record<NeedKind, number> = { permission: 0, chat: 1, conflict: 2, failure: 3, plan: 4, review: 5, mold: 6 }
+export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat' | 'question'
+// at: when it began waiting (ms), the tie-breaker inside a kind: oldest first
+export interface NeedItem { kind: NeedKind; taskId: string; cardId: string; askId: string; title: string; detail: string; at: number }
+// by how much it blocks: a merge that stopped, a failed check, a permission that stalls a desk, a review, a plan, a question
+const RANK: Record<NeedKind, number> = { conflict: 0, failure: 1, permission: 2, chat: 3, review: 4, plan: 5, question: 6, mold: 7 }
 
 // Everything that waits for the owner, in the order to answer it: asks, merge conflicts, failures, plans, reviews, agents.
 export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[]): NeedItem[] {
@@ -167,23 +204,24 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
   for (const a of asks) {
     const c = a.cardId ? b.cards.find((x) => x.id === a.cardId) : undefined
     if (a.cardId) asked.add(a.cardId)
-    out.push({ kind: a.cardId ? 'permission' : 'chat', taskId: c?.taskId ?? '', cardId: a.cardId ?? '', askId: a.id, title: c ? `${c.title}: ${a.title}` : a.title, detail: a.detail })
+    out.push({ kind: a.cardId ? 'permission' : 'chat', taskId: c?.taskId ?? '', cardId: a.cardId ?? '', askId: a.id, title: c ? `${c.title}: ${a.title}` : a.title, detail: a.detail, at: a.at })
   }
   for (const t of b.tasks) {
-    if (t.state === 'open' && t.conflict) out.push({ kind: 'conflict', taskId: t.id, cardId: '', askId: '', title: `${t.title}: merge conflict`, detail: t.conflict })
-    const props = b.cards.filter((c) => c.taskId === t.id && c.proposed && c.status === 'inbox').length
-    if (props) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plan of ${props} step${props === 1 ? '' : 's'} to approve`, detail: t.summary })
-    else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && !b.cards.some((c) => c.taskId === t.id && c.status === 'review')) out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: accept and merge`, detail: t.summary })
+    if (t.state === 'open' && t.conflict) out.push({ kind: 'conflict', taskId: t.id, cardId: '', askId: '', title: `${t.title}: merge conflict`, detail: t.conflict, at: t.updated })
+    if (t.state === 'shaping' && t.ask) out.push({ kind: 'question', taskId: t.id, cardId: '', askId: '', title: `${t.title}: ${t.ask.text}`, detail: t.ask.text, at: t.updated })
+    const props = b.cards.filter((c) => c.taskId === t.id && c.proposed && c.status === 'inbox')
+    if (props.length) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plan of ${props.length} step${props.length === 1 ? '' : 's'} to approve`, detail: t.summary, at: Math.min(...props.map((c) => c.created)) })
+    else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && !b.cards.some((c) => c.taskId === t.id && c.status === 'review')) out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: accept and merge`, detail: t.summary, at: t.updated })
   }
   for (const c of b.cards) {
     const t = b.tasks.find((x) => x.id === c.taskId)
     if (t?.state === 'parked') continue
-    if (c.status === 'failed') out.push({ kind: 'failure', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.reason || 'failed'}`, detail: c.reason })
-    else if (c.status === 'needs' && !asked.has(c.id)) out.push({ kind: 'permission', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.now || 'waits for you'}`, detail: '' })
-    else if (c.status === 'review') out.push({ kind: 'review', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${checkFailed(c) ? 'check failed' : 'ready to review'}`, detail: c.check?.ok === false ? c.check.output : c.summary })
+    if (c.status === 'failed') out.push({ kind: 'failure', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.reason || 'failed'}`, detail: c.reason, at: c.updated })
+    else if (c.status === 'needs' && !asked.has(c.id)) out.push({ kind: 'permission', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.now || 'waits for you'}`, detail: '', at: c.updated })
+    else if (c.status === 'review') out.push({ kind: checkFailed(c) ? 'failure' : 'review', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${checkFailed(c) ? 'check failed' : 'ready to review'}`, detail: c.check?.ok === false ? c.check.output : c.summary, at: c.updated })
   }
-  for (const m of b.molds) out.push({ kind: 'mold', taskId: '', cardId: '', askId: '', title: `New agent "${m.name}" waits for approval`, detail: m.description })
-  return out.map((x, i) => ({ x, i })).sort((p, q) => RANK[p.x.kind] - RANK[q.x.kind] || p.i - q.i).map((p) => p.x)
+  for (const m of b.molds) out.push({ kind: 'mold', taskId: '', cardId: '', askId: '', title: `New agent "${m.name}" waits for approval`, detail: m.description, at: m.at })
+  return out.map((x, i) => ({ x, i })).sort((p, q) => RANK[p.x.kind] - RANK[q.x.kind] || p.x.at - q.x.at || p.i - q.i).map((p) => p.x)
 }
 
 // ---- the project's own loop numbers, from task and card history (nothing stored) ----
