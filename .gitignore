@@ -7,3 +7,6 @@ dist/
 .tmpjudge/
 docs/design/**/shots/
 docs/design/round-3/team-c/review/
+scripts/live*/*.out
+scripts/live*/*.log
+scripts/live*/STOP
