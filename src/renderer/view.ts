@@ -230,7 +230,10 @@ export class View implements EditorHost, NavHost {
     this.netrwEl.after(this.nprompt)
     this.tree = new Tree(q('.tree .list'), window.urus, (p) => { void this.app.openFile(p) }, () => this.view.focus())
     this.railBtns.tree.onclick = () => { if (this.app.store.active?.kind === 'netrw') this.showTree(); else this.toggleTree() }
-    this.railBtns.netrw.onclick = this.segBtns.netrw.onclick = () => { void this.app.openNetrw() }
+    this.railBtns.netrw.onclick = this.segBtns.netrw.onclick = () => { // using netrw once means the tip has done its job
+      if (!this.tipEl.hidden) { this.tipEl.hidden = true; try { localStorage.setItem(TIP_KEY, '1') } catch { /* storage unavailable */ } }
+      void this.app.openNetrw()
+    }
     this.railBtns.pick.onclick = () => this.openPicker()
     this.segBtns.tree.onclick = () => this.showTree()
     q('#open-folder').onclick = () => { void window.urus.pickFolder().then((w) => w && this.setWorkspace(w)) }
@@ -501,7 +504,7 @@ export class View implements EditorHost, NavHost {
       if (qHint || e.key !== '?' || this.vimMode !== 'normal' || this.cmdOpen || this.viewName === 'home' || !(e.target as HTMLElement).closest('.cm-editor')) return
       qHint = true
       toast('Press F1', ' for shortcuts')
-    })
+    }, true)
     this.stageEl.addEventListener('keydown', (e) => this.whichKey(e), true)
     this.stageEl.addEventListener('focusout', () => this.hideWhichKey())
   }

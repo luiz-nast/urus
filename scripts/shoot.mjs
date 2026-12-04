@@ -64,6 +64,7 @@ const screen = (name, f) => S.push({ name, f })
 screen('home-projects', async ({ app, theme }) => {
   const p = app.home
   await click(p, '#nav-home'); await waitFor(p, '.hm-card'); await waitFor(p, '.hm-srow')
+  await p.mouse.move(720, 4); await settle(p, 300) // park the pointer so no card shows hover
   await shot(p, 'home-projects', theme, 'Home window, Projects tab: needs-you / doing-now strip and 7 projects on 3 shelves')
 })
 screen('home-new-project', async ({ app, theme }) => {

@@ -32,9 +32,9 @@ export class TermPanel {
     this.el.className = 'term'
     this.el.hidden = true
     this.el.innerHTML = `
-      <header>${icon('term', 16)}<span class="tt">Terminal</span><span class="dim"></span><span class="sp"></span>
-        <button class="smallbtn" id="t-run" ${tip('Run selection', 'Ctrl J')} aria-label="Run selection">${icon('send', 14)}<span class="rl">Run selection <kbd>Ctrl J</kbd></span></button>
-        <button class="smallbtn" id="t-close" aria-label="Close terminal" ${tip('Close terminal', ':term')}>${icon('x', 14)}</button></header>
+      <header>${icon('term', 16)}<span class="tt">Terminal</span><span class="k-chip mono dim"></span><span class="sp"></span>
+        <button class="k-btn ghost sm" id="t-run" ${tip('Run selection', 'Ctrl J')} aria-label="Run selection">${icon('send', 14)}<span class="rl">Run selection</span></button>
+        <button class="k-btn ghost sm ic" id="t-close" aria-label="Close terminal" ${tip('Close terminal', ':term')}>${icon('x', 14)}</button></header>
       <div class="xt"></div>`
     this.splitEl = document.createElement('div')
     this.splitEl.className = 'vsplit'
@@ -165,7 +165,11 @@ export class TermPanel {
     this.fit.fit()
     const r = await this.api.termStart(this.xt!.cols, this.xt!.rows).finally(() => { this.starting = false })
     this.alive = r.ok
-    if (r.ok) this.shellEl.textContent = r.shell
+    if (r.ok) {
+      this.shellEl.textContent = r.shell
+      // short prompt: the full cwd wrapped into two lines and leaked the temp path; the folder name is enough
+      if (r.shell === 'PowerShell') this.api.termWrite('function global:prompt { "PS $(Split-Path -Leaf (Get-Location))> " }; Clear-Host\r')
+    }
     else this.xt?.write(`\x1b[31mCould not start a shell: ${r.message}\x1b[0m`)
     return r.ok
   }

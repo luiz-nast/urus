@@ -33,9 +33,11 @@ export function openProjectSearch(h: ProjectSearchHost, from: Element | null, on
     <div class="inp">${icon('search')}<input role="combobox" aria-expanded="true" aria-controls="ps-list" aria-autocomplete="list" placeholder="File name or text" autocomplete="off" spellcheck="false" aria-label="File name or text"></div>
     <div class="scope">Looks in <b></b> and every folder inside it. Nowhere else.</div>
     <div class="body"><div class="res" id="ps-list" role="listbox" aria-label="Results"></div><div class="prev" aria-hidden="true"></div></div>
-    <div class="foot"><span><kbd>Up</kbd> <kbd>Down</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="note" role="status"></span></div>
+    <div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="note" role="status"></span></div>
   </div>`
-  scrim.querySelector('.scope b')!.textContent = h.root
+  const sb = scrim.querySelector<HTMLElement>('.scope b')!
+  sb.textContent = `Projects / ${h.slug}`
+  sb.title = h.root
   const input = scrim.querySelector('input')!
   const res = scrim.querySelector<HTMLElement>('.res')!
   const prev = scrim.querySelector<HTMLElement>('.prev')!
