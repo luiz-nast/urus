@@ -311,7 +311,9 @@ export function openOverlay(o: OverlaySpec): Overlay {
     scrim.remove()
     if (!stack.length) document.getElementById('app')?.removeAttribute('inert')
     o.onClose?.()
-    if (back?.isConnected) back.focus()
+    // nothing had focus when it opened: land on the current view's tab, not on the page body
+    if (back?.isConnected && back !== document.body) back.focus()
+    else document.querySelector<HTMLElement>('#app [role=tab][aria-selected=true]')?.focus()
   }
   scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) close() })
   box.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-kclose]')) close() })

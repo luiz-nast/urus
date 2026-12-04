@@ -117,3 +117,28 @@ export function pushRecent(list: Recent[], sql: string, at: number, cap = 8): Re
   if (!t) return list
   return [{ sql: t, at }, ...list.filter((r) => r.sql !== t)].slice(0, cap)
 }
+
+/** A short human name for a saved query: a leading "-- name" comment, else "orders by country" / "Rows of orders" / the first words. */
+export function queryName(sql: string): string {
+  const t = sql.trim()
+  const note = /^--\s*(.+)/.exec(t)
+  if (note) return note[1].trim().slice(0, 40)
+  const from = /\bfrom\s+"?([\w.]+)"?/i.exec(t)
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
+  if (from) {
+    const table = from[1].split('.').pop()!
+    const grp = /\bgroup\s+by\s+([\w.]+)/i.exec(t)
+    if (grp) {
+      let col = grp[1]
+      if (/^\d+$/.test(col)) {
+        const first = /^\s*select\s+(?:distinct\s+)?(.+?)\s+from\b/is.exec(t)?.[1].split(',')[0].trim() ?? ''
+        col = /\bas\s+"?(\w+)"?$/i.exec(first)?.[1] ?? first.split('.').pop()!.replace(/\W/g, '')
+      }
+      return cap(`${table} by ${col.split('.').pop()}`)
+    }
+    if (/^\s*select\s+count\(\*\)/i.test(t)) return `Count of ${table}`
+    return `Rows of ${table}`
+  }
+  const one = t.replace(/\s+/g, ' ')
+  return one.length > 32 ? one.slice(0, 31) + '…' : one
+}

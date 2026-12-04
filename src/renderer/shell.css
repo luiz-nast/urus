@@ -58,7 +58,7 @@
 #app:not([data-view=editor]):not([data-view=db]) .st-edb{display:none}
 #app:not([data-view=home]) .st-pj,#app[data-project] .st-pj{display:none}
 #app[data-view=home]:not([data-project]) .st-slot{display:none}
-#app[data-view=db] .hints.st-edb,#app[data-view=db] .cmd .msg.idle,#app:not([data-view=db]) .st-dbh{display:none}
+#app[data-view=db] .hints.st-edb,#app:not([data-view=db]) .st-dbh{display:none}
 .status .it.t{gap:4px}
 .status .it .mut{color:var(--text-3)}
 .status .it.err{color:var(--err)}
@@ -91,7 +91,7 @@
 /* message line (Vim) */
 /* the message line replaces the status bar while a message or ':' is active; idle it does not exist */
 .cmd{display:flex;align-items:center;padding:0 18px;font-family:var(--font-mono);font-size:var(--t-sm);position:absolute;left:0;right:0;bottom:0;height:32px;background:var(--ink-0);z-index:25;gap:8px}
-.cmd:has(.msg.idle){display:none}
+.cmd:has(.msg.idle),.cmd:has(.msg:empty){display:none}
 .cmd .msg{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmd .msg.err{color:var(--err)} .cmd .msg.ok{color:var(--ok)} .cmd .msg.idle{color:var(--text-3)}
 #app[data-mode=command] .cmd{background:color-mix(in srgb,var(--m-command) 10%,transparent);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--m-command) 45%,transparent)}

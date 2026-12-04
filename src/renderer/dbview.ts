@@ -7,7 +7,7 @@ import { getCM, vim } from '@replit/codemirror-vim'
 import type { UrusApi } from '../shared/api'
 import { DEFAULT_PORT, isFileEngine, isNumericType, previewSql, quoteIdent, sortRows, type Cell, type ConnectionDto, type ConnectionInput, type Engine, type QueryResult, type SchemaTable } from '../shared/db'
 import { nestedView, treeLines, type Nested } from '../shared/nested'
-import { chipText, colWidth, filterNames, isNumCol, profileColumn, pushRecent, sparkBins, toCsv, totals, type Recent } from '../shared/dbgrid'
+import { chipText, colWidth, filterNames, isNumCol, profileColumn, pushRecent, queryName, sparkBins, toCsv, totals, type Recent } from '../shared/dbgrid'
 import { ageText, displayPath } from '../shared/format'
 import { statementAt } from '../shared/sql'
 import { icon } from './icons'
@@ -19,6 +19,7 @@ export interface DbHooks {
   mode(key: ModeKey, label: string): void
   cmd(open: boolean): void // the ex prompt of the SQL editor is open
   toast(bold: string, rest?: string): void
+  status(html: string): void // left part of the status bar while Databases is shown
 }
 
 const ENGINES: Record<Engine, { n: string; b: string; c: string }> = {
@@ -30,6 +31,8 @@ const ENGINES: Record<Engine, { n: string; b: string; c: string }> = {
 }
 
 const target = (e: Event) => e.target as HTMLElement
+// 1875 -> 1,875 for measures; ids and anything that does not read as a plain number stay as they are
+const groupDigits = (v: Cell): string => { const n = typeof v === 'number' ? v : typeof v === 'string' && /^-?d{1,15}(.d+)?$/.test(v) ? Number(v) : NaN; return Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(v) }
 
 type Schema = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; alias: string; tables: SchemaTable[] }
 const tkey = (t: SchemaTable) => (t.schema ? t.schema + '.' : '') + t.name
@@ -209,6 +212,9 @@ export class DbView {
     if (!this.open.has(id)) this.open.set(id, new Set())
     this.renderConns()
     this.renderSchema()
+    const c = this.conns.find((x) => x.id === id)
+    // file databases count fast; a server could be asked to scan a huge table, so those count only when opened
+    if (r.kind === 'ok' && c && isFileEngine(c.engine)) for (const t of r.tables.filter((x) => x.kind !== 'view').slice(0, 24)) await this.loadCount(id, t)
   }
 
   private toggleTable(name: string): void {
@@ -272,10 +278,21 @@ export class DbView {
   // ---- rendering ----
   private renderAll(): void { this.renderConns(); this.renderSchema(); this.renderGrid(); this.renderRecent() }
 
+  /** Re-send the status bar content: the shell clears it whenever the view changes. */
+  paintStatus(): void {
+    const c = this.current
+    const st = c ? this.schemas.get(c.id)?.state : undefined
+    const r = this.result
+    const conn = !c ? '<span class="it">No connection</span>'
+      : `<span class="it"><b>${esc(c.name)}</b> <span class="mut">(${ENGINES[c.engine].n})</span></span><span class="it">${st === 'ok' ? dotHTML('ready', 'Connected') + 'Connected' : st === 'loading' ? dotHTML('working', 'Connecting') + 'Connecting' : st === 'error' ? dotHTML('failed', 'Could not connect') + 'Could not connect' : dotHTML('off', 'Not connected') + 'Not connected'}</span>`
+    const res = r.kind === 'ok' ? `<span class="it t"><b class="tab">${r.rows.length.toLocaleString('en-US')}</b>${r.rows.length === 1 ? 'row' : 'rows'}</span><span class="it t"><b class="tab">${r.ms}</b>ms</span>` : r.kind === 'running' ? '<span class="it">Running</span>' : r.kind === 'error' ? '<span class="it err">Query failed</span>' : ''
+    this.hooks.status(conn + res)
+  }
+
   private renderRecent(): void {
     const now = Date.now()
     this.el.recent.innerHTML = this.recent.length === 0 ? '' : `<h3 class="dbh">Recent queries</h3>` + this.recent.slice(0, 4).map((r, i) =>
-      `<button class="rq" data-rq="${i}" title="${esc(r.sql)}"><span class="q1">${esc(r.sql.replace(/\s+/g, ' '))}</span><span class="age">${esc(ageText(r.at, now))}</span></button>`).join('')
+      `<button class="rq" data-rq="${i}" title="${esc(r.sql)}"><span class="q1">${esc(queryName(r.sql))}</span><span class="age">${esc(ageText(r.at, now))}</span></button>`).join('')
   }
 
   private renderConns(): void {
@@ -286,11 +303,13 @@ export class DbView {
         const where = isFileEngine(c.engine) ? displayPath(c.file) : c.host + (c.database ? ' / ' + c.database : '')
         const st = this.schemas.get(c.id)?.state
         const status = st === 'ok' ? dotHTML('ready', 'Connected') + 'Connected' : st === 'loading' ? dotHTML('working', 'Connecting') + 'Connecting' : st === 'error' ? dotHTML('failed', 'Could not connect') + 'Could not connect' : dotHTML('off', 'Not connected') + 'Not connected'
-        return `<div class="conn l2${c.id === this.sel ? ' on' : ''}" data-c="${esc(c.id)}" tabindex="0" role="listitem" aria-current="${c.id === this.sel}" title="${esc(c.engine === 'duckdb' || c.engine === 'sqlite' ? c.file : where)}"><span class="dbadge" style="--c:var(${T.c})" aria-hidden="true">${T.b}</span><span class="txt"><span class="nm">${esc(c.name)}</span><span class="sub st-${st ?? 'off'}">${status}<span class="eng">${T.n}</span></span></span><button class="cedit" data-ed="${esc(c.id)}" aria-label="Edit ${esc(c.name)}" ${tip('Edit connection')}>${icon('edit')}</button></div>`
+        const right = st === 'ok' ? `<span class="k-chip eng">${T.n}</span>` : `<button type="button" class="k-btn sm" ${tip(st === 'error' ? 'Try again' : 'Connect to ' + c.name)}>${st === 'loading' ? 'Connecting' : st === 'error' ? 'Retry' : 'Connect'}</button>`
+        return `<div class="conn l2${c.id === this.sel ? ' on' : ''}" data-c="${esc(c.id)}" tabindex="0" role="listitem" aria-current="${c.id === this.sel}" title="${esc(c.engine === 'duckdb' || c.engine === 'sqlite' ? c.file : where)}"><span class="dtile" aria-hidden="true">${icon('db', 20)}</span><span class="txt"><span class="nm">${esc(c.name)}</span><span class="sub st-${st ?? 'off'}">${status}</span></span>${right}<button class="cedit" data-ed="${esc(c.id)}" aria-label="Edit ${esc(c.name)}" ${tip('Edit connection')}>${icon('edit')}</button></div>`
       }).join('')
     const c = this.current
     const sc = c ? this.schemas.get(c.id) : undefined
     this.el.conn.textContent = c ? (sc?.state === 'ok' ? `${c.name} · ${sc.alias}` : c.name) : 'No connection'
+    this.paintStatus()
   }
 
   private renderSchema(): void {
@@ -344,11 +363,12 @@ export class DbView {
       const aria = (i: number) => (this.sort?.i === i ? (this.sort.d > 0 ? 'ascending' : 'descending') : 'none')
       const sums = totals(rows, numeric)
       const total = rows.length > 1 && sums.some((x) => x !== undefined)
-        ? `<tfoot><tr class="tot"><td class="rn">Total</td>${sums.map((x) => `<td class="${x === undefined ? '' : 'r'}">${x === undefined ? '' : esc(x.toLocaleString('en-US', { maximumFractionDigits: 2 }))}</td>`).join('')}</tr></tfoot>` : ''
-      sc.innerHTML = `<table style="width:${48 + widths.reduce((a, b) => a + b, 0)}px"><colgroup><col style="width:48px">${widths.map((w) => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th class="r">#</th>${r.columns.map((c, i) => `<th data-sort="${i}" tabindex="0" aria-sort="${aria(i)}" class="${numeric[i] ? 'r' : ''}${this.prof === i ? ' pf' : ''}" title="${esc(c.name + (c.type ? ' ' + c.type : ''))}"><span class="hn">${r.pks.has(c.name) ? '<span class="pkk">key</span>' : ''}${esc(c.name)}${icon('chev', 0, 'srt')}</span>${c.type ? `<small>${esc(c.type.length > 24 ? c.type.slice(0, 23) + '…' : c.type)}</small>` : ''}</th>`).join('')}</tr></thead><tbody>${rows.map((row, n) => `<tr><td class="rn">${n + 1}</td>${row.map((v, i) => this.cellHtml(v, r.columns[i]?.type ?? '', numeric[i], n, i)).join('')}</tr>`).join('')}</tbody>${total}</table>`
+        ? `<tfoot><tr class="tot"><td class="rn"${sums[0] === undefined ? ' colspan="2"' : ''}>Total</td>${sums.slice(sums[0] === undefined ? 1 : 0).map((x) => `<td class="${x === undefined ? '' : 'r'}">${x === undefined ? '' : esc(x.toLocaleString('en-US', { maximumFractionDigits: 2 }))}</td>`).join('')}</tr></tfoot>` : ''
+      sc.innerHTML = `<table style="width:${48 + widths.reduce((a, b) => a + b, 0)}px"><colgroup><col style="width:48px">${widths.map((w) => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th class="r">#</th>${r.columns.map((c, i) => `<th data-sort="${i}" tabindex="0" aria-sort="${aria(i)}" class="${numeric[i] ? 'r' : ''}${this.prof === i ? ' pf' : ''}" title="${esc(c.name + (c.type ? ' ' + c.type : ''))}"><span class="hn">${r.pks.has(c.name) ? '<span class="pkk">key</span>' : ''}${esc(c.name)}<svg class="srt" viewBox="0 0 10 14" aria-hidden="true"><path class="u" d="M5 1 1.5 5.5h7z"/><path class="d" d="M5 13 1.5 8.5h7z"/></svg></span>${c.type ? `<small>${esc(c.type.length > 24 ? c.type.slice(0, 23) + '…' : c.type)}</small>` : ''}</th>`).join('')}</tr></thead><tbody>${rows.map((row, n) => `<tr><td class="rn">${n + 1}</td>${row.map((v, i) => this.cellHtml(v, r.columns[i]?.type ?? '', numeric[i], n, i, /(^|_)id$/i.test(r.columns[i]?.name ?? ''))).join('')}</tr>`).join('')}<tr class="fill" aria-hidden="true"><td colspan="${r.columns.length + 1}"></td></tr></tbody>${total}</table>`
       ft.innerHTML = `<b>${rows.length.toLocaleString('en-US')} ${rows.length === 1 ? 'row' : 'rows'}</b><span>${r.ms} ms</span>${r.truncated ? '<span>First 1,000 rows shown</span>' : ''}<button class="k-btn sm ghost" id="db-export" ${tip('Copy the rows as CSV')}>${icon('send', 14)}Export (CSV to clipboard)</button><span class="sp"></span><span class="hint">Click a header to sort. Press ${kbdHTML('p')} to profile a column.</span>`
     }
     this.syncProfile()
+    this.paintStatus()
   }
 
   private cellText(v: Cell, type = ''): string {
@@ -361,18 +381,18 @@ export class DbView {
   // Bars for a histogram-like cell: a MAP of numbers, or a list of 5+ numbers.
   private sparkOf(v: Cell, type = ''): { h: number; tip: string }[] | null {
     const view = nestedView(v, type)
-    if (view.kind === 'bars') return view.bars.map((b) => ({ h: b.h, tip: b.key + ': ' + b.value }))
+    if (view.kind === 'bars' && view.bars.every((b) => /^-?\d+(\.\d+)?$/.test(b.key))) return view.bars.map((b) => ({ h: b.h, tip: b.key + ': ' + b.value }))
     if (Array.isArray(v) && v.length >= 5 && v.every((x) => typeof x === 'number')) return sparkBins(v as number[]).map((h, i) => ({ h, tip: String(i + 1) }))
     return null
   }
 
-  private cellHtml(v: Cell, type: string, numeric: boolean, n: number, i: number): string {
+  private cellHtml(v: Cell, type: string, numeric: boolean, n: number, i: number, isId = false): string {
     if (v === null) return '<td><span class="nul">NULL</span></td>'
     if (typeof v === 'string' && (v.includes('\n') || v.length > 240)) return `<td class="nest" data-n="${n}:${i}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Show full text">${esc(v.split('\n')[0])}</td>`
-    if (typeof v !== 'object') return `<td class="${numeric ? 'r' : ''}">${esc(v)}</td>`
+    if (typeof v !== 'object') return `<td class="${numeric ? 'r' : ''}">${esc(numeric && !isId ? groupDigits(v) : v)}</td>`
     const open = `<td class="nest" data-n="${n}:${i}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Show full value, ${Array.isArray(v) ? 'list' : 'record'}">`
     const bars = this.sparkOf(v, type)
-    if (bars) return `${open}<span class="spark" role="img" aria-label="${bars.length} values">${bars.map((b) => `<i style="height:${Math.round(b.h * 100)}%" title="${esc(b.tip)}"></i>`).join('')}</span></td>`
+    if (bars) return `${open}<span class="spark" role="img" aria-label="Histogram, ${bars.length} bars">${bars.map((b) => `<i style="height:${Math.round(b.h * 100)}%" title="${esc(b.tip)}"></i>`).join('')}</span></td>`
     return `${open}<span class="nch">${esc(chipText(v) ?? '')}</span></td>`
   }
 
@@ -382,13 +402,14 @@ export class DbView {
     if (this.prof === null || r.kind !== 'ok' || r.rows.length === 0 || this.prof >= r.columns.length) { this.prof = null; this.el.prof.hidden = true; return }
     const i = this.prof
     const col = r.columns[i]
-    const p = profileColumn(r.rows, i, col.type)
+    const p = profileColumn(r.rows, i, col.type, Math.min(12, Math.max(3, r.rows.length)))
+    const unique = p.top.length > 0 && p.top.every((t) => t.count === 1)
     const f = (v: string | null) => (v === null ? 'none' : esc(/^-?\d+(\.\d+)?$/.test(v) ? Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) : v.length > 18 ? v.slice(0, 17) + '…' : v))
     this.el.prof.hidden = false
     this.el.prof.innerHTML = `<div class="ph"><b>${esc(col.name)}</b><button class="k-x" id="prof-x" aria-label="Close profile" ${tip('Close', 'Esc')}>${icon('x', 14)}</button></div>${col.type ? `<span class="k-chip mono">${esc(col.type)}</span>` : ''}
       <div class="stats"><div><small>Nulls</small><b>${p.nulls}</b></div><div><small>Distinct</small><b>${p.distinct}</b></div><div><small>Min</small><b>${f(p.min)}</b></div><div><small>Max</small><b>${f(p.max)}</b></div></div>
       ${p.bins.length ? `<h4>Distribution</h4><div class="dist" role="img" aria-label="Distribution of ${esc(col.name)}">${p.bins.map((h) => `<i style="height:${Math.max(3, Math.round(h * 100))}%"></i>`).join('')}</div><div class="edges"><span>${f(p.min)}</span><span>${f(p.max)}</span></div>` : ''}
-      <h4>Top values</h4>${p.top.length ? p.top.map((t) => `<div class="tv"><span class="v" title="${esc(t.value)}">${esc(t.value)}</span><span class="k-meter"><i style="width:${Math.round(t.share * 100)}%"></i></span><span class="c">${t.count}</span></div>`).join('') : '<span class="k-hint">All values are NULL.</span>'}
+      <h4>Top values</h4>${unique ? '<span class="k-hint">All values unique.</span>' : p.top.length ? p.top.map((t) => `<div class="tv"><span class="v" title="${esc(t.value)}">${esc(t.value)}</span><span class="k-meter"><i style="width:${Math.round(t.share * 100)}%"></i></span><span class="c">${t.count}</span></div>`).join('') : '<span class="k-hint">All values are NULL.</span>'}
       <span class="k-hint">From the ${p.total.toLocaleString('en-US')} loaded rows.</span>`
     this.el.grid.querySelectorAll('th.pf').forEach((t) => t.classList.remove('pf'))
     this.el.grid.querySelector(`th[data-sort="${i}"]`)?.classList.add('pf')

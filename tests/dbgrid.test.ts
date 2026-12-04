@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chipText, colWidth, filterNames, profileColumn, pushRecent, sparkBins, toCsv, totals } from '../src/shared/dbgrid'
+import { chipText, colWidth, filterNames, profileColumn, pushRecent, queryName, sparkBins, toCsv, totals } from '../src/shared/dbgrid'
 
 describe('chipText', () => {
   it('lists, structs, maps, scalars', () => {
@@ -60,5 +60,15 @@ describe('filterNames / pushRecent', () => {
     expect(l.map((r) => r.sql)).toEqual(['a', 'b'])
     expect(pushRecent(l, '  ', 4)).toBe(l)
     expect(pushRecent(l, 'c', 5, 2)).toHaveLength(2)
+  })
+})
+
+describe('queryName', () => {
+  it('names by table, group column and comment', () => {
+    expect(queryName('select c.country, count(*) as orders from orders o join customers c on 1=1 group by 1 order by 2')).toBe('Orders by country')
+    expect(queryName('SELECT * FROM main.orders LIMIT 100')).toBe('Rows of orders')
+    expect(queryName('select count(*) from orders')).toBe('Count of orders')
+    expect(queryName('-- Top customers\nselect 1')).toBe('Top customers')
+    expect(queryName('select 1')).toBe('select 1')
   })
 })
