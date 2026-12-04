@@ -1,8 +1,7 @@
 import type { McpSettingsDto, UrusApi } from '../shared/api'
 import { esc } from '../shared/markdown'
 import { icon } from './icons'
-
-const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex="0"]'
+import { trapTab } from './kit'
 
 // Settings dialog (gear in the top bar): how Claude signs in, and the budgets. Urus never reads or stores a Claude login.
 export async function openClaudeSettings(api: UrusApi, inProject: boolean, onSaved: () => void): Promise<void> {
@@ -35,11 +34,7 @@ export async function openClaudeSettings(api: UrusApi, inProject: boolean, onSav
   const close = () => { scrim.remove(); document.removeEventListener('keydown', keys, true); if (back?.isConnected) back.focus() }
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return }
-    if (e.key !== 'Tab') return
-    const f = [...scrim.querySelectorAll<HTMLElement>(FOCUSABLE)]
-    if (!f.length) return
-    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus() }
-    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus() }
+    trapTab(e, scrim)
   }
   document.addEventListener('keydown', keys, true)
   scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) close() })

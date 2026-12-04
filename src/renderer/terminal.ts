@@ -1,4 +1,5 @@
 import { Terminal } from '@xterm/xterm'
+import { showToast, tip } from './kit'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { UrusApi } from '../shared/api'
@@ -32,8 +33,8 @@ export class TermPanel {
     this.el.hidden = true
     this.el.innerHTML = `
       <header>${icon('term', 16)}<span class="tt">Terminal</span><span class="dim"></span><span class="sp"></span>
-        <button class="smallbtn" id="t-run" title="Run selection: select lines with v or V, then Ctrl-J" aria-label="Run selection">${icon('send', 14)}<span class="rl">Run selection <kbd>Ctrl-J</kbd></span></button>
-        <button class="smallbtn" id="t-close" aria-label="Close terminal" title="Close terminal (:term)">${icon('x', 14)}</button></header>
+        <button class="smallbtn" id="t-run" ${tip('Run selection', 'Ctrl J')} aria-label="Run selection">${icon('send', 14)}<span class="rl">Run selection <kbd>Ctrl-J</kbd></span></button>
+        <button class="smallbtn" id="t-close" aria-label="Close terminal" ${tip('Close terminal', ':term')}>${icon('x', 14)}</button></header>
       <div class="xt"></div>`
     this.splitEl = document.createElement('div')
     this.splitEl.className = 'vsplit'
@@ -193,12 +194,5 @@ export function flashLines(view: EditorView, lineStarts: number[]): void {
 }
 
 export function toast(bold: string, rest = ''): void {
-  const t = document.createElement('div')
-  t.className = 'toast'
-  t.setAttribute('role', 'status')
-  t.innerHTML = `${icon('send', 16)}<span><b></b><span class="r"></span></span>`
-  t.querySelector('b')!.textContent = bold
-  t.querySelector('.r')!.textContent = rest
-  document.body.append(t)
-  setTimeout(() => t.remove(), 2700)
+  showToast({ lead: bold, text: rest })
 }

@@ -2,6 +2,8 @@ import type { UrusApi } from '../shared/api'
 import type { StripRow } from '../shared/board'
 import { slugify, type CreateKind, type Layout, type LayoutOp, type LayoutResult, type ProjectInfo, type ProjectsState, type Shelf, type Strip } from '../shared/projects'
 import { icon } from './icons'
+import { displayPath } from '../shared/format'
+import { selectHTML, selectValue, showToast, trapTab } from './kit'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const colorOf = (slug: string) => {
@@ -184,7 +186,7 @@ export class HomeView {
         <button class="pib" type="button" data-act="shmenu" data-id="${esc(sh.id)}" aria-label="Shelf actions for ${esc(sh.name)}" aria-haspopup="menu" aria-expanded="false">${icon('more', 18)}</button></div>${body}<div class="hm-plank"></div></section>`
     }).join('')
     if (st.projects.length === 0 && !q) {
-      this.body.innerHTML = `<div class="hm-big"><h2>No projects yet</h2><p>A project is a folder inside ${esc(st.root)} with its own window, its own terminal and its own search. Start with a blank folder, a git address or a folder you already have.</p><button class="pbtn pri" type="button" data-act="newproject">${icon('plus', 14)}New project</button></div>`
+      this.body.innerHTML = `<div class="hm-big"><h2>No projects yet</h2><p>A project is a folder inside <span title="${esc(st.root)}">${esc(displayPath(st.root))}</span> with its own window, its own terminal and its own search. Start with a blank folder, a git address or a folder you already have.</p><button class="pbtn pri" type="button" data-act="newproject">${icon('plus', 14)}New project</button></div>`
     } else {
       this.body.innerHTML = parts || `<div class="hm-big"><h2>No project matches "${esc(this.q)}"</h2><p>Search looks at project names. Press <kbd>Esc</kbd> in the search field to clear it.</p></div>`
     }
@@ -210,17 +212,7 @@ export class HomeView {
 
   // ---- state changes, each with a way back ----
   private say(text: string, undo?: () => Promise<void>): void {
-    this.live.textContent = ''
-    this.live.textContent = text
-    document.querySelectorAll('.hm-toast').forEach((t) => t.remove())
-    clearTimeout(this.toastTimer)
-    const t = document.createElement('div')
-    t.className = 'hm-toast'
-    t.innerHTML = `<span></span>${undo ? '<button type="button">Undo</button>' : ''}`
-    t.querySelector('span')!.textContent = text
-    t.querySelector('button')?.addEventListener('click', () => { t.remove(); void undo!() })
-    document.body.append(t)
-    this.toastTimer = setTimeout(() => t.remove(), 6500)
+    showToast({ text, undo: undo && (() => void undo()), ms: 6500 })
   }
 
   private async apply(op: LayoutOp, o: { rename?: boolean; done?: (r: Extract<LayoutResult, { kind: 'ok' }>) => string; focus?: string } = {}): Promise<boolean> {
@@ -440,16 +432,12 @@ export class HomeView {
   }
 
   private trap(e: KeyboardEvent): void {
-    const f = [...(this.overlay?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((x) => x.offsetParent !== null)
-    if (!f.length) return
-    const [a, b] = [f[0], f[f.length - 1]]
-    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); b.focus() }
-    else if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus() }
+    if (this.overlay) trapTab(e, this.overlay)
   }
 
   private confirmDelete(p: ProjectInfo): void {
     const s = this.openOverlay(`<h2>Move ${esc(p.name)} to the Recycle Bin?</h2>
-      <p class="pmut">The folder <span class="mono">${esc(this.state!.root)}\\${esc(p.slug)}</span> and everything in it goes to the Recycle Bin. You can restore it from there.</p>
+      <p class="pmut">The folder <span class="mono" title="${esc(this.state!.root)}\\${esc(p.slug)}">${esc(displayPath(`${this.state!.root}\\${p.slug}`))}</span> and everything in it goes to the Recycle Bin. You can restore it from there.</p>
       <p class="hm-err" role="alert"></p>
       <div class="hm-acts"><span class="pgrow"></span><button class="pbtn" type="button" data-first data-close>Keep project</button><button class="pbtn danger" type="button" id="del-ok">${icon('trash', 16)}Move to the Recycle Bin</button></div>`, 'Delete project')
     s.querySelector('[data-close]')!.addEventListener('click', () => this.closeOverlay())
@@ -473,13 +461,13 @@ export class HomeView {
     const taken = new Set(st.projects.map((p) => p.slug))
     const s = this.openOverlay(`<div class="hm-acts"><h2>New project</h2><span class="pgrow"></span><button class="pib" type="button" data-close aria-label="Close">${icon('x', 16)}</button></div>
       <label class="hm-f">Name<input class="pin" id="np-n" data-first placeholder="My cool app" autocomplete="off" spellcheck="false" aria-describedby="np-e" maxlength="80"></label>
-      <div class="hm-where">${icon('folder', 18)}<div><div class="pmut3" style="font-size:var(--t-xs)">It will live in</div><div class="path" id="np-p">${esc(st.root)}\\</div></div></div>
+      <div class="hm-where">${icon('folder', 18)}<div><div class="pmut3" style="font-size:var(--t-xs)">It will live in</div><div class="path" id="np-p" title="${esc(st.root)}">${esc(displayPath(st.root))}/</div></div></div>
       <div class="hm-f" id="np-tl">Start from<div class="hm-opts" role="radiogroup" aria-labelledby="np-tl">
         <label class="hm-opt"><input type="radio" name="tpl" value="blank" checked><span><b>Blank folder</b><span>An empty folder with a short CLAUDE.md and git ready.</span></span></label>
         <label class="hm-opt"><input type="radio" name="tpl" value="git"><span><b>From a git address</b><span>Clones a repository into the folder.</span></span></label>
         <label class="hm-opt"><input type="radio" name="tpl" value="folder"><span><b>From a folder I have</b><span>Moves it into the projects folder after you confirm. It is never copied.</span></span></label></div></div>
       <div class="hm-f" id="np-src" hidden><span id="np-sl">Address</span><div class="hm-acts"><input class="pin" id="np-x" aria-labelledby="np-sl" autocomplete="off" spellcheck="false"><button class="pbtn" type="button" id="np-pick" hidden>Choose folder…</button></div></div>
-      <label class="hm-f">Shelf<select class="pin" id="np-s">${shelves.map((x: Shelf) => `<option value="${esc(x.id)}" ${x.id === st.layout.default ? 'selected' : ''}>${esc(x.name)}${x.id === st.layout.default ? ' (default)' : ''}</option>`).join('')}</select></label>
+      <div class="hm-f">Shelf${selectHTML({ id: 'np-s', label: 'Shelf', value: st.layout.default, options: shelves.map((x: Shelf) => ({ value: x.id, label: x.name + (x.id === st.layout.default ? ' (default)' : '') })) })}</div>
       <p class="hm-err" id="np-e" role="alert"></p>
       <div class="hm-acts"><span class="pgrow"></span><button class="pbtn" type="button" data-close>Cancel</button><button class="pbtn pri" type="button" id="np-ok" disabled>Create and open</button></div>`, 'New project')
     const $ = <T extends HTMLElement>(sel: string) => s.querySelector<T>(sel)!
@@ -490,7 +478,8 @@ export class HomeView {
     const kind = (): CreateKind => s.querySelector<HTMLInputElement>('input[name=tpl]:checked')!.value as CreateKind
     const check = () => {
       const sl = slugify(name.value)
-      $('#np-p').textContent = `${st.root}\\${sl}`
+      $('#np-p').textContent = displayPath(`${st.root}\\${sl}`)
+      $('#np-p').title = `${st.root}\\${sl}`
       const bad = !name.value.trim() ? '' : !sl ? 'Use at least one letter or number.' : taken.has(sl) ? `A folder named ${sl} already exists. Pick another name.` : sl === 'home' ? '"home" is reserved.' : ''
       err.textContent = bad
       ok.disabled = !sl || !!bad || (kind() !== 'blank' && !src.value.trim())
@@ -517,12 +506,12 @@ export class HomeView {
       if (ok.disabled) return
       ok.disabled = true
       err.textContent = ''
-      const r = await this.api.projectCreate({ name: name.value, kind: kind(), source: src.value, shelf: $<HTMLSelectElement>('#np-s').value })
+      const r = await this.api.projectCreate({ name: name.value, kind: kind(), source: src.value, shelf: selectValue($('#np-s')) })
       if (r.kind === 'error') { err.textContent = r.message; ok.disabled = false; return }
       if (r.kind === 'cancelled') { err.textContent = 'Nothing was moved.'; ok.disabled = false; return }
       this.closeOverlay()
       await this.refresh()
-      this.say(r.notes.length ? `Created ${r.slug}. ${r.notes.join(' ')}` : `Created ${st.root}\\${r.slug}`)
+      this.say(r.notes.length ? `Created ${r.slug}. ${r.notes.join(' ')}` : `Created ${displayPath(`${st.root}\\${r.slug}`)}`)
       void this.open(r.slug)
     }
     ok.addEventListener('click', () => void go())

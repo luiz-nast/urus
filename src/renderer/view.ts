@@ -3,6 +3,8 @@ import { EditorState, Prec, type Extension } from '@codemirror/state'
 import { getCM, vim } from '@replit/codemirror-vim'
 import { tabName, type App, type EditorHost } from './app'
 import { icon } from './icons'
+import { tip } from './kit'
+import { displayPath } from '../shared/format'
 import { openPicker } from './picker'
 import { colorOf, Tree } from './tree'
 import type { Tab } from './tabs'
@@ -99,7 +101,7 @@ export class View implements EditorHost, NavHost {
           <button role="tab" id="nav-db" aria-selected="false">${icon('db')}Databases</button>
         </div>
         <div class="grow"></div>
-        <button class="gearbtn" id="open-settings" title="Settings: how Claude signs in, budgets" aria-label="Settings">${icon('gear', 18)}</button>
+        <button class="gearbtn" id="open-settings" ${tip('Settings')} aria-label="Settings">${icon('gear', 18)}</button>
         <div class="seg themeseg" role="group" aria-label="Theme">
           <button id="th-dark" aria-pressed="true" title="Dark theme (:set background=dark)">${icon('moon')}Dark</button>
           <button id="th-light" aria-pressed="false" title="Light theme (:set background=light)">${icon('sun')}Light</button>
@@ -110,16 +112,16 @@ export class View implements EditorHost, NavHost {
         : '<main id="v-home"></main>'}
       <main class="editor-view" id="v-editor" hidden>
         <nav class="rail" aria-label="Tools">
-          <button id="r-tree" aria-pressed="true" title="File tree (:Lex)" aria-label="File tree">${icon('tree')}</button>
-          <button id="r-netrw" aria-pressed="false" title="Directory buffer (:Ex, -)" aria-label="Directory buffer">${icon('list')}</button>
-          <button id="r-pick" title="Go to file (Ctrl-O)" aria-label="Go to file">${icon('search')}</button>
-          <button id="r-term" aria-pressed="false" title="Terminal (:term, Ctrl-J)" aria-label="Terminal">${icon('term')}</button>
+          <button id="r-tree" aria-pressed="true" ${tip('File tree', ':Lex')} aria-label="File tree">${icon('tree')}</button>
+          <button id="r-netrw" aria-pressed="false" ${tip('Directory buffer', ':Ex')} aria-label="Directory buffer">${icon('list')}</button>
+          <button id="r-pick" ${tip('Go to file', 'Ctrl O')} aria-label="Go to file">${icon('search')}</button>
+          <button id="r-term" aria-pressed="false" ${tip('Terminal', 'Ctrl J')} aria-label="Terminal">${icon('term')}</button>
         </nav>
         <aside class="tree" id="tree" aria-label="Files">
           <div class="side-h"><div class="nseg" role="group" aria-label="File navigation">
             <button id="sg-tree" aria-pressed="true">${icon('tree')}Tree</button>
             <button id="sg-netrw" aria-pressed="false" title="Directory buffer (:Ex)">${icon('list')}Netrw</button></div></div>
-          <div class="proj"><span class="pn"></span><button id="open-folder" title="Open folder" aria-label="Open folder">${icon('folder', 16)}</button></div>
+          <div class="proj"><span class="pn"></span><button id="open-folder" ${tip('Open folder')} aria-label="Open folder">${icon('folder', 16)}</button></div>
           <div class="list" role="tree" aria-label="Files"></div>
           <div class="tip" id="tip"><p><b>Tip.</b> Press <kbd>-</kbd> in any buffer to open its folder as a netrw listing.</p><button id="tip-x" aria-label="Dismiss tip">${icon('x', 14)}</button></div>
         </aside>
@@ -396,11 +398,17 @@ export class View implements EditorHost, NavHost {
     this.root.querySelector('.pchip .nm')!.textContent = name
   }
 
+  // folders show as ~ paths; the full path is the tooltip
+  private setHomeStat(label: string, path: string): void {
+    this.homeStat.textContent = label + (path ? displayPath(path) : '')
+    this.homeStat.title = path
+  }
+
   setWorkspace(root: string): void {
     this.app.workspace = root
     this.projName.textContent = baseName(root.replace(/[\\/]+$/, '')) || root
     this.projName.title = root
-    if (this.project) this.homeStat.textContent = 'Project folder: ' + root
+    if (this.project) this.setHomeStat('Project folder: ', root)
     void this.tree.setRoot(root)
   }
 
@@ -416,8 +424,8 @@ export class View implements EditorHost, NavHost {
     if (v === 'editor') { this.setMode(...this.edMode); this.view.requestMeasure(); if (this.app) this.view.focus() }
     else if (v === 'db') void this.db.activate()
     else if (this.sessions) void this.sessions.activate()
-    else void this.home?.activate().then(() => { this.homeStat.textContent = 'Projects folder: ' + (this.home?.root ?? '') })
-    if (v === 'home' && this.project) this.homeStat.textContent = 'Project folder: ' + (this.app?.workspace ?? '')
+    else void this.home?.activate().then(() => { this.setHomeStat('Projects folder: ', this.home?.root ?? '') })
+    if (v === 'home' && this.project) this.setHomeStat('Project folder: ', this.app?.workspace ?? '')
   }
 
   private baseExt(): Extension[] { return [vim(), basicSetup, urusTheme, flashExt] }
@@ -617,7 +625,9 @@ export class View implements EditorHost, NavHost {
       this.pathEl.replaceChildren()
       const nm = document.createElement('b')
       nm.className = 'nm'
-      nm.textContent = netrw ? `netrw / ${active.dir}` : active.path ?? '[No Name]'
+      const shown = (p: string): string => displayPath(p, { project: this.app.workspace })
+      nm.textContent = netrw ? `netrw / ${shown(active.dir)}` : active.path ? shown(active.path) : '[No Name]'
+      nm.title = netrw ? active.dir : active.path ?? ''
       this.pathEl.append(nm)
       if (active.dirty) this.pathEl.insertAdjacentHTML('beforeend', '<span class="mod" title="Unsaved changes"></span><span class="unsaved">unsaved</span>')
       this.view.dom.hidden = false

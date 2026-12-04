@@ -68,9 +68,11 @@ screen('home-projects', async ({ app, theme }) => {
 })
 screen('home-new-project', async ({ app, theme }) => {
   const p = app.home
+  await click(p, '#nav-home'); await waitFor(p, '#hm-new')
   await click(p, '#hm-new'); await waitFor(p, '.hm-modal'); await type(p, 'Weekend scraper')
-  await shot(p, 'home-new-project', theme, 'New project dialog with a name typed')
-  await press(p, 'Escape')
+  await click(p, '#np-s'); await waitFor(p, '.k-pop')
+  await shot(p, 'home-new-project', theme, 'New project dialog with a name typed and the kit Shelf select open')
+  await press(p, 'Escape'); await press(p, 'Escape')
 })
 screen('home-shelf-menu', async ({ app, theme }) => {
   const p = app.home
@@ -139,6 +141,36 @@ screen('databases', async ({ app, theme }) => {
   await waitFor(p, '#gridsc td', 15000)
   await press(p, 'Escape'); await press(p, '0') // scroll the long query back to its start
   await shot(p, 'databases', theme, 'Databases: DuckDB connection, schema tree, SQL editor and a result grid with list, struct and histogram cells')
+})
+
+// House kit (the kit sheet opens through a window event; see src/renderer/kitdemo.ts) ----
+screen('kit', async ({ app, theme }) => {
+  const p = app.home
+  await p.evaluate(() => window.dispatchEvent(new Event('urus:kit'))); await waitFor(p, '.k-dlg .ava')
+  await settle(p, 300)
+  await shot(p, 'kit', theme, 'House kit sheet: avatars, buttons, select, segmented, switch, chips, dot, cost, empty, lamps')
+})
+screen('kit-select', async ({ app, theme }) => {
+  const p = app.home
+  await p.focus('#kd-sel'); await press(p, 'ArrowDown'); await waitFor(p, '.k-pop'); await press(p, 'ArrowDown')
+  await shot(p, 'kit-select', theme, 'Popover select open with a disabled row that says why; second row active')
+  await press(p, 'Escape'); await settle(p, 100)
+  const open = await p.$('.k-pop'); if (open) throw new Error('select did not close on Esc')
+  if (!(await p.$('.k-dlg'))) throw new Error('Esc closed the dialog instead of the select')
+})
+screen('kit-tooltip', async ({ app, theme }) => {
+  const p = app.home
+  const b = await p.waitForSelector('.k-dlg [data-tip]'); const r = await b.boundingBox()
+  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await waitFor(p, '.k-tip')
+  await shot(p, 'kit-tooltip', theme, 'Tooltip with chord kbd over an icon button')
+  await p.mouse.move(5, 5)
+})
+screen('kit-drawer', async ({ app, theme }) => {
+  const p = app.home
+  await click(p, '#kd-undo'); await click(p, '#kd-drw'); await waitFor(p, '.k-drw')
+  await shot(p, 'kit-drawer', theme, 'Drawer over the kit dialog, toast with Undo behind')
+  await press(p, 'Escape'); await press(p, 'Escape'); await settle(p, 150)
+  if (await p.$('.k-scrim')) throw new Error('overlays did not close')
 })
 
 // Project window ------------------------------------------------------------

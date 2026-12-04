@@ -1,0 +1,63 @@
+:root{
+  --ink-0:#0a0b1a; --ink-1:#0f1126; --ink-2:#151833; --ink-3:#1c2043; --ink-4:#2a2f5c;
+  --text:#eceeff; --text-2:#a7acd6; --text-3:#8a90c0;
+  --peri:#93a6ff; --mint:#74e6c0; --apricot:#ffb987; --rose:#ff91b4; --butter:#ffdb8a; --sky:#82cbff; --coral:#ff7a8a;
+  --on-accent:#14163a; --on-mode:#14163a; --m-command:var(--butter);
+  --wash-1:color-mix(in srgb,var(--peri) 17%,transparent); --wash-2:color-mix(in srgb,var(--apricot) 9%,transparent); --wash-3:color-mix(in srgb,var(--mint) 7%,transparent);
+  --shadow-ink:var(--ink-0); --deep:var(--ink-0); --mask-on:#fff; --mask-off:#000;
+  --s-key:#ff9fbd; --s-str:#8febc8; --s-num:#ffc891; --s-com:#a3abdf; --sel-a:22%; --s-fn:#a4b4ff; --s-prop:#85cdff; --s-head:#ffd9a8;
+  --ic-bg1:#2d3274; --ic-bg2:#0e0f2e; --ic-horn1:#ffc994; --ic-horn2:#ff8db0; --ic-face:#fff2e8; --ic-cursor:#1b1d46;
+  --line:color-mix(in srgb, var(--text) 8%, transparent);
+  --line-2:color-mix(in srgb, var(--text) 14%, transparent);
+  --line-ctl:color-mix(in srgb, var(--text) 38%, transparent);
+  --glass:color-mix(in srgb, var(--ink-2) 72%, transparent);
+  --glass-2:color-mix(in srgb, var(--ink-3) 60%, transparent);
+  --hover:color-mix(in srgb, var(--text) 7%, transparent);
+  --shadow:0 24px 60px -18px color-mix(in srgb, var(--shadow-ink) 90%, transparent), 0 4px 14px -4px color-mix(in srgb, var(--shadow-ink) 70%, transparent);
+  --shadow-sm:0 6px 18px -8px color-mix(in srgb, var(--shadow-ink) 85%, transparent);
+  --font-ui:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --font-mono:"Cascadia Code","Cascadia Mono",Consolas,monospace;
+  --t-xs:12px; --t-sm:13px; --t-md:14px; --t-lg:16px; --t-xl:20px; --t-2xl:28px;
+  --r-sm:8px; --r-md:12px; --r-lg:18px; --lh:24px; --gut:56px; --ed-fs:14px;
+  /* round 3, team A "living studio" + C's elevation ladder */
+  --ink-5:#222752; --white:#ffffff; --lilac:#c9a7ff;
+  --ag-brain:#c9a7ff; --ag-builder:#7cc7ff; --ag-reviewer:#b5e48c; --ag-scout:#ff9ec7;
+  --face-ink:#14163a; --hat:var(--butter); --skin-shade:color-mix(in srgb,var(--face-ink) 14%,transparent);
+  --wait:var(--apricot); --ok:var(--mint); --err:var(--coral); --focus:var(--peri); --tint:16%; --glow-a:62%;
+  --page:var(--ink-0); --s1:var(--ink-2); --s2:var(--ink-3); --s3:var(--ink-5); --s-warm:color-mix(in srgb,var(--ink-2) 88%,var(--apricot));
+  --scrim:color-mix(in srgb,var(--ink-0) 62%,transparent);
+  --e1:0 1px 2px color-mix(in srgb,var(--shadow-ink) 40%,transparent); --e2:0 8px 24px color-mix(in srgb,var(--shadow-ink) 53%,transparent); --e3:0 24px 64px color-mix(in srgb,var(--shadow-ink) 62%,transparent);
+  --g1:rgba(22,26,61,.58); --g2:rgba(32,38,90,.74); --g3:rgba(44,51,118,.94);
+  --rim-a:rgba(255,255,255,.38); --rim-b:rgba(147,166,255,.22); --rim-line:rgba(255,255,255,.1);
+  --sp-atlas:var(--apricot); --sp-billing:var(--butter); --sp-wh:var(--peri); --sp-dot:var(--rose); --sp-recipe:var(--mint); --sp-pixel:var(--sky); --sp-hn:var(--lilac);
+  --col-bg:color-mix(in srgb,var(--ink-1) 55%,transparent); --wall:color-mix(in srgb,var(--ink-3) 78%,var(--ink-1)); --wall-2:color-mix(in srgb,var(--ink-4) 55%,var(--ink-2)); --flr:color-mix(in srgb,var(--ink-3) 93%,var(--apricot));
+  --sky-top:var(--ink-0); --sky-bot:color-mix(in srgb,var(--sp-atlas) 58%,var(--ink-3)); --sky-fx:color-mix(in srgb,var(--ink-1) 80%,var(--sky-bot));
+  --desk-top:color-mix(in srgb,var(--ink-4) 70%,var(--apricot)); --desk-fr:color-mix(in srgb,var(--ink-3) 70%,var(--apricot)); --board:#f4efe6; --board-ink:#2a2443;
+  --plank:var(--line-2); --t-bg:var(--ink-0); --t-ink:var(--text); --t-dim:var(--text-3); --t-ok:var(--mint); --t-er:var(--coral);
+  --d1:120ms; --d2:240ms; --d3:320ms; --out:cubic-bezier(0,0,.2,1); --in:cubic-bezier(.4,0,1,1); --inout:cubic-bezier(.4,0,.2,1);
+  color-scheme:dark;
+  --mode:var(--peri); --mode-on:var(--on-mode);
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+/* light twin: Soft Glass pastel tokens (lavender, peach, mint wash; white frosted cards; plum terminal). Mode fills are deep so cream text passes AA; Calm Night keeps pale fills with ink text. */
+:root[data-theme=light]{
+  color-scheme:light;
+  --ink-0:#ece5ff; --ink-1:#fcfaff; --ink-2:#fefcff; --ink-3:#f3eeff; --ink-4:#ddd4f7;
+  --text:#2a2443; --text-2:#4d4770; --text-3:#5f5982;
+  --peri:#6d4ee6; --mint:#0a6f52; --apricot:#a63e12; --rose:#c42a7c; --butter:#8a5600; --sky:#1f6fc0; --coral:#b02358;
+  --on-accent:#fffaf3; --on-mode:#fffaf3; --m-command:#1f6fc0;
+  --s-key:#6f35cc; --s-str:#0a6b4f; --s-num:#983c06; --s-com:#5f5985; --s-fn:#1f55b0; --s-prop:#4f4a74; --s-head:#7d4d00; --sel-a:16%;
+  --wash-1:#e4d9ff; --wash-2:#ffe6d6; --wash-3:#d9f6e8;
+  --shadow-ink:#50389a; --deep:#2a2443;
+  --t-bg:#2b2446; --t-ink:#efeafe; --t-dim:#b9b1dc; --t-ok:#7fe3be; --t-er:#ff8db3; --t-line:#4a4170;
+  --ink-5:#ffffff; --lilac:#7a55d6; --tint:12%; --glow-a:0%;
+  --ag-brain:#7a55d6; --ag-builder:#1f78b8; --ag-reviewer:#4a7a1e; --ag-scout:#b8346f;
+  --face-ink:#2a2443; --hat:#ffd27a;
+  --s1:color-mix(in srgb,var(--ink-2) 72%,transparent); --s2:var(--ink-3); --s3:var(--white); --s-warm:#fff3ea;
+  --line:#ddd4f7; --line-2:#cdc2f0; --line-ctl:#7d759f; --hover:color-mix(in srgb,var(--text) 6%,transparent);
+  --scrim:color-mix(in srgb,var(--text) 35%,transparent);
+  --e1:0 1px 2px color-mix(in srgb,var(--shadow-ink) 14%,transparent); --e2:0 8px 24px color-mix(in srgb,var(--shadow-ink) 18%,transparent); --e3:0 24px 64px color-mix(in srgb,var(--shadow-ink) 26%,transparent);
+  --g1:rgba(254,252,255,.55); --g2:rgba(254,252,255,.78); --g3:rgba(255,255,255,.96);
+  --rim-a:rgba(255,255,255,.95); --rim-b:rgba(221,212,247,.7); --rim-line:#ddd4f7;
+  --col-bg:#f3eeff; --wall:#e9e0fb; --wall-2:#ddd2f6; --flr:#f4e6d8; --sky-top:#bfdcff; --sky-bot:#ffd9bf; --sky-fx:#b8a8e8; --desk-top:#efcfae; --desk-fr:#dcb28b; --sp-billing:#a8670a; --plank:#d3c8f1;
+}
