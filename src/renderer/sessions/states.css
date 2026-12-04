@@ -1,2 +1,94 @@
 /* Small state components: first run, check failed, conflict, discard confirm, restart notice, errors, empty and skeleton.
-   Owned by one builder; see the brief in the S2 plan. Tokens only, prefix sx-. */
+   Tokens only, prefix sx-. Dialog bodies (.sx-dlg) live outside .sx, so they do not depend on it. */
+
+/* ---- first run ---- */
+.sx-first{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:12px;align-items:start;max-width:1040px;width:100%;margin:0 auto}
+@media (max-width:860px){.sx-first{grid-template-columns:minmax(0,1fr)}}
+.sx-first-main{display:flex;flex-direction:column;gap:14px;padding:20px 22px}
+.sx-first-main h2{font-size:var(--t-xl)}
+.sx-first-main p{margin:0;max-width:60ch;line-height:1.5}
+.sx-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.sx-mode{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:64px;padding:8px 12px;text-align:left;border-radius:var(--r-md);border:1px solid var(--line-ctl);background:var(--s2);color:var(--text-2);transition:border-color var(--d1),background-color var(--d1)}
+.sx-mode b{color:var(--text)}
+.sx-mode span{font-size:var(--t-xs);line-height:1.4}
+.sx-mode:hover{border-color:var(--peri);background:var(--hover)}
+.sx-setup{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.sx-setup-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px}
+.sx-setup-row+.sx-setup-row{border-top:1px solid var(--line)}
+.sx-setup-row .ico{flex:none;display:grid;place-items:center;width:24px;height:24px;color:var(--ok)}
+.sx-setup-row[data-ok=warn] .ico{color:var(--butter)}
+.sx-setup-row .sx-grow{display:flex;flex-direction:column;gap:2px}
+.sx-setup-row .sx-grow .dim{font-size:var(--t-sm)}
+.sx-setup-row .k-btn{flex:none}
+.sx-first-go{padding-top:2px}
+.sx-first-how{display:flex;flex-direction:column;gap:12px}
+.sx-first-how ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.sx-first-how li{display:flex;gap:12px;align-items:flex-start}
+.sx-first-how li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sx-first-how li .dim{font-size:var(--t-sm);line-height:1.4}
+.sx-first-how p{margin:0;font-size:var(--t-sm);line-height:1.5}
+
+/* ---- check failed and conflict panels: one coral frame, three actions each with a sentence ---- */
+.sx-fail,.sx-conf{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border-radius:var(--r-lg);background:var(--s1);border:1px solid var(--err)}
+.sx-fail h3,.sx-conf h3{font-size:var(--t-lg)}
+.sx-conf>header>.i{color:var(--err);flex:none}
+.cf-cause,.cx-lead{margin:0;line-height:1.5;max-width:72ch}
+.cf-cause code{font-family:var(--font-mono);padding:1px 6px;border-radius:var(--r-sm);background:var(--s2)}
+.cf-tries{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.cf-tries li{display:flex;align-items:center;gap:12px;min-height:36px;padding:4px 12px;font-size:var(--t-sm)}
+.cf-tries li+li{border-top:1px solid var(--line)}
+.cf-tries li b{flex:none;width:44px}
+.cf-tries li .sx-grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);font-family:var(--font-mono)}
+.cf-say{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--r-md);background:var(--s2)}
+.cf-say>div{min-width:0}
+.cf-say p{margin:2px 0 0;line-height:1.5;color:var(--text-2);overflow-wrap:anywhere}
+.cf-out summary{display:inline-flex;align-items:center;min-height:24px;cursor:pointer;color:var(--peri);text-decoration:underline;text-underline-offset:2px}
+.cf-out pre{margin:8px 0 0;padding:10px 12px;max-height:220px;overflow:auto;border-radius:var(--r-md);background:var(--s2);font-size:var(--t-xs);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.cf-acts,.cx-acts{display:flex;flex-direction:column;gap:8px}
+.cf-act{display:grid;grid-template-columns:minmax(210px,auto) minmax(0,1fr);gap:6px 14px;align-items:center}
+.cf-act .k-btn{justify-self:start;min-width:210px;justify-content:space-between}
+.cf-act .dim{font-size:var(--t-sm);line-height:1.45}
+@media (max-width:760px){.cf-act{grid-template-columns:minmax(0,1fr)}}
+.cf-form{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--r-md);border:1px solid var(--line-ctl);background:var(--s2)}
+.cf-form label{font-weight:600}
+.cf-form .sx-field{background:var(--s1)}
+.cf-form .dim{font-size:var(--t-sm)}
+.cx-files{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.cx-files li{display:flex;align-items:center;gap:12px;min-height:40px;padding:4px 12px;font-size:var(--t-sm)}
+.cx-files li+li{border-top:1px solid var(--line)}
+.cx-files .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cx-lead b{color:var(--text)}
+.sx-fail kbd,.sx-conf kbd{margin-left:6px}
+
+/* ---- dialogs (outside .sx) ---- */
+.sx-dlg{display:flex;flex-direction:column;gap:10px}
+.sx-dlg p{margin:0;line-height:1.5}
+.sx-dlg .mono{font-family:var(--font-mono)}
+.sx-dlg .dim{color:var(--text-3)}
+
+/* ---- restart notice ---- */
+.sx-restart{display:flex;gap:8px;align-items:flex-start;margin:0;padding:8px 12px;border-radius:var(--r-md);background:color-mix(in srgb,var(--butter) 12%,transparent);color:var(--text-2);font-size:var(--t-sm);line-height:1.45}
+.sx-restart .i{flex:none;margin-top:2px;color:var(--butter)}
+
+/* ---- board error, empty filter ---- */
+.sx-boarderr{margin:auto}
+.sx-boarderr>.i{color:var(--butter)}
+.sx-boarderr .k-btn{margin-top:4px}
+.sx-calm h3{font-size:var(--t-lg)}
+
+/* ---- skeletons: shapes of what will come, no motion needed (the kit shimmer stops under reduced motion) ---- */
+.sx-skel{display:flex;flex-direction:column;gap:10px;width:100%}
+.sx-skel .k-skel{height:12px}
+.sx-skel .k-skel.tall{height:16px}
+.sx-skel .k-skel.sub{height:10px;margin-top:8px}
+.sx-skel .k-skel.btn{height:26px;border-radius:var(--r-sm)}
+.sx-skel .k-skel.pill{height:22px;border-radius:999px}
+.sx-skel .k-skel.dot{width:20px;height:20px;border-radius:50%;flex:none}
+.sx-skel .k-skel.w6{width:6%} .sx-skel .k-skel.w10{width:10%} .sx-skel .k-skel.w20{width:20%} .sx-skel .k-skel.w25{width:25%} .sx-skel .k-skel.w30{width:30%} .sx-skel .k-skel.w35{width:35%}
+.sx-skel .k-skel.w40{width:40%} .sx-skel .k-skel.w60{width:60%} .sx-skel .k-skel.w70{width:70%} .sx-skel .k-skel.w75{width:75%} .sx-skel .k-skel.w90{width:90%}
+.sk-note{display:flex;flex-direction:column;gap:10px}
+.sk-row{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 12px;border-bottom:1px solid var(--line)}
+.sk-task{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:start}
+.sk-rail,.sk-main{display:flex;flex-direction:column;gap:14px}
+.sk-main .sx-card{display:flex;flex-direction:column;gap:10px}
+@media (prefers-reduced-motion:reduce){.sx-skel .k-skel,.sx-mode{animation:none;transition:none}}
