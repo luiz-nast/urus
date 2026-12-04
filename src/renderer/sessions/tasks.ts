@@ -4,6 +4,7 @@ import type { Task, TaskMode } from '../../shared/board'
 import { headline, type TaskView } from '../../shared/sessions'
 import { STAGE_LABEL, type LoopNumbers, type NeedItem, type Stage } from '../../shared/tasks'
 import { openOverlay, type AvState } from '../kit'
+import { rowMatches } from '../../shared/taskparts'
 import type { Ctx, ScreenHandle } from './ctx'
 import {
   NEED_LABEL, NEED_VERB, STAGE_ORDER, age, agentOf, checkChip, esc, face, ic, kbd, money, needId, needKindIcon, needLine, plural, renderKeep, rove, stageChip,
@@ -23,6 +24,7 @@ const MODES: { m: TaskMode; label: string; hint: string }[] = [
 ]
 // plans the owner opened in this window: Approve on the wall stays off until then, so no plan is approved unread
 const seenPlans = new Set<string>()
+const WALL_NOTES = 3 // the wall shows this many notes with their buttons; the rest wait behind "more" (key w opens them all)
 
 // ---- reading the board ----
 const oneLine = (s: string, n = 140): string => { const l = s.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? ''; return l.length > n ? l.slice(0, n - 1) + '…' : l }
@@ -36,11 +38,9 @@ function rowsOf(s: SessionsStore): Row[] {
   const rows = snap.tasks.flatMap<Row>((t) => { const v = snap.views[t.id]; return v ? [{ t, v }] : [] })
   return rows.sort((a, b) => (rank.get(a.t.id) ?? 1e9) - (rank.get(b.t.id) ?? 1e9) || b.t.updated - a.t.updated)
 }
-function shown(rows: Row[], sel: Selection): Row[] {
-  const q = sel.filter.trim().toLowerCase()
-  return rows.filter((r) => (sel.chip === 'all' || (sel.chip === 'needs' ? r.v.needs.length > 0 : r.v.group === sel.chip)) && (!q || `${r.t.id} ${r.t.title} ${r.v.now}`.toLowerCase().includes(q)))
-}
-const countOf = (rows: Row[], c: Chip): number => (c === 'all' ? rows.length : c === 'needs' ? rows.filter((r) => r.v.needs.length).length : rows.filter((r) => r.v.group === c).length)
+const like = (r: Row) => ({ id: r.t.id, title: r.t.title, now: r.v.now, group: r.v.group, needs: r.v.needs.length })
+const shown = (rows: Row[], sel: Selection): Row[] => rows.filter((r) => rowMatches(like(r), sel.chip, sel.filter))
+const countOf = (rows: Row[], c: Chip): number => rows.filter((r) => rowMatches(like(r), c, '')).length
 
 /** One plain line about a need, the same everywhere (row, wall, drawer). */
 function needText(s: SessionsStore, n: NeedItem): string {
@@ -75,13 +75,17 @@ function runDo(ctx: Ctx, btn: HTMLElement, n: NeedItem): void {
     case 'park': void ctx.act({ a: 'park', task, on: true }, { undo: () => void ctx.act({ a: 'park', task, on: false }, { quiet: true }) }); break
     case 'approve': void ctx.act({ a: 'approvePlan', task, ids: ctx.store.proposed(task).map((c) => c.id) }); break
     case 'answer': void ctx.act({ a: 'answer', task, text: btn.dataset.text ?? '' }); break
-    case 'accept':
-      // merging is the one step that can not be taken back: the first press arms it, the second merges
+    case 'ask': void ctx.store.answer(n.askId, btn.dataset.ans as 'allow' | 'deny'); break
+    case 'accept': {
+      // merging is the one step that can not be taken back: the first press arms it, the second merges. A step-level need only accepts the step.
+      const merge = !n.cardId
       if (btn.dataset.armed !== '1') {
-        btn.dataset.armed = '1'; btn.textContent = 'Press again to merge'; ctx.say(`Press again to merge ${task}.`)
-        window.setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = 'Accept and merge' } }, 5000)
+        const was = btn.textContent
+        btn.dataset.armed = '1'; btn.textContent = merge ? 'Press again to merge' : 'Press again to accept'; ctx.say(`${merge ? `Press again to merge ${task}` : `Press again to accept this step of ${task}`}.`)
+        window.setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = was } }, 5000)
       } else void ctx.act(n.cardId ? { a: 'accept', id: n.cardId } : { a: 'acceptTask', task })
       break
+    }
   }
 }
 
@@ -98,6 +102,7 @@ function noteBody(ctx: Ctx, n: NeedItem): string {
     case 'conflict': return t?.conflictFiles.length ? `Can not merge into ${esc(t.base || 'main')}: ${filesText(t.conflictFiles)} changed on both sides. <b>Nothing was lost.</b>` : `${esc(oneLine(n.detail))} <b>Nothing was lost.</b>`
     case 'plan': { const k = noCheckOf(v); return `${t?.summary ? `${esc(oneLine(t.summary, 160))} ` : ''}<b>${plural(v?.steps.length ?? 0, 'step')}</b>${v?.estimate ? `, about <b>${esc(money(v.estimate))}</b>` : ''}.${k ? ` <b>${plural(k, 'step')} without a check.</b>` : ''}` }
     case 'question': return `<b>${esc(oneLine(t?.ask?.text || n.title))}</b>`
+    case 'permission': return esc(oneLine(n.title))
     default: return esc(needText(s, n))
   }
 }
@@ -106,18 +111,21 @@ function noteHTML(ctx: Ctx, n: NeedItem, top: boolean, now: number): string {
   const t = n.taskId ? s.task(n.taskId) : undefined
   const v = n.taskId ? s.view(n.taskId) : undefined
   const k = n.kind
-  const main = `<button type="button" class="k-btn sm ${top ? 'pri' : 'ow'}" data-open>${esc(primaryLabel(ctx, n))}${top ? kbd('a') : ''}</button>`
+  const fk = (x: string): string => `data-fk="w-${esc(needId(n))}-${x}"`
+  const main = `<button type="button" class="k-btn sm ${top ? 'pri' : 'ow'}" data-open ${fk('open')}>${esc(primaryLabel(ctx, n))}${top ? kbd('a') : ''}</button>`
   const acts: string[] = [main]
-  if (k === 'conflict' && t?.conflictFiles.length) acts.push('<button type="button" class="k-btn sm" data-open-task>Open task</button>')
-  if (k === 'failure' && n.cardId) acts.push('<button type="button" class="k-btn sm" data-do="retry">Try again</button>', '<button type="button" class="k-btn sm ghost" data-do="park">Park</button>')
-  if (k === 'review' && v?.verdict && !v.verdict.open && !v.verdict.noCheck && !v.verdict.failed) acts.push('<button type="button" class="k-btn sm" data-do="accept">Accept and merge</button>')
+  const ask = k === 'permission' ? s.snap?.asks.find((a) => a.id === n.askId) : undefined
+  if (ask) acts.push(`<button type="button" class="k-btn sm" data-do="ask" data-ans="allow" ${fk('allow')}>Allow once</button>`, `<button type="button" class="k-btn sm ghost" data-do="ask" data-ans="deny" ${fk('deny')}>Deny</button>`, ...(ask.detail ? [`<details class="sx-fold"><summary>Show command</summary><pre>${esc(ask.detail.slice(0, 600))}</pre></details>`] : []))
+  if (k === 'conflict' && t?.conflictFiles.length) acts.push(`<button type="button" class="k-btn sm" data-open-task ${fk('task')}>Open task</button>`)
+  if (k === 'failure' && n.cardId) acts.push(`<button type="button" class="k-btn sm" data-do="retry" ${fk('retry')}>Try again</button>`, `<button type="button" class="k-btn sm ghost" data-do="park" ${fk('park')}>Park</button>`)
+  if (k === 'review' && v?.verdict && !v.verdict.open && !v.verdict.noCheck && !v.verdict.failed) acts.push(`<button type="button" class="k-btn sm" data-do="accept" ${fk('accept')}>${n.cardId ? 'Accept step' : 'Accept and merge'}</button>`)
   if (k === 'plan') {
     const steps = s.proposed(n.taskId)
     const ok = seenPlans.has(n.taskId)
-    acts.push(`<button type="button" class="k-btn sm" data-do="approve"${ok && steps.length ? '' : ' disabled'}${ok ? '' : ` aria-describedby="sx-apw-${esc(n.taskId)}"`}>Approve ${esc(plural(steps.length, 'step'))}</button>`)
+    acts.push(`<button type="button" class="k-btn sm" data-do="approve" ${fk('approve')}${ok && steps.length ? '' : ' disabled'}${ok ? '' : ` aria-describedby="sx-apw-${esc(n.taskId)}"`}>Approve ${esc(plural(steps.length, 'step'))}</button>`)
     if (!ok) acts.push(`<span class="sx-tiny" id="sx-apw-${esc(n.taskId)}">Open the plan first</span>`)
   }
-  if (k === 'question' && t?.ask?.options.length) acts.push(...t.ask.options.slice(0, 4).map((o) => `<button type="button" class="k-btn sm" data-do="answer" data-text="${esc(o)}">${esc(o)}</button>`))
+  if (k === 'question' && t?.ask?.options.length) acts.push(...t.ask.options.slice(0, 4).map((o) => `<button type="button" class="k-btn sm" data-do="answer" data-text="${esc(o)}" ${fk('a-' + esc(o).slice(0, 20))}>${esc(o)}</button>`))
   return `<article class="sx-note" data-kind="${k}" data-need="${esc(needId(n))}" aria-label="${esc(NEED_LABEL[k])}${n.taskId ? `, ${esc(n.taskId)}` : ''}">
     <div class="nh"><span class="ty">${needKindIcon(k, 14)}${esc(NEED_LABEL[k])}</span>${n.taskId ? `<span class="k-chip mono">${esc(n.taskId)}</span>` : ''}<span class="age">${esc(waiting(n.at, now))}</span></div>
     <h3>${esc(t?.title ?? oneLine(n.title))}</h3><p>${noteBody(ctx, n)}</p><div class="nact">${acts.join('')}</div></article>`
@@ -127,10 +135,10 @@ function wallHTML(ctx: Ctx, now: number): string {
   if (!snap) return skeleton('wall')
   const needs = snap.needs
   const oldest = needs.length ? Math.min(...needs.map((n) => n.at)) : 0
-  const head = `<div class="wh"><h2>Needs you</h2><span class="k-chip need" aria-label="${needs.length} waiting">${needs.length}</span>${oldest ? `<span class="age">oldest ${esc(age(oldest, now))}</span>` : ''}</div>`
+  const more = needs.length - WALL_NOTES
+  const head = `<div class="wh"><h2>Needs you</h2><span class="k-chip need" aria-label="${needs.length} waiting">${needs.length}</span>${oldest ? `<span class="age">oldest ${esc(age(oldest, now))}</span>` : ''}${more > 0 ? `<button type="button" class="k-btn sm" data-wall data-fk="wall-more">+${more} more${kbd('w')}</button>` : ''}</div>`
   if (!needs.length) return `${head}<div class="sx-calm"><p><b>Nothing needs you.</b></p><p class="dim">When an agent needs a plan approved, a review or an answer, it lands here.</p></div>`
-  const lines = needs.slice(2).map((n) => needLine(n, { title: needTitle(ctx.store, n), now }))
-  return `${head}<div class="wl">${needs.slice(0, 2).map((n, i) => noteHTML(ctx, n, i === 0, now)).join('')}${lines.join('')}</div><p class="wf sx-tiny">All ${needs.length} are here. Most blocking first, then oldest.</p>`
+  return `${head}<div class="wl">${needs.slice(0, WALL_NOTES).map((n, i) => noteHTML(ctx, n, i === 0, now)).join('')}</div>`
 }
 
 /** Needs-you wall as a drawer (key w, the floor's wall button). Esc closes it and returns focus. One line per need; the button goes there. */
@@ -157,8 +165,8 @@ const headHTML = (ctx: Ctx): string => {
   const snap = ctx.store.snap!
   const running = Object.values(snap.views).filter((v) => v.group === 'running').length
   const l: LoopNumbers = snap.loop
-  const loop = l.accepted ? [l.sendBackRate !== null && `Send back rate ${Math.round(l.sendBackRate * 100)}%`, l.medianAcceptMs !== null && `Time to accept ${age(0, l.medianAcceptMs)}`, l.costPerAccepted !== null && `Cost per task ${money(l.costPerAccepted)}`].filter(Boolean) as string[] : []
-  return `<h2 class="sx-hl">${esc(headline({ need: ctx.store.need(), running, spent: snap.spent }, money))}</h2>${loop.length ? `<p class="sx-loop dim" aria-label="How the loop is going">${loop.map(esc).join('<span class="sp"></span>')}</p>` : ''}`
+  const loop = l.accepted >= 3 ? [l.sendBackRate !== null && `Send back rate ${Math.round(l.sendBackRate * 100)}%`, l.medianAcceptMs !== null && `Time to accept ${age(0, l.medianAcceptMs)}`, l.costPerAccepted !== null && `Cost per task ${money(l.costPerAccepted)}`].filter(Boolean) as string[] : []
+  return `<h2 class="sx-hl">${esc(headline({ need: ctx.store.need(), running, spent: snap.spent }, money)).replace(/^(\d+)/, '<span class="n">$1</span>')}</h2>${loop.length ? `<p class="sx-loop dim" aria-label="How the loop is going">${loop.map(esc).join('<span class="sp"></span>')}</p>` : ''}`
 }
 
 function barHTML(ctx: Ctx, rows: Row[]): string {
@@ -212,7 +220,7 @@ function boardHTML(ctx: Ctx, rows: Row[], focus: string): string {
     const it = rows.filter((r) => r.v.group === g)
     const n = it.filter((r) => r.v.needs.length).length
     const hint = g === 'running' ? `Up to ${snap.parallel} at a time.` : BOARD_HINT[g]
-    return `<section class="sx-bcol" data-col="${g}" aria-label="${STAGE_LABEL[g]}, ${plural(it.length, 'task')}"><div class="bh">${dot(g)}<h3>${STAGE_LABEL[g]}</h3><span class="n">${it.length}</span>${n ? `<span class="gn">${n} need you</span>` : ''}</div>${it.map((r) => cardHTML(ctx, r, r.t.id === focus)).join('') || '<div class="empty">Nothing here</div>'}<span class="bhint">${esc(hint)}</span></section>`
+    return `<section class="sx-bcol" data-col="${g}" aria-label="${STAGE_LABEL[g]}, ${plural(it.length, 'task')}"><div class="bh">${dot(g)}<h3>${STAGE_LABEL[g]}</h3><span class="n">${it.length}</span>${n ? `<span class="gn">${n} need you</span>` : ''}</div>${hint ? `<span class="bhint">${esc(hint)}</span>` : ''}<div class="bcards">${it.map((r) => cardHTML(ctx, r, r.t.id === focus)).join('') || '<div class="empty">Nothing here</div>'}</div></section>`
   }).join('')}</div>`
 }
 
@@ -298,6 +306,7 @@ export function mountTasks(ctx: Ctx): ScreenHandle {
     if (btn?.dataset.chip) { ctx.go({ chip: btn.dataset.chip as Chip }); return }
     if (btn?.dataset.view) { ctx.go({ list: btn.dataset.view as 'list' | 'board' }); return }
     if (btn?.dataset.mode) { mode = btn.dataset.mode as TaskMode; renderKeep(comp, compHTML(mode)); ctx.intake.open({ mode }); return }
+    if (btn?.hasAttribute('data-wall')) { openWallDrawer(ctx); return }
     if (btn?.hasAttribute('data-clear')) { ctx.go({ filter: '' }); root.querySelector<HTMLInputElement>('[data-fk=filter]')?.focus(); return }
     if (btn?.hasAttribute('data-new') || t.closest('[data-new]')) { ctx.intake.open({ mode }); return }
     if (btn?.dataset.do || btn?.hasAttribute('data-open') || btn?.hasAttribute('data-open-task')) {

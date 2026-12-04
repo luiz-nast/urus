@@ -21,7 +21,7 @@ const PARALLEL = [1, 2, 3]
 const FROM_NOW = ' Applies from the next step that starts.'
 
 /** the three tiles of the loop, or the honest "not enough yet" */
-function loopHTML(l: LoopNumbers): string {
+export function loopHTML(l: LoopNumbers): string {
   if (l.accepted < 3) return `<p class="sx-sd-note">Not enough tasks yet. The numbers show up once 3 tasks are merged (${l.accepted} so far).</p>`
   const tile = (name: string, value: string, line: string): string => `<div class="sx-sd-tile"><span class="nm">${name}</span><b>${esc(value)}</b><span class="ln">${line}</span></div>`
   return `<div class="sx-sd-tiles">
@@ -36,7 +36,6 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
   const { store, el } = ctx
   el.innerHTML = `<div class="sx-sd">
     <div class="sx-sd-floor" id="sx-sd-floor"></div>
-    <p class="sx-sd-hint" id="sx-sd-hint"></p>
     <div class="sx-sd-cols">
       <div class="sx-sd-col" id="sx-sd-rules"></div>
       <div class="sx-sd-col" id="sx-sd-work"></div>
@@ -71,12 +70,13 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
   function paintRules(): void {
     const s = store.snap
     if (!s) return
-    const aut = groupHTML({ id: 'sx-sd-aut', label: 'Autonomy', kind: 'chips', value: s.autonomy, items: AUTONOMY.map((a) => ({ value: a.value, label: a.label, hint: a.hint })) })
+    const aut = groupHTML({ id: 'sx-sd-aut', label: 'Autonomy', kind: 'chips', value: s.autonomy, items: AUTONOMY.map((a) => ({ value: a.value, label: a.label, hint: a.hint, disabled: !s.trusted && a.value === 'edits' })) })
     const rev = groupHTML({ id: 'sx-sd-rev', label: 'Reviewer', value: s.reviewer, items: REVIEWER.map((r) => ({ value: r.value, label: r.label })) })
     const par = groupHTML({ id: 'sx-sd-par', label: 'Parallel tasks', value: String(s.parallel), items: PARALLEL.map((n) => ({ value: String(n), label: String(n) })) })
     paint(rules, `<section class="sx-card sx-sd-rule" aria-labelledby="sx-sd-h-aut">
         <h2 id="sx-sd-h-aut">${ic('lock', 16)}Autonomy</h2>
         ${aut}
+        ${s.trusted ? '' : '<p class="sx-sd-note">Edits stay off until you trust this project. Use the notice at the top.</p>'}
         <p class="sx-sd-lock">${ic('lock', 14)}<span><b>Always on, whatever you pick.</b> Pushing to a remote and deleting outside the task's own copy are blocked. Your own folder is never touched while a task runs.</span></p>
       </section>
       <section class="sx-card sx-sd-rule" aria-labelledby="sx-sd-h-rev">
@@ -120,10 +120,6 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
         <p class="sx-sd-note">${state}${s.commits ? '' : ' The project has no commit yet: Urus asks for one when a task starts.'}</p>
         <div class="sx-row wrap">${primary()}</div>
       </section>
-      <section class="sx-card" aria-labelledby="sx-sd-h-loop">
-        <h2 id="sx-sd-h-loop">${ic('loop', 16)}The loop in numbers</h2>
-        ${loopHTML(s.loop)}
-      </section>
       <section class="sx-card" aria-labelledby="sx-sd-h-chk">
         <h2 id="sx-sd-h-chk">${ic('check', 16)}Detected checks</h2>
         ${checksHTML(s.checks, s.trusted)}
@@ -131,7 +127,6 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
   }
 
   function paintAll(): void {
-    q('sx-sd-hint').innerHTML = `${kbd('h', 'l')}move between desks${kbd('Enter')}open what a desk works on${kbd('1', '2', '3')}pick inside a focused setting`
     paintFloor(); paintRules(); paintWork()
   }
 

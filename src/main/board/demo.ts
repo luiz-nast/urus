@@ -21,7 +21,9 @@ export function readDemo(dir: string): DemoLive | null {
   if (!demoOn()) return null
   try {
     const j = JSON.parse(readFileSync(join(dir, '.urus', 'demo-live.json'), 'utf8')) as Partial<DemoLive>
-    return { cards: j.cards ?? {}, asks: Array.isArray(j.asks) ? j.asks : [], running: j.running ?? null, reviewing: j.reviewing ?? [], worktrees: j.worktrees ?? [], brain: j.brain ?? '' }
+    const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+    const cards = j.cards && typeof j.cards === 'object' && !Array.isArray(j.cards) ? j.cards : {}
+    return { cards, asks: Array.isArray(j.asks) ? j.asks : [], running: typeof j.running === 'string' ? j.running : null, reviewing: strs(j.reviewing), worktrees: strs(j.worktrees), brain: typeof j.brain === 'string' ? j.brain : '' }
   } catch { return null }
 }
 

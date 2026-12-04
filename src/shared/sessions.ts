@@ -66,7 +66,7 @@ export function groupStage(b: Pick<Board, 'cards'>, t: Task): Stage {
   return stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs') ? 'running' : 'review'
 }
 
-const IMPORTANT = (f: Finding) => f.severity !== 'low'
+const IMPORTANT = (f: Finding) => f.severity !== 'low' && !f.dismissed
 export const openFindings = (c: Pick<Card, 'findings'>): Finding[] => c.findings.filter(IMPORTANT)
 
 export function verdictOf(steps: Pick<Card, 'check' | 'findings' | 'status'>[]): Verdict {

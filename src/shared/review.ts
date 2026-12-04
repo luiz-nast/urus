@@ -6,7 +6,7 @@ export type ReviewPolicy = (typeof REVIEW_POLICIES)[number]
 export const AUTONOMY = ['ask', 'edits'] as const // edits: file edits inside the worktree need no question
 export type Autonomy = (typeof AUTONOMY)[number]
 export const SEVERITIES = ['high', 'medium', 'low'] as const
-export interface Finding { file: string; line: number; summary: string; severity: (typeof SEVERITIES)[number] }
+export interface Finding { file: string; line: number; summary: string; severity: (typeof SEVERITIES)[number]; dismissed?: boolean } // dismissed: the owner judged it not a problem
 export interface Suggestion { id: string; taskId: string; cardId: string; line: string; at: number }
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -45,7 +45,7 @@ Reply with ONLY a JSON array, at most 8 items, each {"file": "path/relative/to/p
 }
 
 // The reply may wrap the array in prose or a code fence; invalid items are dropped. Null: there was no array to read (not the same as [], which is a clean review).
-export function parseFindings(reply: string): Finding[] | null {
+export function parseFindings(reply: string, keepDismissed = false): Finding[] | null { // keepDismissed: only when reading our own board.json, never a model reply
   const a = reply.indexOf('[')
   const z = reply.lastIndexOf(']')
   if (a < 0 || z <= a) return null
@@ -60,6 +60,7 @@ export function parseFindings(reply: string): Finding[] | null {
       line: typeof r.line === 'number' && Number.isInteger(r.line) && r.line > 0 ? r.line : 0,
       summary: cut(r.summary.trim(), 300),
       severity: SEVERITIES.find((s) => s === r.severity) ?? 'medium',
+      ...(keepDismissed && r.dismissed === true ? { dismissed: true } : {}),
     })
     if (out.length >= 8) break
   }

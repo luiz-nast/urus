@@ -20,6 +20,7 @@ const EXTRA: Record<string, string> = {
   xmark: '<path d="m7 7 10 10M17 7 7 17"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   wall: '<path d="M4 5h16v14H4zM4 12h16M10 5v7M16 12v7"/>',
+  term: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 10 3 2.5L7 15M12 15h5"/>',
 }
 
 export const sicon = (n: string, size?: number, cls = ''): string => (n in EXTRA ? `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="true"${size ? ` style="width:${size}px;height:${size}px"` : ''} viewBox="0 0 24 24">${EXTRA[n]}</svg>` : icon(n, size, cls))

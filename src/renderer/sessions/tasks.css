@@ -5,22 +5,29 @@
 
 /* headline and loop numbers */
 .sx-th{flex:none;display:flex;align-items:baseline;gap:8px 20px;flex-wrap:wrap;padding:0 4px}
-.sx-hl{font-size:var(--t-lg);font-weight:650;margin:0}
-.sx-loop{margin:0;display:flex;gap:0;flex-wrap:wrap;font-size:var(--t-sm)}
+.sx-hl{font-size:var(--t-xl);font-weight:650;margin:0}
+.sx-hl .n{color:var(--wait)}
+.sx-loop{margin:0;display:flex;gap:0;flex-wrap:wrap;font-size:var(--t-sm);color:var(--text-2)}
 .sx-loop .sp{display:inline-block;width:1px;height:12px;background:var(--line-2);margin:2px 10px 0}
 
 /* two columns: the wall and the list */
-.sx-cols{flex:1;min-height:240px;display:grid;grid-template-columns:minmax(320px,440px) minmax(0,1fr);gap:12px}
-.sx-tasks[data-mode=board] .sx-cols{grid-template-columns:minmax(0,1fr)}
+.sx-cols{flex:1;min-height:240px;display:grid;grid-template-columns:minmax(320px,440px) minmax(0,1fr);gap:12px;align-items:start;overflow:auto;padding-bottom:12px;
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 16px),transparent);mask-image:linear-gradient(#000 calc(100% - 16px),transparent)} /* one scroll owner: the page of the list; the fade says there is more */
+.sx-tasks[data-mode=board] .sx-cols{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden;padding-bottom:0;-webkit-mask-image:none;mask-image:none}
 
 /* the wall */
-.sx-wall{position:relative;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:0 10px 10px;border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(180deg,var(--wall),var(--wall-2));scrollbar-gutter:stable}
+.sx-wall{position:sticky;top:0;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 10px 10px;border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(180deg,var(--wall),var(--wall-2));scrollbar-gutter:stable}
 .sx-wall[hidden]{display:none}
-.sx-wall .wh{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:12px 4px 8px;margin:0 -10px;padding-left:14px;padding-right:14px;background:color-mix(in srgb,var(--wall) 94%,transparent);backdrop-filter:blur(6px)}
+.sx-wall .wh{z-index:2;display:flex;align-items:center;gap:8px;padding:8px 4px 4px;margin:0 -10px;padding-left:14px;padding-right:14px;background:color-mix(in srgb,var(--wall) 94%,transparent);backdrop-filter:blur(6px)}
 .sx-wall .wh h2{font-size:var(--t-lg)}
 .sx-wall .wh .age{margin-left:auto;font-size:var(--t-sm);color:var(--text-2)}
 .sx-wall .wl{display:flex;flex-direction:column;gap:7px}
-.sx-wall .wf{margin:0;padding:2px 4px 0}
+.sx-more{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 12px;border-radius:var(--r-md);border:1px dashed var(--line-ctl);color:var(--text-2);font-size:var(--t-sm);font-weight:600;text-align:left}
+.sx-more:hover{background:var(--hover);color:var(--text)}
+.sx-more kbd{margin-left:auto}
+.sx-note .sx-fold{margin-top:4px}
+.sx-note .sx-fold>summary{cursor:pointer;min-height:24px;display:flex;align-items:center;font-size:var(--t-sm);font-weight:600;color:var(--text)}
+.sx-note .sx-fold pre{margin:4px 0 0;padding:6px 8px;border-radius:var(--r-sm);background:var(--t-bg);color:var(--t-ink);font:var(--t-xs)/1.5 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto}
 .sx-wall .sx-need{background:var(--s-warm);border-color:color-mix(in srgb,var(--wait) 28%,var(--line));box-shadow:inset 3px 0 0 var(--wait);flex:none;grid-template-columns:auto auto minmax(0,1fr) auto auto}
 .sx-wall .sx-calm,.sx-dsub+.sx-calm{padding:20px}
 .sx-note{position:relative;flex:none;display:flex;flex-direction:column;gap:5px;padding:9px 12px 10px 15px;border-radius:var(--r-md);background:var(--s-warm);border:1px solid color-mix(in srgb,var(--wait) 34%,var(--line));box-shadow:var(--e1),inset 3px 0 0 var(--wait)}
@@ -37,12 +44,12 @@
 .sx-note .k-btn.pri kbd{margin-left:2px}
 
 /* the list card, its bar and body */
-.sx-lst{display:flex;flex-direction:column;min-height:0;min-width:0;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--col-bg);overflow:hidden}
-.sx-tasks[data-mode=board] .sx-lst{background:none;border:0;border-radius:0;overflow:visible}
-.sx-lh{flex:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 10px 6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.sx-tasks[data-mode=board] .sx-lh{border-bottom:0;padding:0 0 2px}
+.sx-lst{display:flex;flex-direction:column;min-height:0;min-width:0;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--col-bg);overflow:clip}
+.sx-tasks[data-mode=board] .sx-lst{background:none;border:0;border-radius:0;overflow:visible;height:100%}
+.sx-lh{position:sticky;top:0;z-index:3;background:var(--col-bg);flex:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 10px 6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.sx-tasks[data-mode=board] .sx-lh{border-bottom:0;padding:0 0 2px;position:static}
 .sx-chips{display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:1;min-width:0}
-.sx-fch{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 8px;border-radius:999px;border:1px solid transparent;color:var(--text-2);font-size:var(--t-sm);font-weight:550;white-space:nowrap}
+.sx-fch{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:0 7px;border-radius:999px;border:1px solid transparent;color:var(--text-2);font-size:var(--t-sm);font-weight:550;white-space:nowrap}
 .sx-fch:hover{background:var(--hover);color:var(--text)}
 .sx-fch[aria-checked=true]{background:var(--s3);border-color:var(--line-2);color:var(--text);box-shadow:var(--e1)}
 .sx-fch .n{font-variant-numeric:tabular-nums;color:var(--text-3);font-size:var(--t-xs)}
@@ -50,16 +57,16 @@
 .sx-fch.w,.sx-fch.w .n{color:var(--wait)}
 .sx-fch.w .sx-fl{margin-right:0}
 .sx-find{display:flex;align-items:center;gap:6px;position:relative}
-.sx-find .sx-field{width:112px;padding-right:34px}
+.sx-find .sx-field{width:96px;padding-right:34px}
 .sx-find kbd,.sx-find .k-btn{position:absolute;right:4px}
 .sx-find .k-btn{height:24px;padding:0 6px}
 .sx-tasks .k-seg button{display:inline-flex;align-items:center;gap:6px;min-height:24px}
 .sx-tasks .k-seg button kbd{display:none} /* the status bar already says b */
-.sx-lbody{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
-.sx-tasks[data-mode=board] .sx-lbody{overflow:auto}
+.sx-lbody{flex:1;min-height:0}
+.sx-tasks[data-mode=board] .sx-lbody{overflow:hidden}
 
 /* list rows: grouped by stage; a row that needs you gets the apricot spine */
-.sx-gh{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;font-size:var(--t-sm);font-weight:650;color:var(--text-2);background:color-mix(in srgb,var(--ink-2) 96%,transparent);backdrop-filter:blur(8px)}
+.sx-gh{position:sticky;top:48px;z-index:2;display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;font-size:var(--t-sm);font-weight:650;color:var(--text-2);background:color-mix(in srgb,var(--ink-2) 96%,transparent);backdrop-filter:blur(8px)}
 .sx-gh .n{color:var(--text-3);font-weight:500;font-variant-numeric:tabular-nums}
 .sx-gh .gn,.sx-bcol .gn{color:var(--wait);font-weight:650;font-size:var(--t-xs);margin-left:4px}
 .sx-gd{width:9px;height:9px;border-radius:50%;background:var(--text-3);flex:none}
@@ -93,14 +100,16 @@
 }
 
 /* board: one column per stage; a card that needs you keeps its column */
-.sx-board{display:grid;grid-template-columns:repeat(6,minmax(176px,1fr));gap:8px;align-items:start;min-width:0}
-.sx-bcol{display:flex;flex-direction:column;gap:8px;padding:10px 8px 8px;border-radius:var(--r-lg);background:var(--col-bg);border:1px solid var(--line);min-height:160px}
+.sx-board{display:grid;grid-template-columns:repeat(6,minmax(176px,1fr));gap:8px;align-items:stretch;min-width:0;height:100%;overflow-x:auto}
+.sx-bcol{display:flex;flex-direction:column;gap:8px;padding:10px 8px 8px;border-radius:var(--r-lg);background:var(--col-bg);border:1px solid var(--line);min-height:0}
+.sx-bcol .bcards{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:12px;-webkit-mask-image:linear-gradient(#000 calc(100% - 14px),transparent);mask-image:linear-gradient(#000 calc(100% - 14px),transparent)}
 .sx-bcol .bh{display:flex;align-items:center;gap:7px;padding:0 4px;height:24px}
 .sx-bcol .bh h3{font-size:var(--t-md);font-weight:650}
 .sx-bcol .bh .n{color:var(--text-3);font-weight:500;font-size:var(--t-sm)}
 .sx-bcol .bh .gn{margin-left:auto}
 .sx-bcol .empty{font-size:var(--t-sm);color:var(--text-3);padding:10px 6px;border:1.5px dashed var(--line);border-radius:var(--r-md);text-align:center}
-.sx-bcol .bhint{margin-top:auto;font-size:var(--t-xs);color:var(--text-2);padding:6px 4px 2px;min-height:18px}
+.sx-bcol .bhint{font-size:var(--t-xs);color:var(--text-2);padding:0 4px}
+.sx-bcol .empty{border-style:dashed}
 .sx-bc{display:flex;flex-direction:column;gap:6px;padding:9px 10px;border-radius:var(--r-md);background:var(--s1);border:1px solid var(--line);box-shadow:var(--e1);cursor:pointer}
 .sx-bc:hover{border-color:var(--line-2)}
 .sx-bc.need{background:var(--s-warm);border-color:color-mix(in srgb,var(--wait) 40%,var(--line));box-shadow:var(--e1),inset 3px 0 0 var(--wait)}
@@ -113,14 +122,28 @@
 /* WIP hint and composer */
 .sx-hip{flex:none;display:flex;align-items:center;gap:8px;margin:0;padding:0 8px;font-size:var(--t-sm);color:var(--butter)}
 .sx-hip[hidden]{display:none}
-.sx-comp{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px 6px 6px;border-radius:var(--r-lg);border:1px solid var(--line-ctl);background:var(--s1)}
-.sx-prompt{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 10px;border-radius:var(--r-md);text-align:left;color:var(--text-2)}
+.sx-comp{position:relative;flex:none;display:flex;align-items:center;gap:10px;padding:4px 12px 4px 6px;border-radius:var(--r-lg);border:1px solid var(--line-ctl);background:var(--s1)}
+.sx-prompt{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:36px;padding:0 10px;border-radius:var(--r-md);text-align:left;color:var(--text-2)}
 .sx-prompt:hover{background:var(--hover)}
 .sx-prompt .ph2{display:flex;flex-direction:column;min-width:0}
 .sx-prompt .ph{font-size:var(--t-md);font-weight:600;color:var(--text)}
-.sx-prompt .hint{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sx-prompt .hint{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} /* said to a screen reader; the mode switch beside it shows the same */
 
 /* the wall as a drawer */
 .sx-dsub{margin:0 0 8px}
 .sx-dlist{display:flex;flex-direction:column;gap:6px}
 .sx-dlist .sx-need{grid-template-columns:auto auto minmax(0,1fr) auto auto;box-shadow:inset 3px 0 0 var(--wait)}
+
+.sx-tasks .k-seg button:focus-visible,.sx-more:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.sx-note[data-kind] .k-btn.pri{margin-right:2px}
+:root[data-theme=light] .sx-note,:root[data-theme=light] .sx-wall .sx-need{background:var(--s3)}
+
+/* the first note is full; the others fold to a short body so three notes and the more row fit */
+.sx-note:not(:first-child) p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sx-note:not(:first-child){gap:3px;padding-top:7px;padding-bottom:8px}
+
+.sx-note{background:var(--s3)} /* apricot is the edge and the dot, not the body */
+
+.sx-wall .wh .k-btn{margin-left:8px}
+.sx-note .sx-fold{margin:0}
+.sx-note .sx-fold[open]{flex-basis:100%}

@@ -353,7 +353,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
       cardCap: readCardBudget(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
       commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
-      files: st.files, claudeMd: st.md, demo: readDemo(dir),
+      files: st.files, claudeMd: st.md, demo: app.isPackaged ? null : readDemo(dir), // the demo overlay is a screenshot tool: never in a packaged build
     })
   }
   // pushes are debounced: a worker's tool use can fire many changes a second
@@ -524,8 +524,9 @@ if (!app.requestSingleInstanceLock({ paths })) {
         svc.mutate((b) => sendBack(b, id, note))
         await kick()
         // the line for CLAUDE.md: the owner's own (written now), none, or one the brain offers later in Memory
-        if (typeof a.learn === 'string' && a.learn.trim()) { helpersOf(slug).learnNow(id, a.learn.trim().replace(/\s+/g, ' ')); statics.delete(slug) }
-        else if (a.learn === undefined) void loadSdk().then(() => helpersOf(slug).learn(id, reason))
+        if (typeof a.learn === 'string' && a.learn.trim()) {
+          try { helpersOf(slug).learnNow(id, a.learn.trim().replace(/\s+/g, ' ')); statics.delete(slug) } catch { return `${id} went back to Doing with your note, but the CLAUDE.md line was not saved.` } // the step already went back: do not report a failure
+        } else if (a.learn === undefined) void loadSdk().then(() => helpersOf(slug).learn(id, reason)).catch(() => {})
         return `${id} went back to Doing with your note.`
       }
       case 'learnDraft': {
@@ -534,13 +535,22 @@ if (!app.requestSingleInstanceLock({ paths })) {
         await loadSdk()
         return helpersOf(slug).draftLine(id, (a.note as string).slice(0, 600))
       }
+      case 'dismissFinding': {
+        const id = cardId(a.id)
+        if (!Number.isInteger(a.i) || typeof a.on !== 'boolean') throw new Error('Invalid request')
+        const i = a.i as number
+        const on = a.on
+        svc.mutate((b) => { const f = findCard(b, id).findings[i]; if (!f) throw new Error('That finding is gone'); if (on) f.dismissed = true; else delete f.dismissed })
+        return on ? 'Marked as not a problem.' : 'Back on the list.'
+      }
       case 'retry': { const id = cardId(a.id); svc.mutate((b) => retry(b, id)); await kick(); return `${id} is Ready again and starts next.` }
       case 'stop': { const id = cardId(a.id); if (!(await run.stop(id))) throw new Error(`${id} is not running`); return `Stopping ${id}.` }
       case 'task': {
         if (!TASK_MODES.includes(a.mode as TaskMode) || typeof a.title !== 'string' || typeof a.brief !== 'string') throw new Error('Invalid request')
         if (a.check !== undefined && typeof a.check !== 'string') throw new Error('Invalid request')
         const mode = a.mode as TaskMode
-        const check = mode === 'quick' ? ((a.check as string | undefined)?.trim().slice(0, 300) || (projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : '')) : ''
+        const given = a.check as string | undefined // given, even empty, is the owner's word; only a missing one falls back to the project's default
+        const check = mode === 'quick' ? (given !== undefined ? given.trim().slice(0, 300) : projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : '') : ''
         const t = svc.mutate((b) => createTask(b, { title: a.title!.slice(0, 120), brief: (a.brief as string).slice(0, 4000), mode, check }))
         if (mode === 'quick') { await kick(); return `${t.id} created.` }
         // plan and interview: the task gets its own brain thread, whose card_create calls attach to it (see boardServer)
@@ -592,7 +602,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (a.autonomy !== undefined) writeAutonomy(dir, a.autonomy as Autonomy)
         if (a.parallel !== undefined) { writeParallel(dir, a.parallel); await kick() }
         pushBoard(slug)
-        return 'Settings saved.'
+        return a.autonomy !== undefined && !projects.isTrusted(slug) ? 'Saved, but autonomy stays on Ask until you trust this project.' : 'Settings saved.'
       }
       case 'suggestAccept': { const line = helpersOf(slug).acceptSuggestion(suggestionId(a.id)); statics.delete(slug); return `Added to CLAUDE.md: ${line}` }
       case 'suggestDrop': { helpersOf(slug).dropSuggestion(suggestionId(a.id)); return 'Suggestion dropped.' }

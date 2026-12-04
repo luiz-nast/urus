@@ -26,18 +26,19 @@
 .sx-floor[hidden]{display:none}
 .sx-body{flex:1;min-height:0;display:flex;flex-direction:column}
 .sx-screen{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:auto;padding:12px;scrollbar-gutter:stable}
+.sx-screen[data-screen^=task]{scroll-padding:64px 0 72px} /* the sticky head and action bar must not cover a focused or scrolled-to target */
 .sx-sheet{position:absolute;left:0;right:0;top:48px;bottom:0;z-index:5;display:grid;justify-items:center;align-content:start;padding:16px 12px;background:var(--scrim);backdrop-filter:blur(2px)}
 .sx-sheet[hidden]{display:none}
 .sx-calm{display:grid;place-items:center;align-content:center;text-align:center;gap:8px;padding:28px;color:var(--text-2)}
 .sx-calm p{margin:0;max-width:56ch}
 
 /* stage chip: a colour and a word, never colour alone */
-.sx-st{--c:var(--text-2);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:var(--t-xs);font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) var(--tint),transparent);white-space:nowrap}
+.sx-st{--c:var(--text-2);display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:var(--t-xs);font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) var(--tint),transparent);white-space:nowrap}
 .sx-st[data-st=shaping]{--c:var(--st-shaping)} .sx-st[data-st=ready]{--c:var(--st-ready)} .sx-st[data-st=running]{--c:var(--st-running)} .sx-st[data-st=review]{--c:var(--st-review)}
 .sx-st[data-st=done]{--c:var(--st-done)} .sx-st[data-st=parked]{--c:var(--st-parked)} .sx-st[data-st=needs]{--c:var(--st-needs)}
 
 /* check chip: one per step or per task */
-.sx-ck{--c:var(--text-2);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:var(--t-xs);font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) var(--tint),transparent);white-space:nowrap}
+.sx-ck{--c:var(--text-2);display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:var(--t-xs);font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) var(--tint),transparent);white-space:nowrap}
 .sx-ck[data-ck=passed]{--c:var(--ok)} .sx-ck[data-ck=failed]{--c:var(--err)} .sx-ck[data-ck=running]{--c:var(--sky)} .sx-ck[data-ck=none],.sx-ck[data-ck=partial]{--c:var(--butter)} .sx-ck[data-ck=pending]{--c:var(--text-2)}
 
 /* step dots and fraction */
@@ -63,7 +64,8 @@
 .sx-kv dt{color:var(--text-2)} .sx-kv dd{margin:0}
 .sx-field{width:100%;background:var(--s2);border:1px solid var(--line-ctl);border-radius:var(--r-sm);padding:6px 10px;color:var(--text);min-height:32px}
 textarea.sx-field{resize:vertical;line-height:1.5}
-.sx-link{color:var(--peri);text-decoration:underline;text-underline-offset:2px;min-height:24px;display:inline-flex;align-items:center}
+.sx-link{color:var(--text);text-decoration:underline;text-decoration-color:var(--line-ctl);text-underline-offset:3px;min-height:24px;display:inline-flex;align-items:center;font-weight:550}
+.sx-link:hover{color:var(--peri);text-decoration-color:currentColor}
 .sx button:focus-visible,.sx [tabindex]:focus-visible,.sx a:focus-visible,.sx summary:focus-visible,.sx input:focus-visible,.sx textarea:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* the status slot of the footer (outside .sx) */
@@ -73,3 +75,10 @@ textarea.sx-field{resize:vertical;line-height:1.5}
 .sx-slot .hint kbd{flex:none}
 
 @media (prefers-reduced-motion:reduce){.sx *{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* light theme: the one primary is a solid terracotta with a cream label (AA), not the red to magenta gradient that reads as an error */
+:root[data-theme=light] .sx .k-btn.pri{background:var(--apricot);box-shadow:var(--e1)}
+:root[data-theme=light] .sx .k-btn.pri:hover{background:color-mix(in srgb,var(--apricot) 88%,var(--text))}
+/* apricot means you, and it lives on an edge, a dot, a chip and the primary: card bodies stay neutral */
+.sx-card.warm{background:var(--s1)}
+.sx .k-chip{height:24px}

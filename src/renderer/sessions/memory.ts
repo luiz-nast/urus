@@ -4,6 +4,7 @@ import type { MdLine } from '../../shared/sessions'
 import type { Suggestion } from '../../shared/review'
 import type { MoldDto } from '../../shared/molds'
 import type { Ctx, ScreenHandle } from './ctx'
+import { loopHTML } from './studio'
 import { age, agentOf, esc, face, ic, kbd, plural, renderKeep, rove } from './parts'
 
 const norm = (s: string): string => s.toLowerCase().replace(/^\s*-\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim()
@@ -60,10 +61,11 @@ export function mountMemory(ctx: Ctx): ScreenHandle {
       return `<li class="sx-mm-sg" data-sug="${esc(x.id)}"><p class="ln">${esc(x.line)}</p>
         <p class="mt">${x.taskId ? `<button type="button" class="sx-link" data-fk="from${esc(x.id)}" data-task="${esc(x.taskId)}">From ${esc(x.taskId)}</button>, ` : ''}${esc(age(x.at))} ago.</p>
         <p class="mt${dup ? ' dup' : ''}">${dup ? `Already covered by line ${dup.n}, so adding it would repeat it.` : `If you add it now, it lands as line ${s.claudeMd.landsAt}.`}</p>
-        <div class="sx-row"><button type="button" class="k-btn sm${i === first ? ' pri' : ' ow'}" data-fk="add${esc(x.id)}" data-add="${esc(x.id)}">Add${kbd('a')}</button><button type="button" class="k-btn sm ghost" data-fk="drop${esc(x.id)}" data-drop="${esc(x.id)}">Drop${kbd('d')}</button></div></li>`
+        <div class="sx-row"><button type="button" class="k-btn sm${i === first ? ' pri' : ' ow'}" data-fk="add${esc(x.id)}" data-add="${esc(x.id)}">Add${i === first ? kbd('a') : ''}</button><button type="button" class="k-btn sm ghost" data-fk="drop${esc(x.id)}" data-drop="${esc(x.id)}">Drop${i === first ? kbd('d') : ''}</button></div></li>`
     }).join('')
     const molds = store.molds
-    renderKeep(side, `<section class="sx-card sx-mm-queue${list.length ? ' warm' : ''}" aria-labelledby="sx-mm-h-q">
+    renderKeep(side, `<section class="sx-card" aria-labelledby="sx-mm-h-loop"><h2 id="sx-mm-h-loop">${ic('loop', 16)}The loop in numbers</h2>${loopHTML(s.loop)}</section>
+      <section class="sx-card sx-mm-queue${list.length ? ' warm' : ''}" aria-labelledby="sx-mm-h-q">
         <h2 id="sx-mm-h-q">${ic('note', 16)}Pending suggestions${list.length ? `<span class="k-chip need" aria-label="${plural(list.length, 'suggestion')}">${list.length}</span>` : ''}</h2>
         ${list.length ? `<ul class="sx-mm-sgs">${sg}</ul>` : '<p class="sx-mm-empty">No suggestions. They show up after you send something back.</p>'}
       </section>
@@ -109,10 +111,10 @@ export function mountMemory(ctx: Ctx): ScreenHandle {
     keys(e) {
       if (e.ctrlKey || e.altKey || e.metaKey) return false
       const a = document.activeElement as HTMLElement | null
-      if (e.key === 'a' || e.key === 'd') { // acts on the suggestion that has focus, else the oldest, and the toast names it
-        const id = (a?.closest<HTMLElement>('[data-sug]') ?? side.querySelector<HTMLElement>('[data-sug]'))?.dataset.sug
-        if (!id) return false
-        void decide(id, e.key === 'a')
+      if (e.key === 'a' || e.key === 'd') { // only on the suggestion that has focus: a stray key must not write CLAUDE.md. Elsewhere it moves focus to the filled one.
+        const sug = a?.closest<HTMLElement>('[data-sug]')
+        if (!sug) { const first = side.querySelector<HTMLElement>('[data-add].pri') ?? adds()[0]; if (!first) return false; first.focus(); ctx.say('Press Enter to add this suggestion to CLAUDE.md.'); return true }
+        void decide(sug.dataset.sug!, e.key === 'a')
         return true
       }
       if (e.key === 'j' || e.key === 'k' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {

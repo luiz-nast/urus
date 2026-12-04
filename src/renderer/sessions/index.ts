@@ -29,7 +29,7 @@ export type { SessionsHost } from './store'
 const TAB_KEY: Record<string, Tab> = { t: 'tasks', s: 'studio', m: 'memory', a: 'ask' }
 const HINTS: Record<Tab, [string, string][]> = {
   tasks: [['j k', 'move'], ['Enter', 'open'], ['a', 'act on the top note'], ['n', 'new task'], ['b', 'board'], ['/', 'filter'], ['w', 'the wall']],
-  studio: [['g t', 'tasks'], ['n', 'new task']],
+  studio: [['h l', 'move between desks'], ['Enter', 'open a desk'], ['g t', 'tasks'], ['n', 'new task']],
   memory: [['a', 'add the suggestion'], ['d', 'drop it'], ['n', 'new task']],
   ask: [['i', 'type'], ['t', 'make a task'], ['n', 'new task'], ['g t', 'tasks']],
 }
@@ -66,7 +66,7 @@ export class SessionsView {
     this.q('#sx-sheet').addEventListener('mousedown', (e) => { if (e.target === e.currentTarget) this.intake.close() })
 
     const tabs = this.q('.sx-tabs')
-    tabs.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]'); if (b) this.store.select({ tab: b.dataset.tab as Tab, task: null }) })
+    tabs.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-tab]'); if (b) this.store.select({ tab: b.dataset.tab as Tab, task: null }) })
     tabs.addEventListener('keydown', (e) => {
       const to = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
       if (!to) return
@@ -103,7 +103,11 @@ export class SessionsView {
       say: (m) => s.say(m),
       toast: showToast,
       get intake() { return view.intake },
-      openFile: (rel, line) => s.host.openFile(rel, line),
+      openFile: (rel, line) => {
+        // rel comes from model output and from files a repo can plant: only a path inside the project opens
+        if (/^([a-zA-Z]:|[\\/])/.test(rel) || rel.split(/[\\/]/).includes('..')) { s.say('That file is outside this project.'); return }
+        s.host.openFile(rel, line)
+      },
     }
   }
 
@@ -163,6 +167,7 @@ export class SessionsView {
       if (was === this.key) this.cur?.update('route')
       return
     }
+    if (why === 'thread') { this.cur?.update('thread', id); return } // a streaming reply fires this many times a second: the footer and the floor do not change with it
     if (why === 'board' || why === 'rows') {
       const sel = this.store.sel
       if (sel.task && this.store.snap && !this.store.task(sel.task)) { this.store.select({ task: null }); return } // the task is gone (discarded)

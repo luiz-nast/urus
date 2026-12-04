@@ -25,11 +25,12 @@ const titleOf = (text: string): string => {
   return line.length > 80 ? line.slice(0, 79).replace(/\s+\S*$/, '') + '…' : line
 }
 
-/** A hint, never a switch: a one-line ask looks like Quick, a long brief looks like Plan. */
-function suggest(text: string, mode: TaskMode): TaskMode | null {
+const SMALL = /\b(typos?|rename|spelling|wording|copy|labels?|comments?|colou?rs?|padding|margin|message)\b/i
+/** A hint, never a switch: a short ask about wording or looks suggests Quick, a long brief looks like Plan. Length alone never nudges past the plan. */
+export function suggest(text: string, mode: TaskMode): TaskMode | null {
   const t = text.trim()
   if (!t) return null
-  if (mode !== 'quick' && t.length <= 60 && !t.includes('\n')) return 'quick'
+  if (mode !== 'quick' && t.length <= 80 && !t.includes('\n') && SMALL.test(t)) return 'quick'
   if (mode === 'quick' && (t.length > 220 || t.split('\n').length > 2)) return 'plan'
   return null
 }
@@ -54,14 +55,14 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
 
   function fromBlock(): string {
     if (!from) return ''
-    return `<div class="in-from">${av('scout', 'done', 28, { label: false })}<div class="in-fc"><b>Brought over from Ask</b><span>${esc(from.summary)} Edit it freely. Plan is picked, so you approve before anything changes.</span>${from.files.length ? `<span class="in-files" role="list" aria-label="Files Scout looked at">${from.files.map((f) => `<span class="k-chip mono" role="listitem">${ic('file', 12)}${esc(f)}</span>`).join('')}</span>` : ''}</div></div>`
+    return `<div class="in-from">${av('scout', 'done', 28, { label: false })}<div class="in-fc"><b>Brought over from Ask</b><span>${esc(from.summary)} Edit it freely. Plan is picked, so you approve before anything changes.</span>${from.files.length ? `<span class="in-files" role="list" aria-label="Files Scout looked at">${from.files.map((f) => `<span class="k-chip mono" role="listitem">${ic('file', 12)}${esc(/^([A-Za-z]:[\\/]|\/)/.test(f) ? f.split(/[\\/]/).pop()! : f)}</span>`).join('')}</span>` : ''}</div></div>`
   }
 
   function render(o: IntakeOpts): void {
     el.innerHTML = `<div class="sx-intake" role="dialog" aria-modal="true" aria-labelledby="in-h" tabindex="-1">
       <div class="in-h"><h2 id="in-h">${from ? 'Make this a task' : 'What do you want done?'}</h2><span class="dim">${from ? 'From your Ask chat' : 'Describe it the way you would tell a teammate'}</span></div>
       <div class="in-b">${fromBlock()}
-        <textarea class="sx-field in-tx" rows="${from ? 5 : 3}" aria-label="Describe the task" placeholder="Describe it the way you would tell a teammate" data-first></textarea>
+        <textarea class="sx-field in-tx" rows="${from ? 5 : 3}" aria-label="Describe the task" placeholder="Describe it the way you would tell a teammate" spellcheck="false" data-first></textarea>
         <div class="in-sug" aria-live="polite"></div>
         <div class="in-modes" role="radiogroup" aria-label="How careful should Urus be">${MODES.map((x, i) => `<button type="button" class="in-mode" role="radio" data-mode="${x.m}" aria-checked="false" tabindex="-1"><b><i class="rd" aria-hidden="true"></i>${x.name}<kbd>${i + 1}</kbd></b><span>${x.line}</span></button>`).join('')}</div>
         <p class="in-line" id="in-live"></p>
@@ -95,7 +96,7 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
     const snap = ctx.store.snap
     const p = proof.value.trim()
     q('#in-live').innerHTML = mode === 'quick'
-      ? p ? `${ic('check', 14)}Proof: <code class="mono">${esc(p)}</code>${p === proofDefault() ? ' (found in this project)' : ''}` : snap?.trusted === false ? `${ic('warn', 14)}Checks stay off until you trust this project, so this step will have no check.` : `${ic('warn', 14)}No proof command yet, so this step will have no check. Add one below.`
+      ? p ? `${ic('check', 14)}${p === proofDefault() ? 'This step is checked with the command found in this project.' : 'This step is checked with your command.'}` : snap?.trusted === false ? `${ic('warn', 14)}Checks stay off until you trust this project, so this step will have no check.` : `${ic('warn', 14)}No proof command yet, so this step will have no check. Add one below.`
       : `${ic('clock', 14)}${LIVE[mode]}`
     q('#in-live').classList.toggle('warn', mode === 'quick' && !p)
   }
@@ -118,7 +119,7 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
     const w = q('.in-sug')
     if (!s || from) { w.replaceChildren(); return }
     const name = MODES.find((x) => x.m === s)!.name
-    w.innerHTML = `${av('brain', 'idle', 22, { label: false })}<span>${s === 'quick' ? 'Looks like a one-line fix.' : 'That is a big ask.'} Use ${name}${s === 'plan' ? ' so you approve first' : ''}?</span><button type="button" class="k-btn sm" data-use="${s}">Use ${name}</button>`
+    w.innerHTML = `${av('brain', 'idle', 22, { label: false })}<span>${s === 'quick' ? 'Small ask? Quick skips the plan.' : 'That is a big ask. Use Plan so you approve first?'}</span><button type="button" class="k-btn sm" data-use="${s}">Use ${name}</button>`
   }
 
   function fail(msg: string): void {

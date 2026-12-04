@@ -106,10 +106,17 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     q('.ak-th').hidden = none
     const n = q('.ak-none')
     n.hidden = !none
-    if (none) renderKeep(n, `<div class="ak-start"><h3>Ask about this project</h3><p>Scout reads the code and answers. It cannot change anything here.</p><button type="button" class="k-btn pri" data-ak="new">${ic('plus', 14)}Start a chat</button><div class="ak-sts">${STARTERS.map((t, i) => `<button type="button" class="k-btn" data-starter="${esc(t)}">${esc(t)}${kbd(String(i + 1))}</button>`).join('')}</div></div>`)
+    // no chat yet: the starters in the middle and the composer docked at the bottom, so the screen always has somewhere to type
+    if (none) renderKeep(n, `<div class="ak-start"><h3>Ask about this project</h3><p>Scout reads the code and answers. It cannot change anything here.</p><div class="ak-sts">${STARTERS.map((t, i) => `<button type="button" class="k-btn" data-starter="${esc(t)}">${esc(t)}${kbd(String(i + 1))}</button>`).join('')}</div></div>
+      <form class="sx-compose ak-dock" data-first-form><div class="cin"><textarea rows="1" data-keep data-fk="ak-first" aria-label="Ask about the code" placeholder="Ask about the code" maxlength="4000" spellcheck="false"></textarea><button type="submit" class="k-btn pri">Send${kbd('Enter')}</button></div></form>`)
   }
 
-  function paint(): void { paintList(); paintHead(); paintLook(); paintNone() }
+  function paint(): void {
+    // until there is a chat and something it read, the side columns have nothing to say: the thread gets the room
+    q('.ak').dataset.empty = String(!sid && !rows().length)
+    q('.ak').dataset.nolook = String(!lookedAt(items()).files.length)
+    paintList(); paintHead(); paintLook(); paintNone()
+  }
 
   async function newChat(first?: string): Promise<void> {
     if (busy) return
@@ -132,6 +139,17 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     else void newChat(text)
   }
 
+  ctx.el.addEventListener('submit', (e) => {
+    const form = (e.target as HTMLElement).closest('[data-first-form]')
+    if (!form) return
+    e.preventDefault()
+    const text = form.querySelector<HTMLTextAreaElement>('textarea')?.value.trim() ?? ''
+    if (text) void newChat(text); else ctx.say('Type a question first.')
+  })
+  ctx.el.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && t.dataset.fk === 'ak-first') { e.preventDefault(); t.closest('form')?.requestSubmit() }
+  })
   ctx.el.addEventListener('click', (e) => {
     const t = e.target as HTMLElement
     const chat = t.closest<HTMLElement>('[data-chat]')
@@ -161,7 +179,7 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
       if (e.ctrlKey || e.altKey || e.metaKey) return false
       if (thread.keys(e)) return true
       if (e.key === 't') { makeTask(); return true }
-      if (e.key === 'i' && sid) { thread.focusInput(); return true }
+      if (e.key === 'i') { if (sid) thread.focusInput(); else q<HTMLElement>('[data-fk=ak-first]')?.focus(); return true }
       const n = Number(e.key)
       if ((!sid || !items().length) && n >= 1 && n <= STARTERS.length && !typing(e.target)) { starter(STARTERS[n - 1]); return true }
       return rove(e, q('.ak-rows'), '.ak-row')

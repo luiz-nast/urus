@@ -78,8 +78,11 @@ export const face = (name: string, state: AvState = 'idle', size = 28, label: st
 export function renderKeep(el: HTMLElement, html: string): boolean {
   if (el.dataset.sig === html) return false
   const a = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
-  const key = a && el.contains(a) ? a.dataset?.fk : undefined
-  const caret = key && 'selectionStart' in a! ? [a!.selectionStart, a!.selectionEnd] as const : null
+  const inside = a && el.contains(a) ? a : null
+  const fk = inside?.dataset?.fk
+  const grp = inside?.closest<HTMLElement>('[data-kgroup]') // a house radio has no data-fk: find it again by its group and value
+  const sel = fk ? `[data-fk="${CSS.escape(fk)}"]` : grp?.id && inside?.dataset.v !== undefined ? `#${CSS.escape(grp.id)} [data-v="${CSS.escape(inside.dataset.v)}"]` : inside?.id ? `#${CSS.escape(inside.id)}` : ''
+  const caret = fk && 'selectionStart' in a! ? [a!.selectionStart, a!.selectionEnd] as const : null
   const keep = new Map<string, string>()
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-keep][data-fk]').forEach((x) => keep.set(x.dataset.fk!, x.value))
   const top = el.scrollTop
@@ -87,8 +90,8 @@ export function renderKeep(el: HTMLElement, html: string): boolean {
   el.dataset.sig = html
   el.scrollTop = top
   el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-keep][data-fk]').forEach((x) => { const v = keep.get(x.dataset.fk!); if (v !== undefined) x.value = v })
-  if (key) {
-    const n = el.querySelector<HTMLInputElement>(`[data-fk="${CSS.escape(key)}"]`)
+  if (sel) {
+    const n = el.querySelector<HTMLInputElement>(sel)
     if (n) { n.focus({ preventScroll: true }); if (caret && 'setSelectionRange' in n && caret[0] !== null) { try { n.setSelectionRange(caret[0], caret[1]) } catch { /* not a text field */ } } }
   }
   return true

@@ -20,7 +20,13 @@
 .ak-head .ak-face{display:inline-flex}
 .ak-th{flex:1;min-height:0;display:flex;flex-direction:column}
 .ak-th[hidden],.ak-none[hidden]{display:none}
-.ak-none{flex:1;display:grid;place-items:center;padding:24px}
+.ak-none{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between}
+.ak-none .ak-start{margin:auto;padding:24px}
+.ak-dock{width:100%}
+.ak[data-empty=true]{grid-template-columns:minmax(0,1fr)}
+.ak[data-empty=true] .ak-list,.ak[data-nolook=true] .ak-look{display:none}
+.ak[data-nolook=true]{grid-template-columns:232px minmax(0,1fr)}
+.ak[data-nolook=true][data-empty=true]{grid-template-columns:minmax(0,1fr)}
 .ak-start{display:grid;justify-items:center;gap:10px;text-align:center;max-width:520px}
 .ak-start h3{font-size:var(--t-xl);font-weight:650}
 .ak-start p{margin:0;color:var(--text-2)}

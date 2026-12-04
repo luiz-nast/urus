@@ -145,7 +145,8 @@ function seedAtlas(projectsRoot) {
     card(11, 'Add a delivery attempts table', 'done', { check: chk(T, true), cost: 0.22 }),
     card(11, 'Retry with exponential backoff', 'review', {
       check: chk(T, false, 'FAIL tests/retry.test.ts\n  x retries three times with growing delay\n  x gives up after the last attempt\nTests: 2 failed, 7 passed'), cost: 0.52, files: ['src/webhooks/retry.ts', 'tests/retry.test.ts'], updated: at(3),
-      notes: ['The builder tried twice and stopped.'], summary: '## What changed\nAdded the retry loop.\n## Why\nDeliveries failed once and were lost.', changed: 'Added the retry loop.', why: 'Deliveries failed once and were lost.',
+      evidence: [chk(T, false, 'FAIL tests/retry.test.ts\n  x retries three times\n  x grows the delay\n  x gives up after the last attempt\n  x keeps the last failure\nTests: 4 failed, 5 passed'), chk(T, false, 'FAIL tests/retry.test.ts\n  x grows the delay\n  x gives up after the last attempt\n  x keeps the last failure\nTests: 3 failed, 6 passed'), chk(T, false, 'FAIL tests/retry.test.ts\n  x retries three times with growing delay\n  x gives up after the last attempt\nTests: 2 failed, 7 passed')],
+      notes: ['The builder tried three times and stopped.'], summary: '## What changed\nAdded the retry loop.\n## Why\nDeliveries failed once and were lost.', changed: 'Added the retry loop.', why: 'Deliveries failed once and were lost.',
       diff: ' src/webhooks/retry.ts | 41 +++++++++++++++\n 1 file changed, 41 insertions(+)',
     }),
     card(11, 'Show the last failure on the dashboard', 'ready', { check: chk(TS, null) }),
@@ -256,7 +257,7 @@ screen('tasks-board', async ({ app, theme }) => {
 for (const [name, mode, text, shows] of [
   ['intake-quick', 'quick', 'Fix the typo in the 404 message', 'Intake sheet, Quick: one step with the proof command'],
   ['intake-plan', 'plan', 'Add rate limits to the public API', 'Intake sheet, Plan: cost and the Interview suggestion'],
-  ['intake-interview', 'interview', 'Make the changelog better', 'Intake sheet, Interview'],
+  ['intake-interview', 'interview', 'Let customers export their orders, I am not sure in which format', 'Intake sheet, Interview'],
 ]) {
   screen(name, async ({ app, theme }) => {
     const p = await atlas(app)
@@ -264,6 +265,7 @@ for (const [name, mode, text, shows] of [
     await press(p, 'n'); await waitFor(p, '.sx-sheet:not([hidden])')
     try { await click(p, `.sx-sheet [data-mode="${mode}"]`) } catch { /* the stub has no modes */ }
     await settle(p, 250)
+    await p.evaluate(() => { const t = document.querySelector('.sx-sheet textarea'); if (t) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })) } }) // the sheet keeps a draft between openings: start clean
     await type(p, text) // the sheet focuses its field when it opens; a stub ignores it
     await shot(p, name, theme, shows)
     await press(p, 'Escape'); await settle(p, 200)
@@ -290,7 +292,7 @@ screen('task-sendback', async ({ app, theme }) => {
   await press(p, 'Escape'); await settle(p, 200)
 })
 for (const [name, id, shows] of [
-  ['task-failed', 'T-11', 'Task view: a step whose check failed twice'],
+  ['task-failed', 'T-11', 'Task view: a step whose check failed on every try'],
   ['task-conflict', 'T-9', 'Task view: the merge stopped on a conflict'],
   ['task-merged', 'T-8', 'Task view: merged, Learned filled'],
 ]) {
@@ -341,6 +343,7 @@ screen('keys', async ({ app }) => {
   check((await screenKey(p)) === `task:${a2.row}`, `Enter should open ${a2.row}, got ${await screenKey(p)}`)
   const inTask = await active(p)
   check(inTask && inTask.tag !== 'BODY', `focus should move into the task, got ${JSON.stringify(inTask)}`)
+  check(!/pri/.test(inTask.cls), `opening a task must not focus a filled primary, got ${JSON.stringify(inTask)}`)
   await press(p, 'Escape'); await settle(p, 500)
   check((await screenKey(p)) === 'tasks', 'Esc should return to Tasks')
   const back = await active(p)
@@ -359,8 +362,12 @@ screen('keys', async ({ app }) => {
   const ar = await active(p)
   check(ar?.doo === 'accept', `a should arm Accept (focus the button), got ${JSON.stringify(ar)}`)
   check((await screenKey(p)) === 'task:T-12', 'a alone must not merge or leave the task')
+  check(/Press again/.test(await p.evaluate(() => document.querySelector('[data-do=accept]')?.textContent ?? '')), 'an armed Accept says Press again')
   await press(p, 'Escape'); await settle(p, 250)
   check((await screenKey(p)) === 'task:T-12', 'first Esc only disarms')
+  await click(p, '[data-do=accept]'); await settle(p, 250) // one mouse click arms, it never merges
+  check((await screenKey(p)) === 'task:T-12' && /Press again/.test(await p.evaluate(() => document.querySelector('[data-do=accept]')?.textContent ?? '')), 'one click must only arm Accept')
+  await press(p, 'Escape'); await settle(p, 250)
   await press(p, 'Escape'); await settle(p, 400)
   check((await screenKey(p)) === 'tasks', 'second Esc goes back to the list')
   console.log('keys ok')

@@ -1,5 +1,5 @@
 /* Memory: CLAUDE.md with learned lines, the learn queue, the agents. Tokens only, prefix sx-mm-. */
-.sx-mm{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:12px;align-items:start;min-width:0}
+.sx-mm{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:12px;align-items:stretch;min-width:0}
 @media (max-width:900px){.sx-mm{grid-template-columns:minmax(0,1fr)}}
 .sx-mm h2{display:flex;align-items:center;gap:8px;font-size:var(--t-md);margin-bottom:10px}
 .sx-mm h2 .i{color:var(--text-2)}

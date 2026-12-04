@@ -16,13 +16,19 @@ const gist = (out: string): string => {
   const ls = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   return clip(plain(ls.filter((l) => /fail|error|expected|cannot|✗|✕/i.test(l)).pop() ?? ls.pop() ?? ''), 140)
 }
+/** The note a send back of a failed check starts with: what failed and the most telling line of its output. */
+export function failNote(c: Card): string {
+  const runs = c.evidence.filter((x) => x.command === c.check?.command)
+  const last = runs[runs.length - 1] ?? (c.check && c.check.ok === false ? { output: c.check.output } : undefined)
+  return `The check "${plain(c.check?.command ?? '')}" still fails${last ? `: ${gist(last.output)}` : ''}. Fix the cause and keep the check as it is.`
+}
 const sk = (w: number, cls = ''): string => `<span class="k-skel w${w}${cls ? ' ' + cls : ''}"></span>`
 const live = (label: string): string => `<span class="sr-only" role="status">${esc(label)}</span>`
 
 /** Keys of a mounted panel. On the document in the capture phase so they work wherever focus is inside the Task view; a layer on top (dialog, drawer) keeps them. */
 function bindKeys(el: HTMLElement, take: (e: KeyboardEvent) => boolean): () => void {
   const f = (e: KeyboardEvent): void => {
-    if (e.defaultPrevented || e.isComposing || !el.isConnected || el.offsetParent === null || document.querySelector('.k-scrim')) return
+    if (e.defaultPrevented || e.isComposing || !el.isConnected || el.offsetParent === null || el.closest('[inert]') || document.querySelector('.k-scrim')) return // inert: the intake sheet is open over this view
     if (take(e)) { e.preventDefault(); e.stopPropagation() }
   }
   document.addEventListener('keydown', f, true)
@@ -48,8 +54,8 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
     const rows = [
       commits
         ? row('ok', 'branch', 'Own copy of your project, with git', 'Each task works in its own folder and branch, so your files stay as they are.')
-        : row('warn', 'branch', 'This project has no commit yet', 'A task needs one first snapshot to work from. Urus will ask when the first task starts. You can do it now.',
-          `<button type="button" class="k-btn pri${busy === 'git' ? ' load' : ''}" data-act="git" data-fk="fr-git"${busy ? ' disabled' : ''}>${busy === 'git' ? 'Making the first commit' : 'Make the first commit'}</button>`),
+        : row('warn', 'branch', 'This folder has no first snapshot yet', 'Save a first snapshot of this folder so tasks have something to work from. Files in .gitignore are left out.',
+          `<button type="button" class="k-btn pri${busy === 'git' ? ' load' : ''}" data-act="git" data-fk="fr-git"${busy ? ' disabled' : ''}>${busy === 'git' ? 'Saving the snapshot' : 'Save a first snapshot'}</button>`),
       checks.length
         ? row(trusted ? 'ok' : 'warn', 'check', `Checks found: ${checks.map((c) => plain(c.command)).join(', ')}`, trusted ? 'Urus runs them after each step, so a step can prove it works.' : 'They stay off until you trust this project.',
           trusted ? '' : `<button type="button" class="k-btn sm" data-act="trust" data-fk="fr-trust">Trust this project</button>`)
@@ -110,8 +116,9 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
 
 // ---- check failed ----
 /** The panel of a step whose check failed after its tries: what the check is, each try, the builder's own words, and what to do. Mounted by the Task view inside its Review section. */
+/** Send back lives in the Task view's action bar (one panel, one key), so this panel only offers what the bar does not: retry, stop, edit the check. */
 export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; step: string }): { destroy(): void } {
-  let mode: '' | 'send' | 'edit' = ''
+  let mode: '' | 'edit' = ''
   let busy = false
   const card = (): Card | undefined => ctx.store.card(p.step)
   const tries = (c: Card): { ok: boolean; output: string }[] => {
@@ -134,19 +141,13 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
       : working ? 'The builder is working on this step again.' : 'This step no longer has a failed check.'
     const said = c.changed || c.summary.replace(/#+\s*/g, '')
     const note = said ? `<div class="cf-say">${face(c.agent, 'failed', 24, false)}<div><b>${esc(c.agent || 'builder')} says, not proven</b><p>${esc(plain(said))}</p></div></div>` : ''
-    const fresh = c.sendBacks.length + 1 >= 2
     const acts: string[] = []
-    if (failedCheck) {
-      acts.push(`<div class="cf-act"><button type="button" class="k-btn" data-act="send" data-fk="cf-send" aria-expanded="${mode === 'send'}">Send back with a note${kbd('b')}</button><span class="dim">${fresh ? 'This is the second send back, so the builder starts this step fresh with both of your reasons.' : 'The builder tries this step again with your note.'}</span></div>`)
-    }
     if (hold) acts.push(`<div class="cf-act"><button type="button" class="k-btn${mode === '' ? ' pri' : ''}${busy ? ' load' : ''}" data-act="retry" data-fk="cf-retry"${busy ? ' disabled' : ''}>Try again${kbd('r')}</button><span class="dim">The builder starts this step again from the beginning.</span></div>`)
     if (working) acts.push(`<div class="cf-act"><button type="button" class="k-btn ghost" data-act="stop" data-fk="cf-stop">Stop${kbd('s')}</button><span class="dim">Stops the builder. You can send it back or try again after.</span></div>`)
     if (cmd && (failedCheck || hold)) acts.push(`<div class="cf-act"><button type="button" class="k-btn" data-act="edit" data-fk="cf-edit" aria-expanded="${mode === 'edit'}">Edit the check${kbd('e')}</button><span class="dim">If the test is what is wrong, change what counts as passing.</span></div>`)
-    const form = mode === 'send' && failedCheck
-      ? `<form class="cf-form" data-form="send"><label for="${rid}-note">What should the builder change?</label><textarea id="${rid}-note" class="sx-field" rows="3" data-keep data-fk="cf-note">${esc(`The check "${plain(cmd)}" still fails${last ? `: ${gist(last.output)}` : ''}. Fix the cause and keep the check as it is.`)}</textarea><div class="sx-row"><button type="submit" class="k-btn pri${busy ? ' load' : ''}"${busy ? ' disabled' : ''}>Send back step${kbd('Ctrl', 'Enter')}</button><button type="button" class="k-btn ghost" data-act="cancel">Cancel${kbd('Esc')}</button></div></form>`
-      : mode === 'edit'
+    const form = mode === 'edit'
         ? `<form class="cf-form" data-form="edit"><label for="${rid}-cmd">The command that must pass</label><input id="${rid}-cmd" class="sx-field mono" maxlength="300" value="${esc(cmd)}" data-keep data-fk="cf-cmd" autocomplete="off" spellcheck="false"><span class="dim">Urus runs it in the task's own copy after the builder stops. Up to 300 characters.</span><div class="sx-row"><button type="submit" class="k-btn pri${busy ? ' load' : ''}"${busy ? ' disabled' : ''}>Save the check${kbd('Enter')}</button><button type="button" class="k-btn ghost" data-act="cancel">Cancel${kbd('Esc')}</button></div></form>`
-        : ''
+      : ''
     return `<section class="sx-fail" data-state="check-failed" aria-labelledby="${rid}-h">
       <header class="sx-row wrap">${face(c.agent, 'failed', 28, false)}<h3 id="${rid}-h">${esc(c.title)}: the check failed</h3>${failedCheck ? `<span class="k-chip bad">Stopped after ${plural(runs.length || 2, 'try', 'tries')}</span>` : ''}<span class="k-chip warm">${esc(waiting(c.updated))}</span></header>
       <p class="cf-cause">${cause}</p>
@@ -158,16 +159,16 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
     </section>`
   }
   const paint = (): void => { renderKeep(el, html()) }
-  const open = (m: '' | 'send' | 'edit', fk: string): void => { mode = m; paint(); el.querySelector<HTMLElement>(m ? (m === 'send' ? '[data-fk=cf-note]' : '[data-fk=cf-cmd]') : `[data-fk=${fk}]`)?.focus() }
+  const open = (m: '' | 'edit'): void => { mode = m; paint(); el.querySelector<HTMLElement>(m ? '[data-fk=cf-cmd]' : '[data-fk=cf-edit]')?.focus() }
   const send = async (): Promise<void> => {
     const c = card()
     const form = el.querySelector<HTMLFormElement>('form')
     if (!c || !form || busy) return
     const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-keep]')!
     const v = field.value.trim()
-    if (!v) { ctx.say(mode === 'send' ? 'Tell the builder what to change.' : 'Type the command that must pass.'); field.focus(); return }
+    if (!v) { ctx.say('Type the command that must pass.'); field.focus(); return }
     busy = true; paint()
-    const r = mode === 'send' ? await ctx.act({ a: 'sendback', id: c.id, note: v, learn: '' }) : await ctx.act({ a: 'setcheck', id: c.id, command: v })
+    const r = await ctx.act({ a: 'setcheck', id: c.id, command: v })
     busy = false
     if (r.ok) mode = ''
     paint()
@@ -178,19 +179,17 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
     const c = card()
     if (!t || !c || (t as HTMLButtonElement).disabled) return
     const a = t.dataset.act
-    if (a === 'send') open(mode === 'send' ? '' : 'send', 'cf-send')
-    else if (a === 'edit') open(mode === 'edit' ? '' : 'edit', 'cf-edit')
-    else if (a === 'cancel') open('', mode === 'send' ? 'cf-send' : 'cf-edit')
+    if (a === 'edit') open(mode === 'edit' ? '' : 'edit')
+    else if (a === 'cancel') open('')
     else if (a === 'retry') { busy = true; paint(); await ctx.act({ a: 'retry', id: c.id }); busy = false; paint() }
     else if (a === 'stop') await ctx.act({ a: 'stop', id: c.id })
   }
   const submit = (e: Event): void => { e.preventDefault(); void send() }
   const offKeys = bindKeys(el, (e) => {
-    if (e.key === 'Escape' && mode && el.contains(document.activeElement)) { open('', mode === 'send' ? 'cf-send' : 'cf-edit'); return true }
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && mode === 'send' && el.contains(document.activeElement)) { void send(); return true }
+    if (e.key === 'Escape' && mode && el.contains(document.activeElement)) { open(''); return true }
     const k = letter(e)
     if (!k) return false
-    return k === 'b' ? press(el, '[data-act=send]') : k === 'e' ? press(el, '[data-act=edit]') : k === 'r' ? press(el, '[data-act=retry]') : k === 's' ? press(el, '[data-act=stop]') : false
+    return k === 'e' ? press(el, '[data-act=edit]') : k === 'r' ? press(el, '[data-act=retry]') : k === 's' ? press(el, '[data-act=stop]') : false
   })
   const off = ctx.store.on((why) => { if (why === 'board') paint() })
   el.addEventListener('click', click)
@@ -204,6 +203,9 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
 /** The merge-conflict panel: the files, how to fix them, and three ways out. There is no undo for a finished merge, so it says so. */
 export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): { destroy(): void } {
   let busy = ''
+  let armed = false // finishing the merge cannot be undone: the first press arms it, the second finishes
+  let timer = 0
+  const disarm = (): void => { window.clearTimeout(timer); if (armed) { armed = false; paint() } }
   const html = (): string => {
     const t = ctx.store.task(p.task)
     if (!t || !t.conflict) return ''
@@ -217,8 +219,8 @@ export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): {
       <p class="cx-lead">${files.length ? `${plural(files.length, 'file')} changed on both sides since this task started.` : 'Some files changed on both sides since this task started.'} <b>Nothing was lost.</b> The work is safe on its own branch${t.branch ? ` <span class="mono">${esc(t.branch)}</span>` : ''}.</p>
       ${list}
       <div class="cx-acts">
-        <div class="cf-act"><button type="button" class="k-btn pri" data-act="open" data-fk="cx-open"${files.length ? '' : ' disabled'}>Open in editor${files.length ? kbd('o') : ''}</button><span class="dim">The merge is open in your project folder. In each file, keep the lines you want where you see the markers <span class="mono">&lt;&lt;&lt;&lt;&lt;&lt;&lt;</span> and <span class="mono">&gt;&gt;&gt;&gt;&gt;&gt;&gt;</span>, save, and commit the result.</span></div>
-        <div class="cf-act"><button type="button" class="k-btn${busy === 'merge' ? ' load' : ''}" data-act="merge" data-fk="cx-merge"${busy ? ' disabled' : ''}>I fixed it, finish the merge${kbd('m')}</button><span class="dim">Urus checks the commit and closes the task. A finished merge cannot be undone here.</span></div>
+        <div class="cf-act"><button type="button" class="k-btn pri" data-act="open" data-fk="cx-open"${files.length ? '' : ' disabled'}>Open in editor${files.length ? kbd('o') : ''}</button><span class="dim">While the merge is open, your own project folder holds it (that is the one time Urus changes it). In each file, keep the lines you want where you see the markers <span class="mono">&lt;&lt;&lt;&lt;&lt;&lt;&lt;</span> and <span class="mono">&gt;&gt;&gt;&gt;&gt;&gt;&gt;</span>, save, and commit the result.</span></div>
+        <div class="cf-act"><button type="button" class="k-btn${busy === 'merge' ? ' load' : ''}" data-act="merge" data-fk="cx-merge"${busy ? ' disabled' : ''}>${armed ? 'Press again to finish the merge' : 'I fixed it, finish the merge'}${armed ? '' : kbd('m')}</button><span class="dim" role="status">${armed ? 'Urus checks the commit and closes the task. This cannot be undone here.' : 'Urus checks the commit and closes the task. A finished merge cannot be undone here.'}</span></div>
         <div class="cf-act"><button type="button" class="k-btn ghost${busy === 'abort' ? ' load' : ''}" data-act="abort" data-fk="cx-abort"${busy ? ' disabled' : ''}>Abort merge${kbd('x')}</button><span class="dim">Your project folder goes back to how it was before the merge. The task returns to Review.</span></div>
       </div>
     </section>`
@@ -246,7 +248,11 @@ export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): {
     if (t.dataset.open) return open(t.dataset.open)
     if (t.dataset.act === 'open') open()
     else if (t.dataset.act === 'abort') abort()
-    else if (t.dataset.act === 'merge') { busy = 'merge'; paint(); await ctx.act({ a: 'acceptTask', task: p.task }); busy = ''; paint() }
+    else if (t.dataset.act === 'merge') {
+      if (!armed) { armed = true; paint(); el.querySelector<HTMLElement>('[data-fk=cx-merge]')?.focus(); timer = window.setTimeout(disarm, 5000); return }
+      window.clearTimeout(timer); armed = false
+      busy = 'merge'; paint(); await ctx.act({ a: 'acceptTask', task: p.task }); busy = ''; paint()
+    }
   }
   const offKeys = bindKeys(el, (e) => {
     const k = letter(e)
@@ -256,7 +262,7 @@ export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): {
   el.addEventListener('click', click)
   delete el.dataset.sig
   paint()
-  return { destroy: () => { off(); offKeys(); el.removeEventListener('click', click); delete el.dataset.sig; el.replaceChildren() } }
+  return { destroy: () => { window.clearTimeout(timer); off(); offKeys(); el.removeEventListener('click', click); delete el.dataset.sig; el.replaceChildren() } }
 }
 
 // ---- discard ----

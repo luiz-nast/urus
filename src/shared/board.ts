@@ -384,7 +384,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       agent: isStr(raw.agent) ? raw.agent : '', model: isStr(raw.model) ? raw.model : '', dependsOn: strs(raw.dependsOn), files: strs(raw.files),
       evidence: Array.isArray(raw.evidence) ? (raw.evidence as Record<string, unknown>[]).filter((e) => e && isStr(e.command)).map((e) => ({ command: String(e.command), output: isStr(e.output) ? e.output : '', ok: e.ok !== false, at: num(e.at) })) : [],
       costUsd: num(raw.costUsd), createdBy: raw.createdBy === 'human' ? 'human' : 'orchestrator', taskId: isStr(raw.taskId) ? raw.taskId : '', check: checkOf(raw.check), sendBacks: strs(raw.sendBacks), proposed: raw.proposed === true,
-      now: isStr(raw.now) ? raw.now : '', reason: isStr(raw.reason) ? raw.reason : '', summary: isStr(raw.summary) ? raw.summary : '', changed: isStr(raw.changed) ? raw.changed : '', why: isStr(raw.why) ? raw.why : '', findings: parseFindings(JSON.stringify(raw.findings ?? [])) ?? [], notes: strs(raw.notes),
+      now: isStr(raw.now) ? raw.now : '', reason: isStr(raw.reason) ? raw.reason : '', summary: isStr(raw.summary) ? raw.summary : '', changed: isStr(raw.changed) ? raw.changed : '', why: isStr(raw.why) ? raw.why : '', findings: parseFindings(JSON.stringify(raw.findings ?? []), true) ?? [], notes: strs(raw.notes),
       sendBack: isStr(raw.sendBack) ? raw.sendBack : '', diff: isStr(raw.diff) ? raw.diff : '', started: num(raw.started),
       history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '' })) : [],
       created: num(raw.created), updated: num(raw.updated),
@@ -465,6 +465,7 @@ export type BoardAct =
   // findings: indexes of the findings the owner ticked; learn: the CLAUDE.md line to add now (undefined: the brain proposes one later; '': none)
   | { a: 'sendback'; id: string; note: string; findings?: number[]; learn?: string }
   | { a: 'learnDraft'; id: string; note: string } // the brain's one line for the send back panel; the answer is the line, '' for none
+  | { a: 'dismissFinding'; id: string; i: number; on: boolean } // the owner judges one finding not a problem (or takes that back)
   | { a: 'retry'; id: string }
   | { a: 'stop'; id: string }
   | { a: 'task'; mode: TaskMode; title: string; brief: string; check?: string }

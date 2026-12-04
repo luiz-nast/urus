@@ -62,7 +62,7 @@ function itemHTML(it: Item, prev: Item | undefined, s: SessionSnap, who: ThreadO
         return `<div class="sx-obj done" role="group" aria-label="Permission request, answered"><div class="oh">${sicon(it.status === 'denied' ? 'xmark' : 'check', 16)}<span class="ot">${esc(it.title)}</span><span class="dim">${t}</span></div>${code}</div>`
       }
       return `<div class="sx-obj need" role="group" aria-label="Permission request"><div class="oh">${sicon('lock', 16)}<span class="ot">${esc(plan ? 'The brain proposes a plan' : it.title)}</span></div>${code}
-        <div class="oa"><button type="button" class="k-btn sm pri" data-ask="${esc(it.id)}" data-ans="allow">${plan ? 'Approve plan' : 'Allow once'}${kbdHTML('y')}</button><button type="button" class="k-btn sm" data-ask="${esc(it.id)}" data-ans="always">Always for this project${kbdHTML('a')}</button><button type="button" class="k-btn sm ghost" data-ask="${esc(it.id)}" data-ans="deny">Deny${kbdHTML('n')}</button><input data-note="${esc(it.id)}" aria-label="Tell Claude why (optional)" placeholder="Tell Claude why (optional)" maxlength="200"></div></div>`
+        <div class="oa"><button type="button" class="k-btn sm pri" data-ask="${esc(it.id)}" data-ans="allow">${plan ? 'Approve plan' : 'Allow once'}${kbdHTML('y')}</button><button type="button" class="k-btn sm" data-ask="${esc(it.id)}" data-ans="always">Always for this project${kbdHTML('l')}</button><button type="button" class="k-btn sm ghost" data-ask="${esc(it.id)}" data-ans="deny">Deny${kbdHTML('n')}</button><input data-note="${esc(it.id)}" aria-label="Tell Claude why (optional)" placeholder="Tell Claude why (optional)" maxlength="200"><span class="tk-hint" role="status" hidden></span></div></div>`
     }
     case 'result': return it.ok
       ? `<div class="sx-rfoot"><span>${esc(money(it.cost))} so far</span><span>${it.turns} turn${it.turns === 1 ? '' : 's'}</span><span>${secs(it.ms)}</span></div>`
@@ -172,9 +172,17 @@ export function mountThread(el: HTMLElement, ctx: Ctx, o: ThreadOpts): ThreadHan
     focusInput() { inp?.focus() },
     keys(e) {
       const p = pending()
-      if (!p || e.ctrlKey || e.altKey || e.metaKey || !['y', 'a', 'n'].includes(e.key)) return false
+      if (!p || e.ctrlKey || e.altKey || e.metaKey || !['y', 'l', 'n'].includes(e.key)) return false
+      // a key only arms the button: Enter answers. A stray letter must never grant a permission rule.
+      const ans = e.key === 'y' ? 'allow' : e.key === 'l' ? 'always' : 'deny'
+      const b = el.querySelector<HTMLElement>(`[data-ask="${CSS.escape(p.id)}"][data-ans="${ans}"]`)
+      if (!b) return false
       e.preventDefault()
-      void ctx.store.answer(p.id, e.key === 'y' ? 'allow' : e.key === 'a' ? 'always' : 'deny')
+      b.focus()
+      const h = b.parentElement?.querySelector<HTMLElement>('.tk-hint')
+      const say = `Press Enter to ${ans === 'allow' ? 'allow once' : ans === 'always' ? 'always allow in this project' : 'deny'}. Esc cancels.`
+      if (h) { h.textContent = say; h.hidden = false; b.addEventListener('blur', () => { h.hidden = true }, { once: true }) }
+      ctx.say(say)
       return true
     },
     get asking() { return !!pending() },

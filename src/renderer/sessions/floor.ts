@@ -5,7 +5,8 @@ import type { Desk } from '../../shared/sessions'
 import { av, esc, lamp } from '../kit'
 import type { Ctx } from './ctx'
 import { sicon } from './icons'
-import { age, kbd, money, mmss, tickTimers } from './parts'
+import { NEED_LABEL, age, kbd, money, mmss, tickTimers } from './parts'
+import { STAGE_LABEL } from '../../shared/tasks'
 
 export type FloorVariant = 'band' | 'mini' | 'strip'
 
@@ -24,7 +25,7 @@ export function deskTile(d: Desk, o: { last?: string; now?: number; keyed?: bool
   const tm = d.since ? `<span class="tm"><span data-since="${d.since}">${mmss((o.now ?? Date.now()) - d.since)}</span></span>` : ''
   return `<div class="fl-bk" data-a="${d.agent}" data-s="${d.state}" data-desk="${esc(d.key)}" data-task="${esc(d.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(d, line))}">
     <div class="st">${board}${av(d.agent, d.state, 56, { label: false })}${lamp(42)}<span class="tbl"></span>${stks}<span class="mug"></span></div>
-    <div class="ml"><span class="r1"><b class="nm">${esc(d.name)}</b>${d.taskId ? `<span class="k-chip mono">${esc(d.taskId)}</span>` : ''}${tm}${d.cost ? `<span class="k-cost">${esc(money(d.cost))}</span>` : ''}</span><span class="fl-l${wait ? ' w' : ''}">${esc(line)}</span></div></div>`
+    <div class="ml"><span class="r1"><b class="nm">${esc(d.name)}</b>${d.taskId ? `<span class="k-chip mono">${esc(d.taskId)}</span>` : ''}${tm}${d.cost ? `<span class="k-cost">${esc(money(d.cost))}</span>` : ''}</span><span class="fl-l${wait ? ' w' : ''}" title="${esc(line)}">${esc(line)}</span></div></div>`
 }
 
 // ---- one desk, small (mini strip) ----
@@ -34,19 +35,23 @@ function miniDesk(d: Desk, last: string, now: number): string {
 }
 
 // ---- the compact strip inside a task ----
-function strip(desks: Desk[], task: string, need: number, last: string, now: number): string {
-  const mine = desks.find((d) => d.taskId === task && d.agent !== 'scout')
+/** The agent that owns the next move of a task nobody works on: a calm desk that says what the task waits for. */
+export interface Idle { agent: Desk['agent']; line: string; since: number; waiting: boolean }
+function strip(desks: Desk[], task: string, need: number, last: string, now: number, idle?: Idle): string {
+  const real = desks.find((d) => d.taskId === task && d.agent !== 'scout')
+  const home = !real && idle ? desks.find((d) => d.agent === idle.agent) : undefined
+  const mine: Desk | undefined = real ?? (home && idle ? { ...home, taskId: task, state: idle.waiting ? 'waiting' : 'idle', line: idle.line, since: idle.since, stickies: [], cost: 0, board: [] } : undefined)
   const line = mine ? lineOf(mine, last) : ''
   const dots = mine?.stickies.length ? `<span class="fl-stk" role="img" aria-label="Steps">${mine.stickies.map((s) => `<i class="${s === 'done' ? 'd' : s === 'cur' ? 'c' : ''}"></i>`).join('')}</span>` : ''
-  const cast = desks.filter((d) => d !== mine).map((d) => `<span class="fl-sm" data-a="${d.agent}" data-s="${d.state}" data-desk="${esc(d.key)}" data-task="${esc(d.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(d, lineOf(d, last)))}">${av(d.agent, d.state, 28, { label: false })}</span>`).join('')
+  const cast = desks.filter((d) => d.key !== mine?.key).map((d) => `<span class="fl-sm" data-a="${d.agent}" data-s="${d.state}" data-desk="${esc(d.key)}" data-task="${esc(d.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(d, lineOf(d, last)))}">${av(d.agent, d.state, 28, { label: false })}</span>`).join('')
   return `<div class="fl-strip" role="group" aria-label="The studio">${mine ? `<div class="fl-me" data-a="${mine.agent}" data-s="${mine.state}" data-desk="${esc(mine.key)}" data-task="${esc(mine.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(mine, line))}">${av(mine.agent, mine.state, 44, { label: false })}<div class="col"><span class="mt"><span class="nm">${esc(mine.name)}</span>${mine.since ? `<span class="tm" data-since="${mine.since}">${mmss(now - mine.since)}</span>` : ''}</span><span class="lb${mine.state === 'waiting' ? ' w' : ''}">${esc(line)}</span></div></div>` : '<span class="fl-none">Nobody is working on this task</span>'}${dots}<span class="fl-cast" aria-label="The rest of the studio">${cast}</span>${need ? `<button type="button" class="k-btn sm ow" data-fl="wall">${sicon('wall', 14)}${need} need${need === 1 ? 's' : ''} you${kbd('w')}</button>` : ''}</div>`
 }
 
 /** Pure markup of the floor. `last`: the line of the idle scout ("Last chat 12 min ago"). */
-export function floorHTML(desks: Desk[], v: FloorVariant, o: { task?: string; need?: number; last?: string; now?: number } = {}): string {
+export function floorHTML(desks: Desk[], v: FloorVariant, o: { task?: string; need?: number; last?: string; now?: number; idle?: Idle } = {}): string {
   const now = o.now ?? Date.now()
   const last = o.last ?? ''
-  if (v === 'strip') return strip(desks, o.task ?? '', o.need ?? 0, last, now)
+  if (v === 'strip') return strip(desks, o.task ?? '', o.need ?? 0, last, now, o.idle)
   if (v === 'mini') return `<div class="fl-band mini" role="group" aria-label="The studio">${desks.map((d) => miniDesk(d, last, now)).join('')}</div>`
   return `<div class="fl-band" role="group" aria-label="The studio">${SKY}${desks.map((d) => deskTile(d, { last, now })).join('')}</div>`
 }
@@ -67,11 +72,19 @@ export function mountFloor(el: HTMLElement, ctx: Ctx, o: { onWall(): void }): Fl
     const r = ctx.store.askRows()[0]
     return r ? `Last chat ${age(r.modified)} ago` : ''
   }
+  function idleOf(): Idle | undefined {
+    const v = task ? ctx.store.view(task) : undefined
+    if (!v) return undefined
+    const need = v.needs[0]
+    const agent: Idle['agent'] = v.stage === 'shaping' ? 'brain' : v.stage === 'review' || v.stage === 'needs' ? 'reviewer' : 'builder'
+    const line = need ? `Waiting for you: ${NEED_LABEL[need.kind].toLowerCase()}` : v.stage === 'done' ? 'Merged. Nothing left to do.' : v.stage === 'ready' ? 'Waits for a free desk' : v.now || STAGE_LABEL[v.stage]
+    return { agent, line, since: 0, waiting: !!need }
+  }
   function paint(): void {
     el.hidden = variant === null
     if (variant === null) { el.replaceChildren(); sig = ''; return }
     const s = ctx.store.snap
-    const html = floorHTML(ctx.store.desks(), variant, { task, need: s?.needs.length ?? 0, last: lastChat() })
+    const html = floorHTML(ctx.store.desks(), variant, { task, need: s?.needs.length ?? 0, last: lastChat(), idle: idleOf() })
     const key = html.replace(/>\d+:\d\d</g, '><') // the clock ticks on its own: it must not make a redraw
     if (key === sig) return
     const had = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.desk : undefined

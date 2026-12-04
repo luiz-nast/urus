@@ -4,8 +4,6 @@
 .sx-sd h2 .i{color:var(--text-2)}
 
 /* the big floor: the band with room for two lines under each desk */
-.sx-sd-floor .fl-band{height:184px}
-.sx-sd-floor .fl-bk .fl-l{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .sx-sd-hint{display:flex;align-items:center;gap:8px;margin:0;color:var(--text-2);font-size:var(--t-sm);flex-wrap:wrap}
 .sx-sd-hint kbd{margin-left:6px}
 .sx-sd-hint kbd:first-child{margin-left:0}
@@ -18,6 +16,8 @@
 .sx-sd .k-chips{flex-direction:column;flex-wrap:nowrap}
 .sx-sd .k-chiprad{width:100%;min-height:48px;justify-content:center}
 .sx-sd .k-chiprad b{font-weight:650}
+.sx-sd .k-chiprad[aria-checked=true]{border-color:var(--text);background:var(--s3)}
+.sx-sd .k-chiprad[aria-checked=true] b::before{content:"";display:inline-block;width:9px;height:5px;margin:0 8px 2px 0;border-left:2px solid var(--text);border-bottom:2px solid var(--text);transform:rotate(-45deg)}
 .sx-sd .k-chiprad[aria-checked=true] b{color:var(--text)}
 .sx-sd .k-chiprad:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .sx-sd .k-seg{display:flex}

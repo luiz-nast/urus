@@ -9,11 +9,12 @@
 .tk .add{color:var(--ok)} .tk .del{color:var(--err)}
 
 /* header */
-.tk-head{position:sticky;top:-12px;z-index:3;margin:-12px -12px 0;padding:10px 12px 8px;background:var(--ink-1);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.tk-head{position:sticky;top:-12px;z-index:3;margin:-12px -12px 0;padding:8px 12px;background:var(--ink-1);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .tk-top{display:flex;align-items:center;gap:10px;min-width:0}
 .tk-top .k-btn{flex:none}
-.tk-title{flex:1;min-width:0;font-size:var(--t-xl);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tk-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tk-title{flex:1;min-width:0;font-size:var(--t-lg);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-meta{flex:none;display:flex;align-items:center;gap:8px}
+@media (max-width:1240px){.tk-br{display:none}}
 .tk-vline{color:var(--wait);font-weight:600;font-size:var(--t-sm)}
 .tk-meta .k-chip svg{flex:none}
 
@@ -41,7 +42,7 @@
 
 /* sections */
 .tk-sec{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:var(--r-lg);background:var(--s3);border:1px solid var(--line-2);box-shadow:var(--e1)}
-.tk-sec.you{background:var(--s-warm);border-color:color-mix(in srgb,var(--wait) 55%,var(--line-2))}
+.tk-sec.you{border-color:color-mix(in srgb,var(--wait) 55%,var(--line-2));box-shadow:var(--e1),inset 3px 0 0 var(--wait)} /* the edge says it is yours; the body stays neutral */
 .tk-sec.sum{padding:9px 16px;background:var(--s1);box-shadow:none;border-color:var(--line)}
 .tk-sec.done{border-color:color-mix(in srgb,var(--ok) 50%,var(--line-2))}
 .tk-sec.done h2{display:flex;align-items:center;gap:10px;font-size:var(--t-2xl);color:var(--text)}
@@ -78,6 +79,9 @@
 .tk-pl .why{color:var(--text-2);font-size:var(--t-sm);line-height:1.4}
 .tk-pl .pf{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;font-size:var(--t-sm)}
 .tk-pl .pl{font:600 var(--t-xs) var(--font-mono);color:var(--text-2)}
+.tk-pl .pw{font-weight:600}
+.tk-pl .pf code{color:var(--text-3)}
+.warnt{color:var(--butter);font-weight:650}
 .tk-addck{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding:8px;border-radius:var(--r-md);background:var(--s1);border:1px dashed var(--line-ctl)}
 .tk-addck .sx-field{flex:1;min-width:200px}
 .tk-addck .k-btn code{background:none;padding:0}
@@ -87,7 +91,7 @@
 .tk-step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:12px 14px;border-radius:var(--r-md);background:var(--s2);border:1px solid var(--line)}
 .tk-step[data-st=doing]{background:var(--s3);box-shadow:var(--e2),inset 3px 0 0 var(--ag-builder);border-color:var(--line-2)}
 .tk-step[data-st=ready],.tk-step[data-st=inbox]{background:none;border-style:dashed;color:var(--text-2)}
-.tk-step[data-st=needs]{background:var(--s-warm);border-color:var(--wait)}
+.tk-step[data-st=needs]{border-color:var(--wait);box-shadow:inset 3px 0 0 var(--wait)}
 .tk-step[data-st=failed],.tk-step[data-st=blocked]{border-color:var(--err)}
 .tk-step:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .tk-step .ic{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;margin-top:1px;border:2px dashed var(--text-3);color:var(--text-3)}
@@ -108,10 +112,12 @@
 .tk-step .acts:empty{display:none}
 .tk-tm{font:600 var(--t-sm) var(--font-mono)}
 .tk-hint{font-size:var(--t-sm);color:var(--wait);font-weight:600}
+.tk-sec:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tk-bar .k-btn[data-armed]{box-shadow:0 0 0 2px var(--wait)}
 .tk-hint[hidden]{display:none}
 
 /* permission, peek */
-.tk-perm{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--r-md);background:var(--s-warm);border:1px solid var(--wait)}
+.tk-perm{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--r-md);background:var(--s1);border:1px solid var(--wait);box-shadow:inset 3px 0 0 var(--wait)}
 .tk-perm p{display:flex;gap:10px;align-items:flex-start;line-height:1.45}
 .tk-perm .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .tk-peek{padding:10px 12px;border-radius:var(--r-md);background:var(--s1);border:1px solid var(--line-2)}
@@ -119,8 +125,13 @@
 .tk-peek dt{color:var(--text-2)}
 .tk-peek dd{margin:0;display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 .tk-peek dd.fl{flex-direction:row;flex-wrap:wrap;gap:4px 12px}
-.tk-fold{border-radius:var(--r-md);border:1px solid var(--line);background:var(--s2);padding:2px 10px}
-.tk-fold>summary{font-weight:600;font-size:var(--t-sm)}
+.tk-fold{border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--s2);padding:2px 10px}
+.tk-fold>summary{font-weight:600;font-size:var(--t-sm);min-height:32px;gap:10px;border-radius:var(--r-sm)}
+.tk-fold>summary::before{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--text-2);border-bottom:2px solid var(--text-2);transform:rotate(-45deg);transition:transform var(--d1)}
+.tk-fold[open]>summary::before{transform:rotate(45deg)}
+.tk-fold:hover{border-color:var(--line-ctl)}
+.tk-fold>summary b{font-weight:650}
+.tk-fold>summary .add{margin-left:auto}
 .tk-fold[open]{padding-bottom:8px}
 
 /* review */
@@ -141,6 +152,9 @@
 .tk-fnd .fd:first-child{border-top:0}
 .tk-fnd .fd .r1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:26px}
 .tk-fnd .fd p{font-size:var(--t-sm);line-height:1.4}
+.tk-fnd .fd .r1 .sp{margin-left:auto}
+.tk-fnd .fd.dis{opacity:.7}
+.tk-fnd .fd.dis p{text-decoration:line-through;text-decoration-color:var(--text-3)}
 .tk-diff{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
 .tk-diff li{display:grid;grid-template-columns:minmax(0,1fr) 120px 48px 40px;gap:10px;align-items:center;min-height:28px;font-size:var(--t-sm)}
 .tk-diff .sx-link{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-sm)}
@@ -171,3 +185,8 @@
 .tk-bar .tk-hint{flex-basis:100%;text-align:right}
 
 @media (prefers-reduced-motion:reduce){.tk *{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* the interview question is the whole screen: bigger type, bigger answers */
+#tk-sec-plan.you[aria-label^=Question]{padding:22px 24px;gap:14px}
+#tk-sec-plan.you[aria-label^=Question] .tk-q{font-size:var(--t-xl);line-height:1.4}
+#tk-sec-plan.you[aria-label^=Question] .tk-opts .k-btn,#tk-sec-plan.you[aria-label^=Question] .tk-other .k-btn,#tk-sec-plan.you[aria-label^=Question] .tk-other .sx-field{min-height:40px;font-size:var(--t-md)}
