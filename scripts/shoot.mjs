@@ -69,7 +69,7 @@ screen('home-projects', async ({ app, theme }) => {
 screen('home-new-project', async ({ app, theme }) => {
   const p = app.home
   await click(p, '#nav-home'); await waitFor(p, '#hm-new')
-  await click(p, '#hm-new'); await waitFor(p, '.hm-modal'); await type(p, 'Weekend scraper')
+  await click(p, '#hm-new'); await waitFor(p, '.k-dlg'); await type(p, 'Weekend scraper')
   await click(p, '#np-s'); await waitFor(p, '.k-pop')
   await shot(p, 'home-new-project', theme, 'New project dialog with a name typed and the kit Shelf select open')
   await press(p, 'Escape'); await press(p, 'Escape')
@@ -82,8 +82,12 @@ screen('home-shelf-menu', async ({ app, theme }) => {
 })
 screen('claude-settings', async ({ app, theme }) => {
   const p = app.home
-  await click(p, '#open-settings'); await waitFor(p, '.hm-modal[aria-label="Claude settings"]')
+  await click(p, '#open-settings'); await waitFor(p, '.k-dlg')
   await shot(p, 'claude-settings', theme, 'Claude settings dialog (gear): sign-in mode, API key, budget')
+  await click(p, '#ds-t-budgets'); await settle(p, 200)
+  await shot(p, 'claude-settings-budgets', theme, 'Claude settings: Budgets tab')
+  await click(p, '#ds-t-mcp'); await settle(p, 200)
+  await shot(p, 'claude-settings-mcp', theme, 'Claude settings: Other apps tab')
   await press(p, 'Escape')
 })
 screen('editor', async ({ app, theme }) => {
