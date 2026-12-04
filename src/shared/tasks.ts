@@ -1,0 +1,197 @@
+// Tasks: the object the owner works with. A task owns steps (cards), a plan and a branch. Urus owns every transition.
+// Pure functions over a Board, like board.ts. No Node or DOM imports.
+import { addCard, addTask, approve, BoardError, find, type AskDto, type Board, type Card, type Task, type TaskMode } from './board'
+
+const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+
+export const STAGES = ['shaping', 'ready', 'running', 'needs', 'review', 'done', 'parked'] as const
+export type Stage = (typeof STAGES)[number]
+export const STAGE_LABEL: Record<Stage, string> = { shaping: 'Shaping', ready: 'Ready', running: 'Running', needs: 'Needs you', review: 'Review', done: 'Done', parked: 'Parked' }
+
+export function findTask(b: Board, id: string): Task {
+  const t = b.tasks.find((x) => x.id === id)
+  if (!t) throw new BoardError(`There is no task ${id}`)
+  return t
+}
+export const stepsOf = (b: Pick<Board, 'cards'>, t: Pick<Task, 'id'>): Card[] => b.cards.filter((c) => c.taskId === t.id)
+// steps that are part of the work: ideas left in the Inbox and a plan that waits do not count
+const live = (b: Pick<Board, 'cards'>, t: Task): Card[] => stepsOf(b, t).filter((c) => c.status !== 'inbox')
+
+// The stage is stored only for shaping, parked and merged; everything else follows the steps.
+export function taskStage(b: Pick<Board, 'cards'>, t: Task): Stage {
+  if (t.state === 'parked') return 'parked'
+  if (t.state === 'merged') return 'done'
+  if (t.state === 'shaping') return 'shaping'
+  if (t.conflict) return 'needs'
+  const cs = live(b, t)
+  if (!cs.length) return 'shaping'
+  if (cs.some((c) => c.status === 'needs' || c.status === 'failed' || c.status === 'blocked')) return 'needs'
+  if (cs.some((c) => c.status === 'review')) return 'review'
+  if (cs.some((c) => c.status === 'doing')) return 'running'
+  if (cs.every((c) => c.status === 'done')) return 'review' // every step accepted: the task itself waits for Accept
+  return 'ready'
+}
+
+export function taskProgress(b: Pick<Board, 'cards'>, t: Task): { done: number; total: number } {
+  const cs = live(b, t)
+  return { done: cs.filter((c) => c.status === 'done').length, total: cs.length }
+}
+
+// ---- lifecycle ----
+// quick: one Ready step, no plan gate. plan and interview: the brain shapes the plan first.
+export function createTask(b: Board, i: { title: string; brief: string; mode: TaskMode; check?: string }, at = Date.now()): Task {
+  const title = i.title.trim()
+  const brief = i.brief.trim()
+  if (!title && !brief) throw new BoardError('Say what you want done')
+  const t = addTask(b, { title: title || cut(brief, 80), brief, mode: i.mode, state: i.mode === 'quick' ? 'open' : 'shaping' }, at)
+  if (i.mode === 'quick') {
+    const c = addCard(b, { title: t.title, goal: brief || t.title, taskId: t.id, check: i.check }, 'human', at)
+    approve(b, [c.id], at)
+  }
+  return t
+}
+
+// Approve the plan of a task still being shaped: the chosen steps go Ready, the task opens.
+export function approvePlan(b: Board, taskId: string, ids: string[], at = Date.now()): number {
+  const t = findTask(b, taskId)
+  if (t.state !== 'shaping') throw new BoardError(`${t.id} has no plan waiting`)
+  if (!ids.length) throw new BoardError('Pick at least one step')
+  for (const id of ids) if (find(b, id).taskId !== t.id) throw new BoardError(`${id} is not a step of ${t.id}`)
+  return approve(b, ids, at)
+}
+
+// the merge worked (the caller ran git): the task is Done
+export function acceptTask(b: Board, taskId: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  if (t.state !== 'open') throw new BoardError(`${t.id} is ${STAGE_LABEL[taskStage(b, t)]}. Only an open task can be accepted.`)
+  const cs = live(b, t)
+  if (!cs.length || cs.some((c) => c.status !== 'done')) throw new BoardError(`Every step of ${t.id} must be accepted first`)
+  t.state = 'merged'
+  t.conflict = ''
+  t.accepted = t.updated = at
+  return t
+}
+
+export function markConflict(b: Board, taskId: string, message: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  if (t.state !== 'open') throw new BoardError(`${t.id} is not open`)
+  t.conflict = cut(message.trim() || 'The merge stopped on a conflict.', 500)
+  t.updated = at
+  return t
+}
+export function clearConflict(b: Board, taskId: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  t.conflict = ''
+  t.updated = at
+  return t
+}
+
+export function parkTask(b: Board, taskId: string, on: boolean, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  if (on) {
+    if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} cannot be parked`)
+    if (stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs')) throw new BoardError(`${t.id} is being worked on. Stop it first.`)
+    t.state = 'parked'
+  } else if (t.state === 'parked') t.state = stepsOf(b, t).some((c) => c.status !== 'inbox') ? 'open' : 'shaping'
+  t.updated = at
+  return t
+}
+
+// Remove a task and its steps. The caller removes the worktree and the branch (after the owner confirms) and gets them back here.
+export function discardTask(b: Board, taskId: string): Task {
+  const t = findTask(b, taskId)
+  if (t.state === 'merged') throw new BoardError(`${t.id} is already merged`)
+  if (stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs')) throw new BoardError(`${t.id} is being worked on. Stop it first.`)
+  b.cards = b.cards.filter((c) => c.taskId !== t.id)
+  b.tasks = b.tasks.filter((x) => x.id !== t.id)
+  return t
+}
+
+// the fields the brain may set on its own task
+export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[] }, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} is closed`)
+  if (f.summary !== undefined) t.summary = cut(f.summary.trim(), 1000)
+  if (f.risks !== undefined) t.risks = f.risks.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
+  t.updated = at
+  return t
+}
+
+export function addLearned(b: Board, taskId: string, line: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  const l = line.trim().replace(/\s+/g, ' ')
+  if (!l) throw new BoardError('The line is empty')
+  if (!t.learned.includes(l)) t.learned.push(cut(l, 300))
+  t.updated = at
+  return t
+}
+
+// the owner (or the brain) sets or clears the check of a step; a new command starts as "not run yet"
+export function setCheck(b: Board, cardId: string, command: string, at = Date.now()): Card {
+  const c = find(b, cardId)
+  if (c.status === 'done') throw new BoardError(`${c.id} is Done`)
+  const cmd = command.trim()
+  if (cmd.length > 300) throw new BoardError('The check is up to 300 characters')
+  c.check = cmd ? { command: cmd, output: '', ok: null, at: 0 } : null
+  c.updated = at
+  return c
+}
+
+export const needsCheck = (c: Pick<Card, 'check'>): boolean => !c.check
+export const checkFailed = (c: Pick<Card, 'check'>): boolean => c.check?.ok === false
+
+// Send back twice and the step starts over with a fresh worker, the brief, the step and both reasons.
+export const resetDue = (c: Pick<Card, 'sendBacks'>): boolean => c.sendBacks.length >= 2
+
+// ---- the Needs you queue ----
+export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat'
+export interface NeedItem { kind: NeedKind; taskId: string; cardId: string; askId: string; title: string; detail: string }
+const RANK: Record<NeedKind, number> = { permission: 0, chat: 1, conflict: 2, failure: 3, plan: 4, review: 5, mold: 6 }
+
+// Everything that waits for the owner, in the order to answer it: asks, merge conflicts, failures, plans, reviews, agents.
+export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[]): NeedItem[] {
+  const out: NeedItem[] = []
+  const title = (id: string) => b.tasks.find((t) => t.id === id)?.title ?? ''
+  const asked = new Set<string>()
+  for (const a of asks) {
+    const c = a.cardId ? b.cards.find((x) => x.id === a.cardId) : undefined
+    if (a.cardId) asked.add(a.cardId)
+    out.push({ kind: a.cardId ? 'permission' : 'chat', taskId: c?.taskId ?? '', cardId: a.cardId ?? '', askId: a.id, title: c ? `${c.title}: ${a.title}` : a.title, detail: a.detail })
+  }
+  for (const t of b.tasks) {
+    if (t.state === 'open' && t.conflict) out.push({ kind: 'conflict', taskId: t.id, cardId: '', askId: '', title: `${t.title}: merge conflict`, detail: t.conflict })
+    const props = b.cards.filter((c) => c.taskId === t.id && c.proposed && c.status === 'inbox').length
+    if (props) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plan of ${props} step${props === 1 ? '' : 's'} to approve`, detail: t.summary })
+    else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && !b.cards.some((c) => c.taskId === t.id && c.status === 'review')) out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: accept and merge`, detail: t.summary })
+  }
+  for (const c of b.cards) {
+    const t = b.tasks.find((x) => x.id === c.taskId)
+    if (t?.state === 'parked') continue
+    if (c.status === 'failed') out.push({ kind: 'failure', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.reason || 'failed'}`, detail: c.reason })
+    else if (c.status === 'needs' && !asked.has(c.id)) out.push({ kind: 'permission', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.now || 'waits for you'}`, detail: '' })
+    else if (c.status === 'review') out.push({ kind: 'review', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${checkFailed(c) ? 'check failed' : 'ready to review'}`, detail: c.check?.ok === false ? c.check.output : c.summary })
+  }
+  for (const m of b.molds) out.push({ kind: 'mold', taskId: '', cardId: '', askId: '', title: `New agent "${m.name}" waits for approval`, detail: m.description })
+  return out.map((x, i) => ({ x, i })).sort((p, q) => RANK[p.x.kind] - RANK[q.x.kind] || p.i - q.i).map((p) => p.x)
+}
+
+// ---- the project's own loop numbers, from task and card history (nothing stored) ----
+export interface LoopNumbers {
+  accepted: number // tasks merged
+  sendBackRate: number | null // share of reviewed steps the owner sent back at least once
+  medianAcceptMs: number | null // from task creation to merge
+  costPerAccepted: number | null // dollars spent on merged tasks, per merged task
+}
+export function loopNumbers(b: Pick<Board, 'tasks' | 'cards'>): LoopNumbers {
+  const merged = b.tasks.filter((t) => t.state === 'merged')
+  const reviewed = b.cards.filter((c) => c.status === 'done' || c.sendBacks.length > 0)
+  const times = merged.map((t) => Math.max(0, t.accepted - t.created)).sort((x, y) => x - y)
+  const mid = times.length >> 1
+  const cost = b.cards.filter((c) => merged.some((t) => t.id === c.taskId)).reduce((s, c) => s + c.costUsd, 0)
+  return {
+    accepted: merged.length,
+    sendBackRate: reviewed.length ? reviewed.filter((c) => c.sendBacks.length > 0).length / reviewed.length : null,
+    medianAcceptMs: times.length ? (times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2) : null,
+    costPerAccepted: merged.length ? Math.round((cost / merged.length) * 1e6) / 1e6 : null,
+  }
+}

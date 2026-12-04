@@ -1,0 +1,292 @@
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, test } from 'vitest'
+import { accept, addCard, applyEvent, approve, emptyBoard, parseBoard, sendBack, type Board } from '../src/shared/board'
+import { defaultCheck, detectChecks } from '../src/shared/checks'
+import { acceptTask, addLearned, approvePlan, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
+import { BoardService, boardFile } from '../src/main/board/service'
+import { boardTools } from '../src/main/board/tools'
+
+const plan = (b: Board, n = 2) => {
+  const t = createTask(b, { title: 'Dark mode', brief: 'add it', mode: 'plan' })
+  for (let i = 0; i < n; i++) addCard(b, { title: `S${i + 1}`, goal: 'g', taskId: t.id, check: 'npm test' }, 'orchestrator')
+  return t
+}
+const finish = (b: Board, id: string) => { applyEvent(b, id, { t: 'start' }); applyEvent(b, id, { t: 'review', evidence: [], summary: 's' }) }
+
+describe('migration', () => {
+  test('a v1 board gets one "Earlier work" task holding every card', () => {
+    const v1 = { v: 1, next: 3, cards: [{ id: 'C-1', title: 'a', status: 'done', created: 5, updated: 9 }, { id: 'C-2', title: 'b', status: 'review', created: 7, updated: 8 }], molds: [] }
+    const r = parseBoard(JSON.stringify(v1))
+    if (!r.ok) throw new Error(r.message)
+    expect(r.board.v).toBe(2)
+    expect(r.board.tasks).toHaveLength(1)
+    expect(r.board.tasks[0]).toMatchObject({ id: 'T-1', title: 'Earlier work', state: 'open', created: 5 })
+    expect(r.board.cards.every((c) => c.taskId === 'T-1' && c.check === null && c.sendBacks.length === 0)).toBe(true)
+    expect(r.board.nextTask).toBe(2)
+  })
+  test('old work that was all accepted counts as merged; an empty v1 board makes no task', () => {
+    const done = parseBoard(JSON.stringify({ v: 1, cards: [{ id: 'C-1', title: 'a', status: 'done', updated: 9 }] }))
+    expect(done.ok && done.board.tasks[0]).toMatchObject({ state: 'merged', accepted: 9 })
+    const none = parseBoard(JSON.stringify({ v: 1, cards: [] }))
+    expect(none.ok && none.board.tasks).toEqual([])
+  })
+  test('a v2 board round-trips, a v2 board without tasks or with a bad task is refused', () => {
+    const b = emptyBoard()
+    plan(b)
+    const r = parseBoard(JSON.stringify(b))
+    expect(r.ok && r.board).toEqual(b)
+    expect(parseBoard('{"v":2,"cards":[]}').ok).toBe(false)
+    expect(parseBoard(JSON.stringify({ v: 2, cards: [], tasks: [{ id: 'x', title: 't' }] })).ok).toBe(false)
+  })
+  test('a card of a v2 board whose task is gone is adopted by Earlier work', () => {
+    const r = parseBoard(JSON.stringify({ v: 2, cards: [{ id: 'C-1', title: 'a', status: 'inbox', taskId: 'T-9' }], tasks: [] }))
+    expect(r.ok && r.board.cards[0].taskId).toBe('T-1')
+  })
+  test('the service loads a v1 file as v2 and saves v2', () => {
+    const d = mkdtempSync(join(tmpdir(), 'urus-task-'))
+    mkdirSync(join(d, '.urus'))
+    writeFileSync(boardFile(d), JSON.stringify({ v: 1, cards: [{ id: 'C-1', title: 'a', status: 'inbox' }] }))
+    const s = new BoardService(d)
+    expect(s.board.tasks[0].title).toBe('Earlier work')
+    s.mutate((b) => { addCard(b, { title: 'n', goal: 'g' }, 'human') })
+    const saved = JSON.parse(readFileSync(boardFile(d), 'utf8'))
+    expect(saved.v).toBe(2)
+    expect(saved.tasks).toHaveLength(1) // the new card joined the same open task
+  })
+})
+
+describe('task lifecycle', () => {
+  test('quick makes an open task with one Ready step carrying the check', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: '', brief: 'fix the typo in the footer', mode: 'quick', check: 'npm test' })
+    expect(t).toMatchObject({ state: 'open', title: 'fix the typo in the footer' })
+    expect(b.cards).toHaveLength(1)
+    expect(b.cards[0]).toMatchObject({ taskId: t.id, status: 'ready', proposed: false, check: { command: 'npm test', ok: null } })
+    expect(taskStage(b, t)).toBe('ready')
+    expect(() => createTask(b, { title: ' ', brief: ' ', mode: 'plan' })).toThrow(/what you want/)
+  })
+  test('plan and interview start shaping; approving opens the task and readies the chosen steps only', () => {
+    const b = emptyBoard()
+    const t = plan(b, 3)
+    expect(taskStage(b, t)).toBe('shaping')
+    expect(() => approvePlan(b, t.id, [])).toThrow(/at least one/)
+    expect(approvePlan(b, t.id, ['C-1', 'C-2'])).toBe(2)
+    expect(t.state).toBe('open')
+    expect(b.cards.map((c) => [c.status, c.proposed])).toEqual([['ready', false], ['ready', false], ['inbox', false]])
+    expect(() => approvePlan(b, t.id, ['C-1'])).toThrow(/no plan waiting/)
+  })
+  test('approving one task leaves another task plan alone', () => {
+    const b = emptyBoard()
+    const a = plan(b, 1)
+    const c = plan(b, 1)
+    approvePlan(b, a.id, ['C-1'])
+    expect(b.cards[1]).toMatchObject({ taskId: c.id, proposed: true })
+    expect(() => approvePlan(b, c.id, ['C-1'])).toThrow(/not a step/)
+  })
+  test('stage follows the steps', () => {
+    const b = emptyBoard()
+    const t = plan(b, 2)
+    approvePlan(b, t.id, ['C-1', 'C-2'])
+    expect(taskStage(b, t)).toBe('ready')
+    applyEvent(b, 'C-1', { t: 'start' })
+    expect(taskStage(b, t)).toBe('running')
+    applyEvent(b, 'C-1', { t: 'ask', title: 'Bash' })
+    expect(taskStage(b, t)).toBe('needs')
+    applyEvent(b, 'C-1', { t: 'answered', ok: true })
+    applyEvent(b, 'C-1', { t: 'review', evidence: [], summary: '' })
+    expect(taskStage(b, t)).toBe('review')
+    accept(b, 'C-1')
+    expect(taskStage(b, t)).toBe('ready')
+    expect(taskProgress(b, t)).toEqual({ done: 1, total: 2 })
+    finish(b, 'C-2')
+    accept(b, 'C-2')
+    expect(taskStage(b, t)).toBe('review') // all steps accepted: the task waits for Accept
+    markConflict(b, t.id, 'conflict in a.ts')
+    expect(taskStage(b, t)).toBe('needs')
+    acceptTask(b, t.id)
+    expect(taskStage(b, t)).toBe('done')
+    expect(t).toMatchObject({ conflict: '', state: 'merged' })
+  })
+  test('a failed step puts the task in Needs you', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'q', brief: 'q', mode: 'quick' })
+    applyEvent(b, 'C-1', { t: 'start' })
+    applyEvent(b, 'C-1', { t: 'fail', reason: 'x' })
+    expect(taskStage(b, t)).toBe('needs')
+  })
+  test('accept task needs every step accepted; discard and park refuse running work', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'q', brief: 'q', mode: 'quick' })
+    expect(() => acceptTask(b, t.id)).toThrow(/accepted first/)
+    applyEvent(b, 'C-1', { t: 'start' })
+    expect(() => discardTask(b, t.id)).toThrow(/being worked on/)
+    expect(() => parkTask(b, t.id, true)).toThrow(/being worked on/)
+    applyEvent(b, 'C-1', { t: 'review', evidence: [], summary: '' })
+    parkTask(b, t.id, true)
+    expect(taskStage(b, t)).toBe('parked')
+    parkTask(b, t.id, false)
+    expect(taskStage(b, t)).toBe('review')
+    discardTask(b, t.id)
+    expect(b.tasks).toEqual([])
+    expect(b.cards).toEqual([])
+  })
+  test('send back counts reasons; the second one is due for a fresh start', () => {
+    const b = emptyBoard()
+    createTask(b, { title: 'q', brief: 'q', mode: 'quick' })
+    finish(b, 'C-1')
+    sendBack(b, 'C-1', 'use tabs')
+    expect(resetDue(b.cards[0])).toBe(false)
+    applyEvent(b, 'C-1', { t: 'start' }); applyEvent(b, 'C-1', { t: 'review', evidence: [], summary: '' })
+    sendBack(b, 'C-1', 'no, tabs everywhere')
+    expect(b.cards[0].sendBacks).toEqual(['use tabs', 'no, tabs everywhere'])
+    expect(resetDue(b.cards[0])).toBe(true)
+  })
+  test('brain fields and learned lines are trimmed and capped; checks can be set and cleared', () => {
+    const b = emptyBoard()
+    const t = plan(b, 1)
+    setTaskFields(b, t.id, { summary: '  Dark theme  ', risks: [' a ', '', 'b'] })
+    expect(t).toMatchObject({ summary: 'Dark theme', risks: ['a', 'b'] })
+    addLearned(b, t.id, ' use  tabs ')
+    addLearned(b, t.id, 'use tabs')
+    expect(t.learned).toEqual(['use tabs'])
+    expect(() => addLearned(b, t.id, ' ')).toThrow()
+    expect(setCheck(b, 'C-1', ' npm run lint ').check).toMatchObject({ command: 'npm run lint', ok: null })
+    expect(setCheck(b, 'C-1', '').check).toBeNull()
+  })
+  test('the check event records Urus own run, and ignores a step without a check', () => {
+    const b = emptyBoard()
+    plan(b, 1)
+    addCard(b, { title: 'no check', goal: 'g', taskId: 'T-1' }, 'orchestrator')
+    applyEvent(b, 'C-1', { t: 'check', ok: false, output: 'boom' })
+    applyEvent(b, 'C-2', { t: 'check', ok: true, output: 'fine' })
+    expect(b.cards[0].check).toMatchObject({ ok: false, output: 'boom' })
+    expect(b.cards[1].check).toBeNull()
+  })
+})
+
+describe('needs you queue', () => {
+  test('lists asks first, then conflict, failure, plan, review, agent', () => {
+    const b = emptyBoard()
+    const a = plan(b, 1) // plan to approve
+    const t = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    const c2 = b.cards.find((c) => c.taskId === t.id)!
+    finish(b, c2.id)
+    const f = createTask(b, { title: 'F', brief: 'f', mode: 'quick' })
+    const c3 = b.cards.find((c) => c.taskId === f.id)!
+    applyEvent(b, c3.id, { t: 'start' }); applyEvent(b, c3.id, { t: 'fail', reason: 'broke' })
+    const m = createTask(b, { title: 'M', brief: 'm', mode: 'quick' })
+    const c4 = b.cards.find((c) => c.taskId === m.id)!
+    finish(b, c4.id); accept(b, c4.id); markConflict(b, m.id, 'a.ts')
+    b.molds.push({ name: 'x', description: 'd', tools: [], model: 'haiku', prompt: 'p', at: 0 })
+    const asks = [{ id: 'ask1', sessionId: 's', cardId: null, tool: 'Bash', title: 'Run it', detail: '', at: 0 }]
+    expect(buildNeeds(b, asks).map((n) => n.kind)).toEqual(['chat', 'conflict', 'failure', 'plan', 'review', 'mold'])
+    expect(buildNeeds(b, asks).find((n) => n.kind === 'plan')?.taskId).toBe(a.id)
+  })
+  test('a fully accepted open task asks for the merge; a merged, parked or empty one asks nothing', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    finish(b, 'C-1'); accept(b, 'C-1')
+    expect(buildNeeds(b, []).map((n) => [n.kind, n.cardId])).toEqual([['review', '']])
+    acceptTask(b, t.id)
+    expect(buildNeeds(b, [])).toEqual([])
+    const p = createTask(b, { title: 'P', brief: 'p', mode: 'quick' })
+    finish(b, 'C-2')
+    parkTask(b, p.id, true)
+    expect(buildNeeds(b, [])).toEqual([])
+  })
+  test('a step with a failed check says so', () => {
+    const b = emptyBoard()
+    createTask(b, { title: 'Q', brief: 'q', mode: 'quick', check: 'npm test' })
+    finish(b, 'C-1')
+    applyEvent(b, 'C-1', { t: 'check', ok: false, output: '2 failed' })
+    expect(buildNeeds(b, [])[0]).toMatchObject({ kind: 'review', title: 'Q: check failed', detail: '2 failed' })
+  })
+})
+
+describe('loop numbers', () => {
+  test('nothing yet gives nulls', () => {
+    expect(loopNumbers(emptyBoard())).toEqual({ accepted: 0, sendBackRate: null, medianAcceptMs: null, costPerAccepted: null })
+  })
+  test('send-back rate, median time to accept and cost per accepted task', () => {
+    const b = emptyBoard()
+    const t1 = createTask(b, { title: 'A', brief: 'a', mode: 'quick' }, 1000)
+    const t2 = createTask(b, { title: 'B', brief: 'b', mode: 'quick' }, 2000)
+    const t3 = createTask(b, { title: 'C', brief: 'c', mode: 'quick' }, 3000)
+    for (const id of ['C-1', 'C-2', 'C-3']) finish(b, id)
+    sendBack(b, 'C-2', 'again')
+    finish(b, 'C-2')
+    applyEvent(b, 'C-1', { t: 'cost', usd: 0.5 }); applyEvent(b, 'C-2', { t: 'cost', usd: 1.5 }); applyEvent(b, 'C-3', { t: 'cost', usd: 9 })
+    accept(b, 'C-1'); accept(b, 'C-2')
+    acceptTask(b, t1.id, 5000) // 4000 ms
+    acceptTask(b, t2.id, 12000) // 10000 ms
+    expect(t3.state).toBe('open')
+    expect(loopNumbers(b)).toEqual({ accepted: 2, sendBackRate: 0.5, medianAcceptMs: 7000, costPerAccepted: 1 })
+  })
+})
+
+describe('check detection', () => {
+  const pkg = (scripts: object) => JSON.stringify({ scripts })
+  test('npm scripts, the package manager from the lock file, no placeholder test', () => {
+    const f = detectChecks({ 'package.json': pkg({ test: 'vitest', typecheck: 'tsc --noEmit', lint: 'eslint .', build: 'vite build', dev: 'x' }) })
+    expect(f.map((d) => [d.kind, d.command])).toEqual([['test', 'npm test'], ['typecheck', 'npm run typecheck'], ['lint', 'npm run lint'], ['build', 'npm run build']])
+    expect(detectChecks({ 'package.json': pkg({ test: 'vitest' }), 'pnpm-lock.yaml': '' })[0].command).toBe('pnpm test')
+    expect(detectChecks({ 'package.json': pkg({ test: 'echo "Error: no test specified" && exit 1', build: 'x' }) }).map((d) => d.kind)).toEqual(['build'])
+    expect(detectChecks({ 'package.json': '{nope' })).toEqual([])
+    expect(detectChecks({ 'package.json': pkg({ 'type-check': 'tsc' }) })[0].command).toBe('npm run type-check')
+  })
+  test('python, rust, go', () => {
+    expect(detectChecks({ 'pyproject.toml': '[tool.pytest.ini_options]\n[tool.ruff]' }).map((d) => d.command)).toEqual(['pytest', 'ruff check'])
+    expect(detectChecks({ 'pyproject.toml': '[project]\nname="x"' })).toEqual([])
+    expect(detectChecks({ 'Cargo.toml': '' }).map((d) => d.command)).toEqual(['cargo test', 'cargo check', 'cargo clippy', 'cargo build'])
+    expect(detectChecks({ 'go.mod': 'module x' }).map((d) => d.command)).toEqual(['go test ./...', 'go vet ./...', 'go build ./...'])
+    expect(detectChecks({})).toEqual([])
+  })
+  test('the default check is the strongest proof on offer', () => {
+    expect(defaultCheck(detectChecks({ 'package.json': pkg({ lint: 'l', build: 'b' }) }))).toBe('npm run build')
+    expect(defaultCheck(detectChecks({ 'package.json': pkg({ test: 't', build: 'b' }) }))).toBe('npm test')
+    expect(defaultCheck([])).toBe('')
+  })
+})
+
+describe('brain tools', () => {
+  const setup = (task?: string) => {
+    const svc = new BoardService(mkdtempSync(join(tmpdir(), 'urus-bt2-')))
+    const taskFor = { current: task }
+    return { svc, taskFor, t: boardTools(svc, { moldExists: () => false, taskFor: () => taskFor.current }) }
+  }
+  test('card_create attaches to the calling task and takes a check', () => {
+    const { svc, t } = setup()
+    svc.mutate((b) => { createTask(b, { title: 'T', brief: 'b', mode: 'plan' }) })
+    const s2 = setup('T-1')
+    s2.svc.mutate((b) => { createTask(b, { title: 'T', brief: 'b', mode: 'plan' }) })
+    expect(s2.t.card_create({ title: 'S', goal: 'g', check: 'npm test' }).isError).toBeUndefined()
+    expect(s2.svc.board.cards[0]).toMatchObject({ taskId: 'T-1', proposed: true, check: { command: 'npm test', ok: null } })
+    expect(s2.t.card_create({ title: 'S', goal: 'g', check: 5 }).isError).toBe(true)
+    expect(s2.t.card_create({ title: 'S', goal: 'g', check: 'x'.repeat(301) }).isError).toBe(true)
+    s2.taskFor.current = 'T-9'
+    expect(s2.t.card_create({ title: 'S', goal: 'g' }).isError).toBe(true)
+    // without a calling task the card lands in "Earlier work"
+    expect(t.card_create({ title: 'S', goal: 'g' }).isError).toBeUndefined()
+    expect(svc.board.tasks.find((x) => x.id === svc.board.cards[0].taskId)?.title).toBe('Earlier work')
+  })
+  test('task_update sets summary and risks of the calling task only', () => {
+    const { svc, taskFor, t } = setup()
+    expect(t.task_update({ summary: 's' }).isError).toBe(true) // no task
+    svc.mutate((b) => { createTask(b, { title: 'T', brief: 'b', mode: 'plan' }) })
+    taskFor.current = 'T-1'
+    expect(t.task_update({}).isError).toBe(true)
+    expect(t.task_update({ summary: '' }).isError).toBe(true)
+    expect(t.task_update({ risks: 'x' }).isError).toBe(true)
+    expect(t.task_update({ risks: Array(9).fill('r') }).isError).toBe(true)
+    expect(t.task_update({ summary: 'Plain words', risks: ['touches auth'], state: 'merged' }).isError).toBeUndefined()
+    expect(svc.board.tasks[0]).toMatchObject({ summary: 'Plain words', risks: ['touches auth'], state: 'shaping' })
+  })
+})
+
+test('approve still works for cards approved one by one', () => {
+  const b = emptyBoard()
+  const c = addCard(b, { title: 'A', goal: 'a' }, 'orchestrator')
+  expect(approve(b, [c.id])).toBe(1)
+})

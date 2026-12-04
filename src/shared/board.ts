@@ -2,12 +2,15 @@
 // Urus owns every transition; the model only proposes. No Node or DOM imports (the SDK types are type-only).
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { toolSummary } from './chat'
+import type { LoopNumbers } from './tasks'
 
 export const STATUSES = ['inbox', 'ready', 'doing', 'needs', 'review', 'done', 'blocked', 'failed'] as const
 export type Status = (typeof STATUSES)[number]
 export const STATUS_LABEL: Record<Status, string> = { inbox: 'Inbox', ready: 'Ready', doing: 'Doing', needs: 'Needs you', review: 'Review', done: 'Done', blocked: 'Blocked', failed: 'Failed' }
 
 export interface Evidence { command: string; output: string; ok: boolean; at: number }
+// The pass/fail command of a step. Urus runs it after the worker stops; ok is null until it has run.
+export interface Check { command: string; output: string; ok: boolean | null; at: number }
 export interface Entry { at: number; status: Status; note: string }
 export interface Card {
   id: string
@@ -22,6 +25,9 @@ export interface Card {
   evidence: Evidence[]
   costUsd: number
   createdBy: 'human' | 'orchestrator'
+  taskId: string // every card belongs to a task
+  check: Check | null // null: nothing proves this step, so the owner is the test suite
+  sendBacks: string[] // the reason of each Send back; the second one restarts the worker fresh
   proposed: boolean // part of a plan that waits for approval
   now: string // live one-liner
   reason: string // why it is blocked or failed
@@ -35,9 +41,40 @@ export interface Card {
   updated: number
 }
 export interface ProposedMold { name: string; description: string; tools: string[]; model: string; prompt: string; at: number }
-export interface Board { v: 1; next: number; cards: Card[]; molds: ProposedMold[] }
+export const TASK_MODES = ['quick', 'plan', 'interview'] as const
+export type TaskMode = (typeof TASK_MODES)[number]
+// The stored part of a task's stage; the rest is derived from its cards (see taskStage in tasks.ts).
+export const TASK_STATES = ['shaping', 'open', 'merged', 'parked'] as const
+export type TaskState = (typeof TASK_STATES)[number]
+export interface Task {
+  id: string
+  title: string
+  brief: string
+  mode: TaskMode
+  state: TaskState
+  sessionId: string // the brain thread of this task, '' until it has one
+  branch: string // urus/<task>, '' until the worktree exists
+  worktree: string
+  summary: string // plain-language plan summary, set by the brain
+  risks: string[]
+  learned: string[] // lines offered for CLAUDE.md after a send back
+  conflict: string // why the merge stopped; '' when there is none
+  created: number
+  updated: number
+  accepted: number // ms the task was merged, 0 while it is not
+}
+export interface Board { v: 2; next: number; nextTask: number; tasks: Task[]; cards: Card[]; molds: ProposedMold[] }
 
-export const emptyBoard = (): Board => ({ v: 1, next: 1, cards: [], molds: [] })
+export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, tasks: [], cards: [], molds: [] })
+
+export const LEGACY_TITLE = 'Earlier work'
+export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
+  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', summary: '', risks: [], learned: [], conflict: '', created: at, updated: at, accepted: 0 }
+  b.tasks.push(t)
+  return t
+}
+// cards made outside a task (the board UI of today) land in one open "Earlier work" task
+const legacyTask = (b: Board, at: number): Task => b.tasks.find((t) => t.title === LEGACY_TITLE && t.state === 'open') ?? addTask(b, { title: LEGACY_TITLE }, at)
 
 // every move a card may make, whoever asks for it
 export const MOVES: Record<Status, Status[]> = {
@@ -68,11 +105,14 @@ function put(c: Card, to: Status, note: string, at: number): void {
   c.updated = at
 }
 
-export interface NewCard { title: string; goal: string; acceptance?: string[]; agent?: string; model?: string; dependsOn?: string[] }
+export interface NewCard { title: string; goal: string; acceptance?: string[]; agent?: string; model?: string; dependsOn?: string[]; taskId?: string; check?: string }
 export function addCard(b: Board, i: NewCard, by: Card['createdBy'], at = now()): Card {
+  const taskId = i.taskId ?? legacyTask(b, at).id
+  if (!b.tasks.some((t) => t.id === taskId)) throw new BoardError(`There is no task ${taskId}`)
+  const check = i.check?.trim()
   const c: Card = {
     id: `C-${b.next++}`, title: i.title, goal: i.goal, acceptance: i.acceptance ?? [], status: 'inbox', agent: i.agent ?? '', model: i.model ?? '',
-    dependsOn: i.dependsOn ?? [], files: [], evidence: [], costUsd: 0, createdBy: by, proposed: by === 'orchestrator', now: '', reason: '', summary: '',
+    dependsOn: i.dependsOn ?? [], files: [], evidence: [], costUsd: 0, createdBy: by, taskId, check: check ? { command: check, output: '', ok: null, at: 0 } : null, sendBacks: [], proposed: by === 'orchestrator', now: '', reason: '', summary: '',
     notes: [], sendBack: '', diff: '', started: 0, history: [{ at, status: 'inbox', note: by === 'orchestrator' ? 'Proposed by the brain' : 'Created by you' }], created: at, updated: at,
   }
   b.cards.push(c)
@@ -97,14 +137,18 @@ export function approve(b: Board, ids: string[], at = now()): number {
     put(c, 'ready', 'Plan approved', at)
     n++
   }
-  // the rest of the plan stays in the Inbox as ideas
-  for (const c of b.cards) if (c.proposed && c.status === 'inbox') c.proposed = false
+  // the rest of that plan stays in the Inbox as ideas; a task still being shaped is open now
+  const tasks = new Set(ids.map((id) => find(b, id).taskId))
+  for (const c of b.cards) if (c.proposed && c.status === 'inbox' && tasks.has(c.taskId)) c.proposed = false
+  for (const t of b.tasks) if (tasks.has(t.id) && t.state === 'shaping') { t.state = 'open'; t.updated = at }
   return n
 }
 
-export function discardPlan(b: Board): number {
-  const n = b.cards.filter((c) => c.proposed).length
-  b.cards = b.cards.filter((c) => !c.proposed)
+// Drop the cards of a plan nobody approved: one task's, or every task's when none is named.
+export function discardPlan(b: Board, taskId?: string): number {
+  const gone = (c: Card) => c.proposed && (!taskId || c.taskId === taskId)
+  const n = b.cards.filter(gone).length
+  b.cards = b.cards.filter((c) => !gone(c))
   return n
 }
 
@@ -120,6 +164,7 @@ export function sendBack(b: Board, id: string, note: string, at = now()): Card {
   if (!n) throw new BoardError('Tell the agent what to change')
   const c = moveCard(b, id, 'doing', `Sent back: ${n}`, at)
   c.sendBack = cut(n, 2000)
+  c.sendBacks.push(cut(n, 2000))
   c.notes.push(`You: ${cut(n, 500)}`)
   c.now = 'Waiting to start again'
   c.summary = ''
@@ -150,6 +195,7 @@ export type BoardEvent =
   | { t: 'review'; evidence: Evidence[]; summary: string }
   | { t: 'fail'; reason: string }
   | { t: 'diff'; text: string }
+  | { t: 'check'; ok: boolean; output: string } // Urus ran the step's check
 
 export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Card {
   const c = find(b, id)
@@ -176,6 +222,7 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
       if (c.status === 'doing' || c.status === 'needs') { put(c, 'failed', e.reason, at); c.reason = cut(e.reason, 500); c.now = ''; c.started = 0 }
       break
     case 'diff': c.diff = cut(e.text, 4000); break
+    case 'check': if (c.check) c.check = { ...c.check, ok: e.ok, output: cut(e.output.trim(), 800), at }; break
   }
   c.updated = at
   return c
@@ -267,7 +314,7 @@ export function evidenceBadge(c: Pick<Card, 'evidence'>): EvidenceBadge {
 export interface AskDto { id: string; sessionId: string; cardId: string | null; tool: string; title: string; detail: string; at: number }
 
 // Needs you: every pending ask, each card that waits without one, the plan, proposed molds.
-export function needsCount(b: Board, asks: AskDto[]): number {
+export function needsCount(b: Pick<Board, 'cards' | 'molds'>, asks: AskDto[]): number {
   const withAsk = new Set(asks.map((a) => a.cardId).filter(Boolean))
   const cards = b.cards.filter((c) => c.status === 'needs' && !withAsk.has(c.id)).length
   const plan = b.cards.some((c) => c.proposed && c.status === 'inbox') ? 1 : 0
@@ -279,11 +326,28 @@ const isStr = (v: unknown): v is string => typeof v === 'string'
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isStr) : [])
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 
+const checkOf = (v: unknown): Check | null => {
+  const e = v as Record<string, unknown> | null
+  return e && typeof e === 'object' && isStr(e.command) && e.command.trim() ? { command: e.command, output: isStr(e.output) ? e.output : '', ok: typeof e.ok === 'boolean' ? e.ok : null, at: num(e.at) } : null
+}
+
+// Version 1 boards (cards only) and version 2 boards both load; a v1 board comes back as v2 and is saved as v2 on the next change.
 export function parseBoard(text: string): { ok: true; board: Board } | { ok: false; message: string } {
   let j: unknown
   try { j = JSON.parse(text) } catch (e) { return { ok: false, message: `board.json is not valid JSON (${e instanceof Error ? e.message : String(e)})` } }
-  const o = j as { v?: unknown; next?: unknown; cards?: unknown; molds?: unknown }
-  if (!o || typeof o !== 'object' || o.v !== 1 || !Array.isArray(o.cards)) return { ok: false, message: 'board.json does not look like an Urus board (version 1)' }
+  const o = j as { v?: unknown; next?: unknown; nextTask?: unknown; tasks?: unknown; cards?: unknown; molds?: unknown }
+  if (!o || typeof o !== 'object' || (o.v !== 1 && o.v !== 2) || !Array.isArray(o.cards) || (o.v === 2 && !Array.isArray(o.tasks))) return { ok: false, message: 'board.json does not look like an Urus board (version 1 or 2)' }
+  const tasks: Task[] = []
+  const tseen = new Set<string>()
+  for (const raw of (o.v === 2 ? o.tasks : []) as Record<string, unknown>[]) {
+    if (!raw || typeof raw !== 'object' || !isStr(raw.id) || !/^T-\d+$/.test(raw.id) || !isStr(raw.title) || tseen.has(raw.id)) return { ok: false, message: `board.json has a task that is not valid (${isStr(raw?.id) ? raw.id : 'no id'})` }
+    tseen.add(raw.id)
+    tasks.push({
+      id: raw.id, title: raw.title, brief: isStr(raw.brief) ? raw.brief : '', mode: TASK_MODES.find((m) => m === raw.mode) ?? 'plan', state: TASK_STATES.find((m) => m === raw.state) ?? 'open',
+      sessionId: isStr(raw.sessionId) ? raw.sessionId : '', branch: isStr(raw.branch) ? raw.branch : '', worktree: isStr(raw.worktree) ? raw.worktree : '', summary: isStr(raw.summary) ? raw.summary : '',
+      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted),
+    })
+  }
   const cards: Card[] = []
   const seen = new Set<string>()
   for (const raw of o.cards as Record<string, unknown>[]) {
@@ -295,7 +359,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       id: raw.id, title: raw.title, goal: isStr(raw.goal) ? raw.goal : '', acceptance: strs(raw.acceptance), status: raw.status as Status,
       agent: isStr(raw.agent) ? raw.agent : '', model: isStr(raw.model) ? raw.model : '', dependsOn: strs(raw.dependsOn), files: strs(raw.files),
       evidence: Array.isArray(raw.evidence) ? (raw.evidence as Record<string, unknown>[]).filter((e) => e && isStr(e.command)).map((e) => ({ command: String(e.command), output: isStr(e.output) ? e.output : '', ok: e.ok !== false, at: num(e.at) })) : [],
-      costUsd: num(raw.costUsd), createdBy: raw.createdBy === 'human' ? 'human' : 'orchestrator', proposed: raw.proposed === true,
+      costUsd: num(raw.costUsd), createdBy: raw.createdBy === 'human' ? 'human' : 'orchestrator', taskId: isStr(raw.taskId) ? raw.taskId : '', check: checkOf(raw.check), sendBacks: strs(raw.sendBacks), proposed: raw.proposed === true,
       now: isStr(raw.now) ? raw.now : '', reason: isStr(raw.reason) ? raw.reason : '', summary: isStr(raw.summary) ? raw.summary : '', notes: strs(raw.notes),
       sendBack: isStr(raw.sendBack) ? raw.sendBack : '', diff: isStr(raw.diff) ? raw.diff : '', started: num(raw.started),
       history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '' })) : [],
@@ -306,7 +370,23 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
     ? (o.molds as Record<string, unknown>[]).filter((m) => m && isStr(m.name)).map((m) => ({ name: String(m.name), description: isStr(m.description) ? m.description : '', tools: strs(m.tools), model: isStr(m.model) ? m.model : 'sonnet', prompt: isStr(m.prompt) ? m.prompt : '', at: num(m.at) }))
     : []
   const maxId = cards.reduce((n, c) => Math.max(n, Number(c.id.slice(2))), 0)
-  return { ok: true, board: { v: 1, next: Math.max(num(o.next, 1), maxId + 1), cards, molds } }
+  const maxTask = tasks.reduce((n, t) => Math.max(n, Number(t.id.slice(2))), 0)
+  const board: Board = { v: 2, next: Math.max(num(o.next, 1), maxId + 1), nextTask: Math.max(num(o.nextTask, 1), maxTask + 1), tasks, cards, molds }
+  migrate(board)
+  return { ok: true, board }
+}
+
+// Every card belongs to a task: orphans (all cards of a v1 board) go under one "Earlier work" task.
+// Work that was all accepted already counts as merged, so old boards do not ask for approvals.
+function migrate(b: Board): void {
+  const known = new Set(b.tasks.map((t) => t.id))
+  const orphans = b.cards.filter((c) => !known.has(c.taskId))
+  if (!orphans.length) return
+  const first = Math.min(...orphans.map((c) => c.created || Infinity))
+  const t = addTask(b, { title: LEGACY_TITLE }, Number.isFinite(first) ? first : Date.now())
+  for (const c of orphans) c.taskId = t.id
+  t.updated = Math.max(...orphans.map((c) => c.updated))
+  if (orphans.every((c) => c.status === 'done')) { t.state = 'merged'; t.accepted = t.updated }
 }
 
 // ---- the home strip: what needs the owner and what is being worked on, across projects ----
@@ -338,7 +418,7 @@ export function buildStrip(src: StripSource[]): Strip {
 }
 
 // ---- what main sends to a project window, and what the window may ask for ----
-export interface BoardSnap { cards: Card[]; molds: ProposedMold[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number }
+export interface BoardSnap { tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number }
 export type BoardAct =
   | { a: 'approve'; ids: string[] }
   | { a: 'discard' }
@@ -346,4 +426,8 @@ export type BoardAct =
   | { a: 'sendback'; id: string; note: string }
   | { a: 'retry'; id: string }
   | { a: 'stop'; id: string }
+  | { a: 'task'; mode: TaskMode; title: string; brief: string }
+  | { a: 'approvePlan'; task: string; ids: string[] }
+  | { a: 'setcheck'; id: string; command: string }
+  | { a: 'park'; task: string; on: boolean }
   | { a: 'run' }

@@ -1,5 +1,6 @@
 // Handlers of the urus_board MCP tools. The brain proposes; Urus checks every field here and owns the transitions.
 import { addCard, applyEvent, find, STATUSES, type Board, type Evidence, type Status } from '../../shared/board'
+import { setTaskFields } from '../../shared/tasks'
 import { checkMold, validMoldName } from '../../shared/molds'
 import { MODELS } from '../../shared/claude'
 import type { BoardService } from './service'
@@ -25,7 +26,7 @@ function evidenceList(v: unknown, min: number): Evidence[] | string {
   return out
 }
 
-export function boardTools(svc: BoardService, o: { moldExists(name: string): boolean; isRunning?(id: string): boolean }) {
+export function boardTools(svc: BoardService, o: { moldExists(name: string): boolean; isRunning?(id: string): boolean; taskFor?(): string | undefined }) {
   const guard = (f: () => ToolResult): ToolResult => { try { return f() } catch (e) { return bad(e instanceof Error ? e.message : String(e)) } }
   return {
     board_list: (i: unknown): ToolResult => guard(() => {
@@ -49,9 +50,28 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       if (model !== '' && !MODELS.includes(model as never)) return bad(`model is one of ${MODELS.join(', ')}`)
       const dep = i.dependsOn === undefined ? [] : i.dependsOn
       if (!Array.isArray(dep) || dep.length > 10 || dep.some((d) => typeof d !== 'string' || !svc.board.cards.some((c) => c.id === d))) return bad('dependsOn lists ids of existing cards')
+      const check = i.check === undefined ? '' : text(i.check, 1, 300)
+      if (check === null) return bad('check is one command, up to 300 characters, that passes when the step is done')
+      const taskId = o.taskFor?.()
+      const task = taskId ? svc.board.tasks.find((t) => t.id === taskId) : undefined
+      if (taskId && (!task || task.state === 'merged' || task.state === 'parked')) return bad(`${taskId} is closed. Cards cannot be added to it.`)
       if (svc.board.cards.length >= MAX_CARDS) return bad(`The board holds at most ${MAX_CARDS} cards`)
-      const c = svc.mutate((b) => addCard(b, { title, goal, acceptance: (acceptance as string[]).map((a) => a.trim()), agent: agent as string, model: model as string, dependsOn: dep as string[] }, 'orchestrator'))
+      const c = svc.mutate((b) => addCard(b, { title, goal, acceptance: (acceptance as string[]).map((a) => a.trim()), agent: agent as string, model: model as string, dependsOn: dep as string[], taskId, check }, 'orchestrator'))
       return ok(`Created ${c.id} in the Inbox as part of a plan. The owner approves the plan before anything runs.`)
+    }),
+
+    // summary and risks of the task this chat works on; nothing else about the task is the brain's to change
+    task_update: (i: unknown): ToolResult => guard(() => {
+      const id = o.taskFor?.()
+      if (!id) return bad('This chat is not working on a task')
+      if (!isObj(i)) return bad('Send an object')
+      const summary = i.summary === undefined ? undefined : text(i.summary, 1, 1000)
+      if (summary === null) return bad('summary is up to 1000 characters')
+      const risks = i.risks
+      if (risks !== undefined && (!Array.isArray(risks) || risks.length > 8 || risks.some((r) => text(r, 1, 300) === null))) return bad('risks is a list of up to 8 lines, each up to 300 characters')
+      if (summary === undefined && risks === undefined) return bad('Send a summary, risks, or both')
+      svc.mutate((b) => { setTaskFields(b, id, { summary, risks: risks as string[] | undefined }) })
+      return ok(`Updated ${id}`)
     }),
 
     // note and evidence only: status never changes through this tool
@@ -103,7 +123,7 @@ export type BoardTools = ReturnType<typeof boardTools>
 
 export const BRAIN_PROMPT = [
   'You work inside Urus, which keeps a kanban board for this project. Plan with the urus_board tools:',
-  '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, optionally agent = a mold name and model). Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
+  '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, check = the one command that passes when the step is done, optionally agent = a mold name and model). Give every step a check when the project has one. task_update sets the plain-language summary and the risks of the plan. Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
   '- The owner approves the plan, then Urus runs one worker per card. You do not start or move cards. card_update adds a note or evidence; card_request_review needs evidence (command and output).',
   '- agent_propose proposes a new agent; the owner approves it before it exists. Use agents that already exist when they fit.',
 ].join('\n')

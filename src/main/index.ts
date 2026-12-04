@@ -23,7 +23,10 @@ import { ProjectRunner } from './board/runner'
 import { BOARD_ALLOWED, buildBoardServer } from './board/mcp'
 import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
-import { accept, approve, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
+import { readCheckFiles } from './board/checks'
+import { detectChecks, defaultCheck } from '../shared/checks'
+import { approvePlan, createTask, loopNumbers, parkTask, setCheck } from '../shared/tasks'
+import { accept, approve, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
 import { validMoldName } from '../shared/molds'
 import { readFileSync } from 'node:fs'
 import { MODELS, EFFORTS, type AskDecision, type ClaudeSettingsInput } from '../shared/claude'
@@ -280,7 +283,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const snapOf = (slug: string): BoardSnap => {
     const svc = boardOf(slug)
     const r = runners.get(slug)
-    return { cards: svc.board.cards, molds: svc.board.molds, asks: asksOf(slug), corrupt: svc.corrupt, running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length, cardCap: readCardBudget(dirOf(slug)) }
+    return { tasks: svc.board.tasks, loop: loopNumbers(svc.board), cards: svc.board.cards, molds: svc.board.molds, asks: asksOf(slug), corrupt: svc.corrupt, running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length, cardCap: readCardBudget(dirOf(slug)) }
   }
   // pushes are debounced: a worker's tool use can fire many changes a second
   const pushTimers = new Map<string, NodeJS.Timeout>()
@@ -400,6 +403,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     })
   const CARD_ID = /^C-\d+$/
   const cardId = (v: unknown): string => { if (typeof v !== 'string' || !CARD_ID.test(v)) throw new Error('Invalid card'); return v }
+  const taskId = (v: unknown): string => { if (typeof v !== 'string' || !/^T-\d+$/.test(v)) throw new Error('Invalid task'); return v }
   boardIpc('boardGet', (slug) => snapOf(slug))
   boardIpc('boardAct', async (slug, act) => {
     const a = (act && typeof act === 'object' ? act : {}) as Partial<BoardAct> & Record<string, unknown>
@@ -427,6 +431,22 @@ if (!app.requestSingleInstanceLock({ paths })) {
       }
       case 'retry': { const id = cardId(a.id); svc.mutate((b) => retry(b, id)); await kick(); return `${id} is Ready again and starts next.` }
       case 'stop': { const id = cardId(a.id); if (!(await run.stop(id))) throw new Error(`${id} is not running`); return `Stopping ${id}.` }
+      case 'task': {
+        if (!TASK_MODES.includes(a.mode as TaskMode) || typeof a.title !== 'string' || typeof a.brief !== 'string') throw new Error('Invalid request')
+        const mode = a.mode as TaskMode
+        const check = mode === 'quick' ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : ''
+        const t = svc.mutate((b) => createTask(b, { title: a.title!.slice(0, 120), brief: (a.brief as string).slice(0, 4000), mode, check }))
+        if (mode === 'quick') await kick()
+        return `${t.id} created.`
+      }
+      case 'approvePlan': {
+        const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
+        const n = svc.mutate((b) => approvePlan(b, taskId(a.task), ids))
+        await kick()
+        return `Plan approved. ${n} step${n === 1 ? '' : 's'} Ready.`
+      }
+      case 'setcheck': { const id = cardId(a.id); if (typeof a.command !== 'string') throw new Error('Invalid request'); svc.mutate((b) => setCheck(b, id, a.command as string)); return `Check of ${id} saved.` }
+      case 'park': { const id = taskId(a.task); svc.mutate((b) => parkTask(b, id, a.on === true)); return a.on === true ? `${id} is parked.` : `${id} is back.` }
       case 'run': { await kick(); return svc.board.cards.some((c) => c.status === 'ready') ? 'Running the Ready cards one at a time.' : 'No card is Ready.' }
       default: throw new Error('Invalid request')
     }

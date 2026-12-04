@@ -95,7 +95,7 @@ export class BoardUI {
   get cards(): Card[] { return this.snap?.cards ?? [] }
   get working(): number { return this.cards.filter((c) => c.status === 'doing').length }
   get review(): number { return this.cards.filter((c) => c.status === 'review').length }
-  get needs(): number { return this.snap ? needsCount({ v: 1, next: 0, cards: this.snap.cards, molds: this.snap.molds }, this.snap.asks) : 0 }
+  get needs(): number { return this.snap ? needsCount({ cards: this.snap.cards, molds: this.snap.molds }, this.snap.asks) : 0 }
   get pendingAsk(): AskDto | undefined { return this.snap?.asks.find((a) => a.cardId) }
   private get plan(): Card[] { return this.cards.filter((c) => c.proposed && c.status === 'inbox') }
 
