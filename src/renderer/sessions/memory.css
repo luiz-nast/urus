@@ -1,2 +1,51 @@
-/* Memory: CLAUDE.md with learned lines, suggestions, detected checks, loop numbers.
-   Owned by one builder; see the brief in the S2 plan. Tokens only, prefix sx-. */
+/* Memory: CLAUDE.md with learned lines, the learn queue, the agents. Tokens only, prefix sx-mm-. */
+.sx-mm{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:12px;align-items:start;min-width:0}
+@media (max-width:900px){.sx-mm{grid-template-columns:minmax(0,1fr)}}
+.sx-mm h2{display:flex;align-items:center;gap:8px;font-size:var(--t-md);margin-bottom:10px}
+.sx-mm h2 .i{color:var(--text-2)}
+.sx-mm-side{display:flex;flex-direction:column;gap:12px;min-width:0;position:sticky;top:0}
+@media (max-width:900px){.sx-mm-side{position:static}}
+
+/* the document */
+.sx-mm-doc{padding:0;overflow:hidden}
+.sx-mm-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
+.sx-mm-head h2{margin:0}
+.sx-mm-head .k-btn{margin-left:auto}
+.sx-mm-lines{list-style:none;margin:0;padding:4px 0;font:var(--ed-fs)/1.6 var(--font-mono)}
+.sx-mm-ln,.sx-mm-prev{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:24px;padding:1px 12px 1px 0;position:relative}
+.sx-mm-ln .n,.sx-mm-prev .n{text-align:right;padding-right:8px;color:var(--text-3);font-size:var(--t-xs)}
+.sx-mm-ln .tx,.sx-mm-prev .tx{white-space:pre-wrap;overflow-wrap:anywhere}
+.sx-mm-ln.head .tx{color:var(--s-head);font-weight:650}
+.sx-mm-ln.learned{background:color-mix(in srgb,var(--ok) 9%,transparent);box-shadow:inset 3px 0 0 var(--ok);padding-top:4px;padding-bottom:4px}
+.sx-mm-ln:hover{background:var(--hover)}
+.sx-mm-ln.learned:hover{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.sx-mm-ln:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.sx-mm-from{font-family:var(--font-ui);white-space:nowrap}
+.sx-mm-prev{margin:2px 8px 2px 0;border:1.5px dashed var(--ok);border-radius:var(--r-sm);background:none;padding-top:3px;padding-bottom:3px}
+.sx-mm-prev .n{color:var(--ok);font-weight:700}
+.sx-mm-trunc{margin:0;padding:10px 16px;border-top:1px solid var(--line);font-size:var(--t-sm);color:var(--text-2)}
+.sx-mm-none{padding:16px;display:flex;flex-direction:column;gap:8px}
+.sx-mm-none h3{margin:0;font-size:var(--t-lg)}
+.sx-mm-none p{margin:0;max-width:60ch;color:var(--text-2)}
+
+/* suggestions */
+.sx-mm-sgs,.sx-mm-molds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.sx-mm-sg{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--line)}
+.sx-mm-sg:first-child{border-top:0;padding-top:0}
+.sx-mm-sg .ln{margin:0;font-weight:550;line-height:1.5}
+.sx-mm-sg .mt{margin:0;font-size:var(--t-sm);color:var(--text-2)}
+.sx-mm-sg .mt.dup{color:var(--butter)}
+.sx-mm-sg .sx-link{font-size:var(--t-sm)}
+.sx-mm-sg .k-btn kbd{margin-left:4px}
+.sx-mm-empty{margin:0 0 0;font-size:var(--t-sm);color:var(--text-2);line-height:1.5}
+.sx-mm-empty+.sx-mm-empty{margin-top:8px}
+
+/* agents, read only */
+.sx-mm-mold{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.sx-mm-mold:first-child{border-top:0;padding-top:0}
+.sx-mm-mold[data-on=false]{opacity:.7}
+.sx-mm-mold .bd{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sx-mm-mold p{margin:0;font-size:var(--t-sm);color:var(--text-2);line-height:1.45}
+.sx-mm-use{font-size:var(--t-xs);color:var(--text-2);margin-left:auto}
+
+@media (prefers-reduced-motion:reduce){.sx-mm *{transition-duration:.01ms!important;animation-duration:.01ms!important}}

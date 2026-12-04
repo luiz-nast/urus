@@ -1,2 +1,52 @@
-/* Studio: the cast on a big floor, autonomy, reviewer policy, parallel tasks.
-   Owned by one builder; see the brief in the S2 plan. Tokens only, prefix sx-. */
+/* Studio: the cast on a big floor, house rules, work, loop numbers, detected checks. Tokens only, prefix sx-sd-. */
+.sx-sd{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sx-sd h2{display:flex;align-items:center;gap:8px;font-size:var(--t-md);margin-bottom:10px}
+.sx-sd h2 .i{color:var(--text-2)}
+
+/* the big floor: the band with room for two lines under each desk */
+.sx-sd-floor .fl-band{height:184px}
+.sx-sd-floor .fl-bk .fl-l{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sx-sd-hint{display:flex;align-items:center;gap:8px;margin:0;color:var(--text-2);font-size:var(--t-sm);flex-wrap:wrap}
+.sx-sd-hint kbd{margin-left:6px}
+.sx-sd-hint kbd:first-child{margin-left:0}
+
+.sx-sd-cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:12px;align-items:start}
+.sx-sd-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+@media (max-width:900px){.sx-sd-cols{grid-template-columns:minmax(0,1fr)}}
+
+/* rules */
+.sx-sd .k-chips{flex-direction:column;flex-wrap:nowrap}
+.sx-sd .k-chiprad{width:100%;min-height:48px;justify-content:center}
+.sx-sd .k-chiprad b{font-weight:650}
+.sx-sd .k-chiprad[aria-checked=true] b{color:var(--text)}
+.sx-sd .k-chiprad:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.sx-sd .k-seg{display:flex}
+.sx-sd .k-seg button{flex:1;min-height:32px}
+.sx-sd .k-seg button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.sx-sd-lock{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:var(--t-sm);color:var(--text-2)}
+.sx-sd-lock .i{flex:none;margin-top:2px}
+.sx-sd-lock b{color:var(--text)}
+.sx-sd-note{margin:10px 0 0;font-size:var(--t-sm);line-height:1.5;color:var(--text-2);max-width:68ch}
+.sx-sd-col>.sx-sd-note{margin:0}
+
+/* work */
+.sx-sd-big{margin:0;font-size:var(--t-xl);font-weight:650}
+.sx-sd-run .sx-row{margin-top:12px}
+
+/* loop numbers */
+.sx-sd-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sx-sd-tile{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:var(--r-md);background:var(--s2);border:1px solid var(--line)}
+.sx-sd-tile .nm{font-size:var(--t-sm);color:var(--text-2)}
+.sx-sd-tile b{font-size:var(--t-2xl);font-weight:650;line-height:1.15}
+.sx-sd-tile .ln{font-size:var(--t-xs);line-height:1.4;color:var(--text-2)}
+@media (max-width:1180px){.sx-sd-tiles{grid-template-columns:minmax(0,1fr)}}
+
+/* detected checks */
+.sx-sd-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.sx-sd-checks li{display:grid;grid-template-columns:84px minmax(0,1.3fr) minmax(0,1fr) auto;align-items:center;gap:10px;min-height:40px;padding:4px 0;border-top:1px solid var(--line)}
+.sx-sd-checks li:first-child{border-top:0}
+.sx-sd-checks .nm{font-weight:650}
+.sx-sd-checks code{font-family:var(--font-mono);font-size:var(--t-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sx-sd-checks .from{font-size:var(--t-sm);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+@media (prefers-reduced-motion:reduce){.sx-sd *{transition-duration:.01ms!important;animation-duration:.01ms!important}}
