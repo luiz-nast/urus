@@ -1,5 +1,5 @@
 /* Studio: the cast on a big floor, house rules, work, loop numbers, detected checks. Tokens only, prefix sx-sd-. */
-.sx-sd{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sx-sd{display:flex;flex-direction:column;gap:12px;min-width:0;padding-bottom:20px}
 .sx-sd h2{display:flex;align-items:center;gap:8px;font-size:var(--t-md);margin-bottom:10px}
 .sx-sd h2 .i{color:var(--text-2)}
 
@@ -26,6 +26,7 @@
 .sx-sd-lock{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:var(--t-sm);color:var(--text-2)}
 .sx-sd-lock .i{flex:none;margin-top:2px}
 .sx-sd-lock b{color:var(--text)}
+.sx-sd-molds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .sx-sd-note{margin:10px 0 0;font-size:var(--t-sm);line-height:1.5;color:var(--text-2);max-width:68ch}
 .sx-sd-col>.sx-sd-note{margin:0}
 
@@ -48,5 +49,13 @@
 .sx-sd-checks .nm{font-weight:650}
 .sx-sd-checks code{font-family:var(--font-mono);font-size:var(--t-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sx-sd-checks .from{font-size:var(--t-sm);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* agents, read only */
+.sx-sd-mold{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.sx-sd-mold:first-child{border-top:0;padding-top:0}
+.sx-sd-mold[data-on=false]{opacity:.7}
+.sx-sd-mold .bd{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sx-sd-mold p{margin:0;font-size:var(--t-sm);color:var(--text-2);line-height:1.45}
+.sx-sd-use{font-size:var(--t-xs);color:var(--text-2);margin-left:auto}
 
 @media (prefers-reduced-motion:reduce){.sx-sd *{transition-duration:.01ms!important;animation-duration:.01ms!important}}

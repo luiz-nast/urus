@@ -11,17 +11,18 @@
 .sx-loop .sp{display:inline-block;width:1px;height:12px;background:var(--line-2);margin:2px 10px 0}
 
 /* two columns: the wall and the list */
-.sx-cols{flex:1;min-height:240px;display:grid;grid-template-columns:minmax(320px,440px) minmax(0,1fr);gap:12px;align-items:start;overflow:auto;padding-bottom:12px;
+.sx-cols{container-type:size;flex:1;min-height:240px;display:grid;grid-template-columns:minmax(320px,440px) minmax(0,1fr);gap:12px;align-items:start;overflow:auto;padding-bottom:12px;
   -webkit-mask-image:linear-gradient(#000 calc(100% - 16px),transparent);mask-image:linear-gradient(#000 calc(100% - 16px),transparent)} /* one scroll owner: the page of the list; the fade says there is more */
 .sx-tasks[data-mode=board] .sx-cols{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden;padding-bottom:0;-webkit-mask-image:none;mask-image:none}
 
 /* the wall */
-.sx-wall{position:sticky;top:0;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 10px 10px;border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(180deg,var(--wall),var(--wall-2));scrollbar-gutter:stable}
+.sx-wall{position:sticky;top:0;min-height:0;max-height:calc(100cqh - 12px);display:flex;flex-direction:column;gap:8px;padding:0 10px 10px;border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(180deg,var(--wall),var(--wall-2));scrollbar-gutter:stable}
 .sx-wall[hidden]{display:none}
 .sx-wall .wh{z-index:2;display:flex;align-items:center;gap:8px;padding:8px 4px 4px;margin:0 -10px;padding-left:14px;padding-right:14px;background:color-mix(in srgb,var(--wall) 94%,transparent);backdrop-filter:blur(6px)}
 .sx-wall .wh h2{font-size:var(--t-lg)}
 .sx-wall .wh .age{margin-left:auto;font-size:var(--t-sm);color:var(--text-2)}
-.sx-wall .wl{display:flex;flex-direction:column;gap:7px}
+.sx-wall .wl{display:flex;flex-direction:column;gap:7px;min-height:0;overflow:auto;padding:6px 0 14px;-webkit-mask-image:linear-gradient(#000 calc(100% - 14px),transparent);mask-image:linear-gradient(#000 calc(100% - 14px),transparent)} /* never cut a note: the wall scrolls inside its own height, the fade says there is more */
+.sx-note .k-btn.ghost{border-color:var(--line-ctl)}
 .sx-more{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 12px;border-radius:var(--r-md);border:1px dashed var(--line-ctl);color:var(--text-2);font-size:var(--t-sm);font-weight:600;text-align:left}
 .sx-more:hover{background:var(--hover);color:var(--text)}
 .sx-more kbd{margin-left:auto}

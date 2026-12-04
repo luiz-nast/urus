@@ -87,7 +87,7 @@
 /* nested cells: compact chips and sparklines, click to expand */
 .grid td.nest{cursor:pointer}
 .grid td.nest:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.grid .nch{display:inline-flex;align-items:center;max-width:100%;height:26px;padding:0 10px;border-radius:13px;font:500 var(--t-xs) var(--font-mono);background:var(--s2);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--text);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:middle}
+.grid .nch{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:26px;padding:0 10px;border-radius:13px;font:500 var(--t-xs) var(--font-mono);background:var(--s2);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--text);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:middle}
 .grid .spark{display:flex;align-items:flex-end;gap:2px;width:96px;height:26px}
 .grid .spark i{display:block;flex:1;min-width:0;min-height:2px;border-radius:2px 2px 0 0;background:var(--ok)}
 /* column profile */

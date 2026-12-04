@@ -25,7 +25,7 @@
   --face-ink:#14163a; --hat:var(--butter); --skin-shade:color-mix(in srgb,var(--face-ink) 14%,transparent);
   --wait:var(--apricot); --ok:var(--mint); --err:var(--coral); --focus:var(--peri); --tint:16%; --glow-a:62%;
   --page:var(--ink-0); --s1:var(--ink-2); --s2:var(--ink-3); --s3:var(--ink-5); --s-warm:color-mix(in srgb,var(--ink-2) 88%,var(--apricot));
-  --scrim:color-mix(in srgb,var(--ink-0) 62%,transparent);
+  --scrim:color-mix(in srgb,var(--ink-0) 82%,transparent);
   --e1:0 1px 2px color-mix(in srgb,var(--shadow-ink) 40%,transparent); --e2:0 8px 24px color-mix(in srgb,var(--shadow-ink) 53%,transparent); --e3:0 24px 64px color-mix(in srgb,var(--shadow-ink) 62%,transparent);
   --g1:rgba(22,26,61,.58); --g2:rgba(32,38,90,.74); --g3:rgba(44,51,118,.94);
   --rim-a:rgba(255,255,255,.38); --rim-b:rgba(147,166,255,.22); --rim-line:rgba(255,255,255,.1);

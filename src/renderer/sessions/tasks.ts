@@ -115,7 +115,7 @@ function noteHTML(ctx: Ctx, n: NeedItem, top: boolean, now: number): string {
   const main = `<button type="button" class="k-btn sm ${top ? 'pri' : 'ow'}" data-open ${fk('open')}>${esc(primaryLabel(ctx, n))}${top ? kbd('a') : ''}</button>`
   const acts: string[] = [main]
   const ask = k === 'permission' ? s.snap?.asks.find((a) => a.id === n.askId) : undefined
-  if (ask) acts.push(`<button type="button" class="k-btn sm" data-do="ask" data-ans="allow" ${fk('allow')}>Allow once</button>`, `<button type="button" class="k-btn sm ghost" data-do="ask" data-ans="deny" ${fk('deny')}>Deny</button>`, ...(ask.detail ? [`<details class="sx-fold"><summary>Show command</summary><pre>${esc(ask.detail.slice(0, 600))}</pre></details>`] : []))
+  if (ask) acts.push(`<button type="button" class="k-btn sm" data-do="ask" data-ans="allow" ${fk('allow')}>Allow once</button>`, `<button type="button" class="k-btn sm ghost" data-do="ask" data-ans="deny" ${fk('deny')}>Deny</button>`)
   if (k === 'conflict' && t?.conflictFiles.length) acts.push(`<button type="button" class="k-btn sm" data-open-task ${fk('task')}>Open task</button>`)
   if (k === 'failure' && n.cardId) acts.push(`<button type="button" class="k-btn sm" data-do="retry" ${fk('retry')}>Try again</button>`, `<button type="button" class="k-btn sm ghost" data-do="park" ${fk('park')}>Park</button>`)
   if (k === 'review' && v?.verdict && !v.verdict.open && !v.verdict.noCheck && !v.verdict.failed) acts.push(`<button type="button" class="k-btn sm" data-do="accept" ${fk('accept')}>${n.cardId ? 'Accept step' : 'Accept and merge'}</button>`)

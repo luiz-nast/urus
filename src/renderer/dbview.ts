@@ -32,7 +32,7 @@ const ENGINES: Record<Engine, { n: string; b: string; c: string }> = {
 
 const target = (e: Event) => e.target as HTMLElement
 // 1875 -> 1,875 for measures; ids and anything that does not read as a plain number stay as they are
-const groupDigits = (v: Cell): string => { const n = typeof v === 'number' ? v : typeof v === 'string' && /^-?d{1,15}(.d+)?$/.test(v) ? Number(v) : NaN; return Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(v) }
+const groupDigits = (v: Cell): string => { const n = typeof v === 'number' ? v : typeof v === 'string' && /^-?\d{1,15}(\.\d+)?$/.test(v) ? Number(v) : NaN; return Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(v) }
 
 type Schema = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; alias: string; tables: SchemaTable[] }
 const tkey = (t: SchemaTable) => (t.schema ? t.schema + '.' : '') + t.name
@@ -393,6 +393,13 @@ export class DbView {
     const open = `<td class="nest" data-n="${n}:${i}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Show full value, ${Array.isArray(v) ? 'list' : 'record'}">`
     const bars = this.sparkOf(v, type)
     if (bars) return `${open}<span class="spark" role="img" aria-label="Histogram, ${bars.length} bars">${bars.map((b) => `<i style="height:${Math.round(b.h * 100)}%" title="${esc(b.tip)}"></i>`).join('')}</span></td>`
+    const m = nestedView(v, type) // a MAP of numbers with words as keys (histogram of a status): "paid 1,125 · pending 374"
+    if (m.kind === 'bars') {
+      const parts = m.bars.slice(0, 2).map((x) => `<span>${esc(x.key)} <b>${esc(groupDigits(x.value))}</b></span>`)
+      const rest = m.bars.length - 2 + m.more
+      if (rest > 0) parts.push(`<span>+${rest}</span>`)
+      return `${open}<span class="nch" title="${esc(m.bars.map((x) => `${x.key}: ${x.value}`).join(', '))}">${parts.join('<span aria-hidden="true">·</span>')}</span></td>`
+    }
     return `${open}<span class="nch">${esc(chipText(v) ?? '')}</span></td>`
   }
 

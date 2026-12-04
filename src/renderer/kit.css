@@ -107,7 +107,7 @@ kbd{display:inline-block;white-space:nowrap;min-width:20px;text-align:center;fon
 .k-toast b{color:var(--ok);font-weight:600}
 .k-toast .where{color:var(--text-3);font-size:var(--t-sm)}
 /* dialog and drawer */
-.k-scrim{position:fixed;inset:0;z-index:100;background:var(--scrim);display:grid;justify-items:center;align-content:start;padding-top:10vh;animation:fade var(--d1)}
+.k-scrim{position:fixed;inset:0;z-index:100;background:var(--scrim);backdrop-filter:blur(6px);display:grid;justify-items:center;align-content:start;padding-top:10vh;animation:fade var(--d1)}
 .k-scrim.drw{justify-items:end;align-content:stretch;padding:0}
 .k-dlg{width:min(var(--w,520px),92vw);max-height:80vh;display:flex;flex-direction:column;background:var(--s3);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:var(--e3);animation:pop var(--d2) var(--out)}
 .k-drw{width:min(var(--w,520px),100vw);height:100%;display:flex;flex-direction:column;background:var(--s3);border-left:1px solid var(--line-2);border-radius:var(--r-lg) 0 0 var(--r-lg);box-shadow:var(--e3),-28px 0 48px -16px rgb(0 0 0/.5);animation:slide var(--d2) var(--out)}

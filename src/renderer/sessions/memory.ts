@@ -1,11 +1,10 @@
 // Memory: what Urus learned about the project. CLAUDE.md with the lines learned from send backs marked (each links to its task),
-// the learn queue (add or drop a suggestion, with a preview of where it lands), and the project's agents, read only.
+// the learn queue (add or drop a suggestion, with a preview of where it lands) and the loop in numbers. The agents live in Studio.
 import type { MdLine } from '../../shared/sessions'
 import type { Suggestion } from '../../shared/review'
-import type { MoldDto } from '../../shared/molds'
 import type { Ctx, ScreenHandle } from './ctx'
 import { loopHTML } from './studio'
-import { age, agentOf, esc, face, ic, kbd, plural, renderKeep, rove } from './parts'
+import { age, esc, ic, kbd, plural, renderKeep, rove } from './parts'
 
 const norm = (s: string): string => s.toLowerCase().replace(/^\s*-\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim()
 const isHead = (t: string): boolean => /^#{1,6}\s/.test(t)
@@ -14,13 +13,6 @@ function lineHTML(l: MdLine, i: number): string {
   const from = l.learned ? (l.taskId ? `<button type="button" class="k-btn sm sx-mm-from" tabindex="-1" data-task="${esc(l.taskId)}" aria-label="Open ${esc(l.taskId)}, where this line came from">${ic('branch', 14)}From ${esc(l.taskId)}</button>` : '<span class="sx-mm-from dim">Learned</span>') : ''
   const label = `Line ${l.n}${l.learned ? `, learned${l.taskId ? ` from ${l.taskId}` : ''}` : ''}: ${l.text.trim() || 'blank'}`
   return `<li class="sx-mm-ln${l.learned ? ' learned' : ''}${isHead(l.text) ? ' head' : ''}" data-fk="l${l.n}" data-l="${l.n}"${l.taskId ? ` data-task="${esc(l.taskId)}"` : ''} tabindex="${i === 0 ? 0 : -1}" aria-label="${esc(label)}"><span class="n" aria-hidden="true">${l.n}</span><span class="tx">${l.text ? esc(l.text) : '&nbsp;'}</span>${from}</li>`
-}
-
-function moldHTML(m: MoldDto): string {
-  return `<li class="sx-mm-mold" data-on="${m.on}"><span class="fc">${face(agentOf(m.name), 'idle', 36)}</span><div class="bd">
-    <div class="sx-row wrap"><b>${esc(m.name)}</b><span class="k-chip mono">${esc(m.model)}</span><span class="k-chip">${m.scope === 'project' ? 'This project' : 'All projects'}</span></div>
-    <p>${esc(m.description)}</p>
-    <div class="sx-row wrap">${m.tools.map((t) => `<span class="k-chip mono">${esc(t)}</span>`).join('')}<span class="sx-mm-use">${m.on ? 'The brain may use it' : 'Switched off'}</span></div></div></li>`
 }
 
 export function mountMemory(ctx: Ctx): ScreenHandle {
@@ -63,16 +55,10 @@ export function mountMemory(ctx: Ctx): ScreenHandle {
         <p class="mt${dup ? ' dup' : ''}">${dup ? `Already covered by line ${dup.n}, so adding it would repeat it.` : `If you add it now, it lands as line ${s.claudeMd.landsAt}.`}</p>
         <div class="sx-row"><button type="button" class="k-btn sm${i === first ? ' pri' : ' ow'}" data-fk="add${esc(x.id)}" data-add="${esc(x.id)}">Add${i === first ? kbd('a') : ''}</button><button type="button" class="k-btn sm ghost" data-fk="drop${esc(x.id)}" data-drop="${esc(x.id)}">Drop${i === first ? kbd('d') : ''}</button></div></li>`
     }).join('')
-    const molds = store.molds
     renderKeep(side, `<section class="sx-card" aria-labelledby="sx-mm-h-loop"><h2 id="sx-mm-h-loop">${ic('loop', 16)}The loop in numbers</h2>${loopHTML(s.loop)}</section>
       <section class="sx-card sx-mm-queue${list.length ? ' warm' : ''}" aria-labelledby="sx-mm-h-q">
         <h2 id="sx-mm-h-q">${ic('note', 16)}Pending suggestions${list.length ? `<span class="k-chip need" aria-label="${plural(list.length, 'suggestion')}">${list.length}</span>` : ''}</h2>
         ${list.length ? `<ul class="sx-mm-sgs">${sg}</ul>` : '<p class="sx-mm-empty">No suggestions. They show up after you send something back.</p>'}
-      </section>
-      <section class="sx-card" aria-labelledby="sx-mm-h-m">
-        <h2 id="sx-mm-h-m">${ic('spark', 16)}Agents</h2>
-        ${molds.length ? `<ul class="sx-mm-molds">${molds.map(moldHTML).join('')}</ul>` : '<p class="sx-mm-empty">No agents found in .claude/agents.</p>'}
-        <p class="sx-mm-empty">Read only here. They are plain files in .claude/agents.</p>
       </section>`)
   }
 

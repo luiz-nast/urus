@@ -401,7 +401,15 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     syncThread()
     tickTimers(el)
     if (moved && inside) focusStage()
-    if (fresh) q('#tk-sec-review.you')?.scrollIntoView({ block: 'start' }) // a review sits under the finished steps: open on it
+    if (fresh) toSection(q('#tk-sec-review.you')) // a review sits under the finished steps: open on it
+  }
+  // Put a section at the top, clear of the sticky header. A last section shorter than the view could not reach the top (the section above stayed half under the header), so the column gets the missing room as bottom padding.
+  function toSection(s: HTMLElement | null): void {
+    if (!s) return
+    const bar = q('.tk-bar')!
+    const room = el.clientHeight - parseFloat(getComputedStyle(s).scrollMarginTop) - (bar.hidden ? 0 : bar.offsetHeight) - s.offsetHeight
+    q('.tk-sections')!.style.paddingBottom = `${Math.max(0, Math.round(room))}px`
+    s.scrollIntoView({ block: 'start' })
   }
   // Focus goes into the current stage (its section), never onto Approve or Accept: Enter on the row that opened this view must not decide anything.
   function focusStage(): void {
@@ -476,7 +484,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       case 'back': ctx.go({ task: null }); break
       case 'park': void ctx.act({ a: 'park', task: id, on: V()?.stage !== 'parked' }); break
       case 'discard': confirmDiscard(ctx, id); break
-      case 'go': { const s = q(`#tk-sec-${d.sec}`); if (s) s.scrollIntoView({ block: 'start' }); else if (d.sec === 'brief') el.scrollTo({ top: 0 }); break }
+      case 'go': { const s = q(`#tk-sec-${d.sec}`); if (s) toSection(s); else if (d.sec === 'brief') el.scrollTo({ top: 0 }); break }
       case 'answer': void answerNow(d.text ?? ''); break
       case 'answer-text': void answerNow(q<HTMLInputElement>('[data-fk=other]')?.value ?? ''); break
       case 'addcheck': S.addCheck = S.addCheck === d.id ? '' : d.id!; paint(); q<HTMLElement>(`[data-fk="ck-${CSS.escape(d.id!)}"]`)?.focus(); break

@@ -41,7 +41,7 @@
 .tk-rn .dt{flex:none}
 
 /* sections */
-.tk-sec{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:var(--r-lg);background:var(--s3);border:1px solid var(--line-2);box-shadow:var(--e1)}
+.tk-sec{scroll-margin-top:-12px;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:var(--r-lg);background:var(--s3);border:1px solid var(--line-2);box-shadow:var(--e1)}
 .tk-sec.you{border-color:color-mix(in srgb,var(--wait) 55%,var(--line-2));box-shadow:var(--e1),inset 3px 0 0 var(--wait)} /* the edge says it is yours; the body stays neutral */
 .tk-sec.sum{padding:9px 16px;background:var(--s1);box-shadow:none;border-color:var(--line)}
 .tk-sec.done{border-color:color-mix(in srgb,var(--ok) 50%,var(--line-2))}

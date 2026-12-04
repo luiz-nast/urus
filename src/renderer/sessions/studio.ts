@@ -2,11 +2,12 @@
 // the loop in numbers and the checks Urus found. Every control is an act; there is no Save button.
 import type { DetectedCheck } from '../../shared/checks'
 import { RISKY_FILES, RISKY_LINES, type Autonomy, type ReviewPolicy } from '../../shared/review'
+import type { MoldDto } from '../../shared/molds'
 import type { LoopNumbers } from '../../shared/tasks'
 import { groupHTML, groupValue } from '../kit'
 import type { Ctx, ScreenHandle } from './ctx'
 import { floorHTML } from './floor'
-import { age, esc, ic, kbd, money, plural, renderKeep, rove, tickTimers } from './parts'
+import { age, agentOf, esc, face, ic, kbd, money, plural, renderKeep, rove, tickTimers } from './parts'
 
 const AUTONOMY: { value: Autonomy; label: string; hint: string; say: string }[] = [
   { value: 'ask', label: 'Ask before changes', hint: 'Claude asks before it edits or runs anything.', say: 'Autonomy is now: ask before changes.' },
@@ -30,6 +31,13 @@ export function loopHTML(l: LoopNumbers): string {
     ${tile('Cost per task', l.costPerAccepted === null ? 'n/a' : money(l.costPerAccepted), 'on merged tasks. Lower is better.')}
   </div>
   <p class="sx-sd-note">Based on ${plural(l.accepted, 'merged task')}.${l.accepted < 10 ? ' Too few tasks to call this a trend.' : ''}</p>`
+}
+
+function moldHTML(m: MoldDto): string {
+  return `<li class="sx-sd-mold" data-on="${m.on}"><span class="fc">${face(agentOf(m.name), 'idle', 36)}</span><div class="bd">
+    <div class="sx-row wrap"><b>${esc(m.name)}</b><span class="k-chip mono">${esc(m.model)}</span><span class="k-chip">${m.scope === 'project' ? 'This project' : 'All projects'}</span></div>
+    <p>${esc(m.description)}</p>
+    <div class="sx-row wrap">${m.tools.map((t) => `<span class="k-chip mono">${esc(t)}</span>`).join('')}<span class="sx-sd-use">${m.on ? 'The brain may use it' : 'Switched off'}</span></div></div></li>`
 }
 
 export function mountStudio(ctx: Ctx): ScreenHandle {
@@ -123,6 +131,11 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
       <section class="sx-card" aria-labelledby="sx-sd-h-chk">
         <h2 id="sx-sd-h-chk">${ic('check', 16)}Detected checks</h2>
         ${checksHTML(s.checks, s.trusted)}
+      </section>
+      <section class="sx-card" aria-labelledby="sx-sd-h-m">
+        <h2 id="sx-sd-h-m">${ic('spark', 16)}Agents</h2>
+        ${store.molds.length ? `<ul class="sx-sd-molds">${store.molds.map(moldHTML).join('')}</ul>` : '<p class="sx-sd-note">No agents found in .claude/agents.</p>'}
+        <p class="sx-sd-note">Read only here. They are plain files in .claude/agents.</p>
       </section>`)
   }
 
