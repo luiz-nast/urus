@@ -5,10 +5,13 @@ import { autocompletion } from '@codemirror/autocomplete'
 import { sql } from '@codemirror/lang-sql'
 import { getCM, vim } from '@replit/codemirror-vim'
 import type { UrusApi } from '../shared/api'
-import { DEFAULT_PORT, isFileEngine, isNumericType, previewSql, sortRows, type Cell, type ConnectionDto, type ConnectionInput, type Engine, type QueryResult, type SchemaTable } from '../shared/db'
+import { DEFAULT_PORT, isFileEngine, isNumericType, previewSql, quoteIdent, sortRows, type Cell, type ConnectionDto, type ConnectionInput, type Engine, type QueryResult, type SchemaTable } from '../shared/db'
 import { nestedView, treeLines, type Nested } from '../shared/nested'
+import { chipText, colWidth, filterNames, isNumCol, profileColumn, pushRecent, sparkBins, toCsv, totals, type Recent } from '../shared/dbgrid'
+import { ageText, displayPath } from '../shared/format'
 import { statementAt } from '../shared/sql'
 import { icon } from './icons'
+import { dotHTML, emptyHTML, esc, kbdHTML, tip } from './kit'
 import { modeInfo, type ModeKey } from './status'
 import { urusTheme } from './theme'
 
@@ -26,11 +29,12 @@ const ENGINES: Record<Engine, { n: string; b: string; c: string }> = {
   sqlserver: { n: 'SQL Server', b: 'Ms', c: '--rose' },
 }
 
-const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const target = (e: Event) => e.target as HTMLElement
 
 type Schema = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; alias: string; tables: SchemaTable[] }
 const tkey = (t: SchemaTable) => (t.schema ? t.schema + '.' : '') + t.name
+const RECENT_KEY = 'urus.db.recent'
+const loadRecent = (): Recent[] => { try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((r) => typeof r?.sql === 'string' && typeof r?.at === 'number') : [] } catch { return [] } }
 interface Draft extends ConnectionInput { hasPassword: boolean }
 
 export class DbView {
@@ -47,41 +51,65 @@ export class DbView {
   private statusSink: ((m: string) => void) | null = null
   private shown: Cell[][] = [] // rows as drawn (after sorting): popovers read from here
   private pop: { el: HTMLElement; from: HTMLElement } | null = null
-  private el: { conns: HTMLElement; schema: HTMLElement; schemaH: HTMLElement; grid: HTMLElement; foot: HTMLElement; conn: HTMLElement; drawer: HTMLElement; run: HTMLButtonElement; add: HTMLButtonElement }
+  private el: { conns: HTMLElement; schema: HTMLElement; schemaH: HTMLElement; grid: HTMLElement; foot: HTMLElement; conn: HTMLElement; drawer: HTMLElement; run: HTMLButtonElement; add: HTMLButtonElement; filter: HTMLInputElement; state: HTMLElement; prof: HTMLElement; recent: HTMLElement; tn: HTMLElement; explain: HTMLButtonElement; profBtn: HTMLButtonElement }
   private ed: EditorView
+  private filter = ''
+  private counts = new Map<string, number>() // row counts by connection + table, known after a count(*)
+  private prof: number | null = null // column index shown in the profile panel
+  private recent: Recent[] = loadRecent()
   private modeBound = false
   private drawerFrom: HTMLElement | null = null
 
   constructor(private root: HTMLElement, private api: UrusApi, private hooks: DbHooks) {
     root.innerHTML = `
-      <section class="panel" aria-label="Connections">
-        <h2>Connections <button class="smallbtn" id="db-new">${icon('plus', 16)}New</button></h2>
+      <section class="panel dbl" aria-label="Connections and tables">
+        <h2>Connections <button class="k-btn sm" id="db-new" ${tip('New connection')}>${icon('plus', 16)}New</button></h2>
         <div class="conns" id="conns" role="list"></div>
-      </section>
-      <section class="panel" aria-label="Schema">
-        <h2 id="sch-h">Schema</h2>
+        <h3 class="dbh"><span id="sch-h">Tables</span><span class="cnt" id="tbl-n"></span></h3>
+        <div class="filt"><span class="gl">${icon('search', 14)}</span><input id="db-filter" placeholder="Filter tables" aria-label="Filter tables" spellcheck="false" autocomplete="off">${kbdHTML('/')}</div>
         <div class="schema" id="schema"></div>
+        <div class="recent" id="recent" aria-label="Recent queries"></div>
       </section>
       <section class="q">
-        <div class="qbox">
+        <div class="qbox l1">
           <div class="sqled" role="group" aria-label="SQL query"></div>
-          <div class="bar"><button class="primary" id="q-run">${icon('play', 16)}Run</button><kbd>Ctrl-Enter</kbd><span class="sp"></span><span id="q-conn">No connection</span></div>
+          <div class="bar"><button class="k-btn pri" id="q-run">${icon('play', 16)}Run ${kbdHTML('Ctrl-Enter')}</button><button class="k-btn" id="q-explain" ${tip('Show the query plan')}>Explain</button><span class="sp"></span><span id="q-conn">No connection</span></div>
         </div>
-        <div class="grid"><div class="sc" id="gridsc"></div><div class="foot" id="gridfoot" role="status"></div></div>
+        <div class="res">
+          <div class="grid l1">
+            <div class="resh"><b>Result</b><span id="res-state"></span><span class="sp"></span><button class="k-btn sm ghost" id="db-profile" ${tip('Profile a column', 'p')} hidden>${icon('grid', 14)}Profile</button></div>
+            <div class="sc" id="gridsc"></div>
+            <div class="foot" id="gridfoot" role="status"></div>
+          </div>
+          <aside class="prof l2" id="prof" aria-label="Column profile" hidden></aside>
+        </div>
       </section>
       <div class="drawer" id="drawer" role="dialog" aria-label="Connection" hidden></div>`
     const q = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!
-    this.el = { conns: q('#conns'), schema: q('#schema'), schemaH: q('#sch-h'), grid: q('#gridsc'), foot: q('#gridfoot'), conn: q('#q-conn'), drawer: q('#drawer'), run: q('#q-run'), add: q('#db-new') }
+    this.el = { conns: q('#conns'), schema: q('#schema'), schemaH: q('#sch-h'), grid: q('#gridsc'), foot: q('#gridfoot'), conn: q('#q-conn'), drawer: q('#drawer'), run: q('#q-run'), add: q('#db-new'), filter: q('#db-filter'), state: q('#res-state'), prof: q('#prof'), recent: q('#recent'), tn: q('#tbl-n'), explain: q('#q-explain'), profBtn: q('#db-profile') }
     this.ed = new EditorView({
       parent: q('.sqled'),
       state: EditorState.create({
         // the keymap goes before vim() so Ctrl-Enter works in every mode; completion only on Ctrl-Space, or its popup would eat the first Esc
-        extensions: [Prec.highest(keymap.of([{ key: 'Ctrl-Enter', run: () => { void this.run(); return true } }])), vim(), autocompletion({ activateOnTyping: false }), basicSetup, sql(), urusTheme],
+        extensions: [Prec.highest(keymap.of([{ key: 'Ctrl-Enter', run: () => { void this.run(); return true } }])), vim(), autocompletion({ activateOnTyping: false }), basicSetup, sql(), EditorView.lineWrapping, urusTheme],
       }),
     })
     q('.sqled').addEventListener('focusin', (e) => hooks.cmd(target(e).closest('.cm-vim-panel') !== null))
     q('.sqled').addEventListener('focusout', () => hooks.cmd(false))
     this.el.run.onclick = () => { void this.run() }
+    this.el.explain.onclick = () => { void this.run(true) }
+    this.el.filter.addEventListener('input', () => { this.filter = this.el.filter.value; this.renderSchema() })
+    this.el.filter.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (this.filter) { this.el.filter.value = ''; this.filter = ''; this.renderSchema() } else this.ed.focus() } })
+    // "/" jumps to the table filter from anywhere in the view except a text field or the editor
+    root.addEventListener('keydown', (e) => {
+      const t = target(e)
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest('input,textarea,.cm-editor,[contenteditable]')) { e.preventDefault(); this.el.filter.focus(); this.el.filter.select() }
+    })
+    this.el.recent.addEventListener('click', (e) => { const r = target(e).closest<HTMLElement>('[data-rq]'); if (r) { this.setSql(this.recent[Number(r.dataset.rq)]?.sql ?? ''); this.ed.focus() } })
+    this.el.profBtn.onclick = () => { if (this.prof !== null) this.closeProfile(true); else this.openProfile(this.sort?.i ?? 0) }
+    this.el.prof.addEventListener('click', (e) => { if (target(e).closest('#prof-x')) this.closeProfile(true) })
+    this.el.prof.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeProfile(true) } })
+    this.el.foot.addEventListener('click', (e) => { if (target(e).closest('#db-export')) void this.exportCsv() })
     this.el.add.onclick = () => this.form(null)
     this.el.conns.addEventListener('click', (e) => {
       const ed = target(e).closest<HTMLElement>('[data-ed]')
@@ -106,12 +134,14 @@ export class DbView {
       const i = Number(th.dataset.sort)
       this.sort = this.sort?.i === i ? { i, d: this.sort.d === 1 ? -1 : 1 } : { i, d: 1 }
       this.renderGrid()
+      if (this.prof !== null) this.openProfile(i)
       this.el.grid.querySelector<HTMLElement>(`[data-sort="${i}"]`)?.focus()
     }
     this.el.grid.addEventListener('click', (e) => { const th = target(e).closest<HTMLElement>('[data-sort]'); if (th) sortBy(th) })
     this.el.grid.addEventListener('keydown', (e) => {
       const th = target(e)
       if ((e.key === 'Enter' || e.key === ' ') && th.dataset.sort) { e.preventDefault(); sortBy(th) }
+      if (e.key === 'p' && th.dataset.sort && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); this.openProfile(Number(th.dataset.sort), th) }
     })
     this.el.drawer.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeForm() } })
     this.el.grid.addEventListener('click', (e) => { const n = target(e).closest<HTMLElement>('[data-n]'); if (n) this.popover(n) })
@@ -159,8 +189,10 @@ export class DbView {
     this.setSql(this.sqlText.get(id) ?? '')
     this.result = { kind: 'idle' }
     this.sort = null
+    this.prof = null
     this.runId++
-    this.el.run.disabled = false // a run that is now stale will not get to do it
+    this.el.run.disabled = false
+    this.el.explain.disabled = false // a run that is now stale will not get to do it
     if (!this.schemas.has(id)) void this.loadSchema(id)
     this.renderAll()
   }
@@ -190,27 +222,41 @@ export class DbView {
     if (opening) set.add(name); else set.delete(name)
     this.renderSchema()
     this.el.schema.querySelector<HTMLElement>(`[data-tb="${CSS.escape(name)}"]`)?.focus()
-    if (opening) { this.setSql(previewSql(tb.schema, tb.name)); void this.run() }
+    if (opening) { this.setSql(previewSql(tb.schema, tb.name)); void this.run().then(() => this.loadCount(id, tb)) }
   }
 
   // ---- running ----
-  private async run(): Promise<void> {
+  private async run(explain = false): Promise<void> {
     const c = this.current // none is fine: the session still reads files by path
     const { from, to, head } = this.ed.state.selection.main
     const picked = this.ed.state.sliceDoc(from, to)
     // a selection runs as written (several statements allowed); otherwise only the statement under the cursor
     const text = picked.trim() ? picked : statementAt(this.ed.state.doc.toString(), head)
+    const sent = explain && !/^\s*explain\b/i.test(text) ? 'EXPLAIN ' + text.trim().replace(/;\s*$/, '') : text
     const id = ++this.runId
     if (c) this.sqlText.set(c.id, this.ed.state.doc.toString())
     this.result = { kind: 'running' }
     this.el.run.disabled = true
+    this.el.explain.disabled = true
     this.renderGrid()
-    const r = await this.api.dbQuery(c?.id ?? null, text).catch((e): QueryResult => ({ kind: 'error', message: String(e?.message ?? e) }))
+    const r = await this.api.dbQuery(c?.id ?? null, sent).catch((e): QueryResult => ({ kind: 'error', message: String(e?.message ?? e) }))
     if (id !== this.runId) return // another run or a connection switch took over
     this.el.run.disabled = false
+    this.el.explain.disabled = false
     this.sort = null
     this.result = { ...r, conn: c?.name ?? 'No connection', pks: c ? this.pkColumns(c.id, text) : new Set() }
+    if (r.kind === 'ok' && !explain) { this.recent = pushRecent(this.recent, text, Date.now()); try { localStorage.setItem(RECENT_KEY, JSON.stringify(this.recent)) } catch { /* private mode: the list lives for this session */ } }
     this.renderGrid()
+    this.renderRecent()
+  }
+
+  // Row count of an opened table, asked once; failures leave the count unknown.
+  private async loadCount(id: string, t: SchemaTable): Promise<void> {
+    const key = id + '|' + tkey(t)
+    if (this.counts.has(key)) return
+    const r = await this.api.dbQuery(id, `SELECT count(*) FROM ${(t.schema ? [t.schema, t.name] : [t.name]).map(quoteIdent).join('.')}`).catch(() => null)
+    const n = r?.kind === 'ok' ? Number(r.rows[0]?.[0]) : NaN
+    if (Number.isFinite(n) && this.sel === id) { this.counts.set(key, n); this.renderSchema() }
   }
 
   // Result columns named like a primary key of a table the query mentions get the key marker.
@@ -224,16 +270,23 @@ export class DbView {
   }
 
   // ---- rendering ----
-  private renderAll(): void { this.renderConns(); this.renderSchema(); this.renderGrid() }
+  private renderAll(): void { this.renderConns(); this.renderSchema(); this.renderGrid(); this.renderRecent() }
+
+  private renderRecent(): void {
+    const now = Date.now()
+    this.el.recent.innerHTML = this.recent.length === 0 ? '' : `<h3 class="dbh">Recent queries</h3>` + this.recent.slice(0, 4).map((r, i) =>
+      `<button class="rq" data-rq="${i}" title="${esc(r.sql)}"><span class="q1">${esc(r.sql.replace(/\s+/g, ' '))}</span><span class="age">${esc(ageText(r.at, now))}</span></button>`).join('')
+  }
 
   private renderConns(): void {
     this.el.conns.innerHTML = this.conns.length === 0
-      ? '<div class="empty" style="height:auto;padding:40px 16px"><b>No connections yet</b><span>Press New to add one.</span></div>'
+      ? emptyHTML({ title: 'No connections yet', hint: 'Press New to add one.' })
       : this.conns.map((c) => {
         const T = ENGINES[c.engine]
-        const where = isFileEngine(c.engine) ? c.file : c.host + (c.database ? ' / ' + c.database : '')
-        const live = this.schemas.get(c.id)?.state === 'ok'
-        return `<div class="conn${c.id === this.sel ? ' on' : ''}" data-c="${esc(c.id)}" tabindex="0" role="listitem" aria-current="${c.id === this.sel}"><span class="dbadge" style="--c:var(${T.c})">${T.b}</span><span class="txt"><div class="nm">${esc(c.name)}</div><div class="sub">${T.n}, ${esc(where)}</div></span>${live ? '<span class="live">connected</span>' : ''}<button class="ed" data-ed="${esc(c.id)}" aria-label="Edit ${esc(c.name)}">${icon('edit')}</button></div>`
+        const where = isFileEngine(c.engine) ? displayPath(c.file) : c.host + (c.database ? ' / ' + c.database : '')
+        const st = this.schemas.get(c.id)?.state
+        const status = st === 'ok' ? dotHTML('ready', 'Connected') + 'Connected' : st === 'loading' ? dotHTML('working', 'Connecting') + 'Connecting' : st === 'error' ? dotHTML('failed', 'Could not connect') + 'Could not connect' : dotHTML('off', 'Not connected') + 'Not connected'
+        return `<div class="conn l2${c.id === this.sel ? ' on' : ''}" data-c="${esc(c.id)}" tabindex="0" role="listitem" aria-current="${c.id === this.sel}" title="${esc(c.engine === 'duckdb' || c.engine === 'sqlite' ? c.file : where)}"><span class="dbadge" style="--c:var(${T.c})" aria-hidden="true">${T.b}</span><span class="txt"><span class="nm">${esc(c.name)}</span><span class="sub st-${st ?? 'off'}">${status}<span class="eng">${T.n}</span></span></span><button class="cedit" data-ed="${esc(c.id)}" aria-label="Edit ${esc(c.name)}" ${tip('Edit connection')}>${icon('edit')}</button></div>`
       }).join('')
     const c = this.current
     const sc = c ? this.schemas.get(c.id) : undefined
@@ -243,59 +296,125 @@ export class DbView {
   private renderSchema(): void {
     const c = this.current
     const s = c ? this.schemas.get(c.id) : undefined
-    this.el.schemaH.textContent = 'Schema'
-    if (!c) this.el.schema.innerHTML = '<div class="empty"><b>No connection</b><span>Pick or add a connection, or query a file by its path.</span></div>'
+    this.el.tn.textContent = s?.state === 'ok' ? String(s.tables.length) : ''
+    if (!c) this.el.schema.innerHTML = emptyHTML({ title: 'No connection', hint: 'Pick or add a connection, or query a file by its path.' })
     else if (!s || s.state === 'loading') this.el.schema.innerHTML = `<div class="empty"><span class="spin" role="status" aria-label="Loading schema"></span>${this.status ? `<span>${esc(this.status)}</span>` : ''}</div>`
-    else if (s.state === 'error') this.el.schema.innerHTML = `<div class="empty"><b class="bad" style="color:var(--coral)">Could not connect</b><span style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(s.message)}</span><button class="primary" id="db-retry" style="margin-top:10px">Retry</button></div>`
+    else if (s.state === 'error') this.el.schema.innerHTML = emptyHTML({ title: 'Could not connect', hint: s.message, action: '<button class="k-btn" id="db-retry">Retry</button>' })
     else {
       const open = this.open.get(c.id) ?? new Set<string>()
-      this.el.schema.innerHTML = `<div class="trow" style="color:var(--text-3);cursor:default">${icon('db')}Tables (${s.tables.length}), alias&nbsp;<code>${esc(s.alias)}</code></div>` + s.tables.map((t) => {
+      const list = filterNames(s.tables, this.filter)
+      this.el.schema.innerHTML = list.length === 0 ? emptyHTML({ title: s.tables.length ? 'No table matches' : 'No tables', hint: s.tables.length ? `Nothing named like "${this.filter}".` : `Alias ${s.alias}` }) : list.map((t) => {
         const k = tkey(t)
         const o = open.has(k)
-        return `<div class="trow" data-tb="${esc(k)}" tabindex="0" role="button" aria-expanded="${o}">${icon('chev', 0, 'chev' + (o ? ' open' : ''))}${icon('grid')}<b style="font-weight:600;color:var(--text)">${esc(k)}</b>${t.kind === 'view' ? '<span class="vw">view</span>' : ''}</div>`
-          + (o ? t.columns.map((col) => `<div class="col"><span class="${col.pk ? 'pk' : ''}">${col.pk ? 'key' : ''}</span>${esc(col.name)}<span class="ty">${esc(col.type)}</span></div>`).join('') : '')
+        const n = this.counts.get(c.id + '|' + k)
+        const tail = t.kind === 'view' ? '<span class="rc">view</span>' : n === undefined ? '' : `<span class="rc">${n.toLocaleString('en-US')} rows</span>`
+        return `<div class="trow" data-tb="${esc(k)}" tabindex="0" role="button" aria-expanded="${o}">${icon('chev', 0, 'chev' + (o ? ' open' : ''))}${icon('grid')}<b>${esc(k)}</b>${tail}</div>`
+          + (o ? t.columns.map((col) => `<div class="col"><span class="pk">${col.pk ? 'key' : ''}</span>${esc(col.name)}<span class="ty">${esc(col.type)}</span></div>`).join('') : '')
       }).join('')
     }
+  }
+
+  private setState(kind: 'idle' | 'running' | 'ok' | 'error'): void {
+    this.el.state.innerHTML = kind === 'ok' ? '<span class="k-chip ok">Finished</span>' : kind === 'running' ? '<span class="k-chip warm">Running</span>' : kind === 'error' ? '<span class="k-chip bad">Failed</span>' : ''
   }
 
   private renderGrid(): void {
     this.closePop(false)
     const r = this.result
     const { grid: sc, foot: ft } = this.el
+    this.setState(r.kind === 'idle' ? 'idle' : r.kind === 'running' ? 'running' : r.kind === 'error' ? 'error' : 'ok')
+    this.el.profBtn.hidden = r.kind !== 'ok' || r.rows.length === 0
     if (r.kind === 'idle') {
-      sc.innerHTML = '<div class="empty"><b>Results show up here</b><span>Pick a table on the left, or write a query.</span></div>'
+      sc.innerHTML = emptyHTML({ title: 'Results show up here', hint: 'Pick a table on the left, or write a query.' })
       ft.textContent = this.current ? 'Ready' : 'Pick a connection, then a table.'
     } else if (r.kind === 'running') {
       sc.innerHTML = `<div class="empty"><span class="spin" role="status" aria-label="Running"></span>${this.status ? `<span>${esc(this.status)}</span>` : ''}</div>`
       ft.textContent = this.status || 'Running'
     } else if (r.kind === 'error') {
-      sc.innerHTML = `<div class="empty"><b class="bad">Query failed</b><span>${esc(r.message)}</span></div>`
+      sc.innerHTML = emptyHTML({ title: 'Query failed', hint: r.message })
       ft.innerHTML = '<span class="err">Error</span>'
     } else if (r.rows.length === 0) {
-      sc.innerHTML = '<div class="empty" style="min-height:100%"><b>No rows came back</b><span>The query ran fine, nothing matched.</span></div>'
-      ft.innerHTML = `<span>0 rows in ${r.ms} ms</span><span>${esc(r.conn)}</span>`
+      sc.innerHTML = emptyHTML({ title: 'No rows came back', hint: 'The query ran fine, nothing matched.' })
+      ft.innerHTML = `<span>0 rows</span><span>${r.ms} ms</span><span>${esc(r.conn)}</span>`
     } else {
       const rows: Cell[][] = this.sort ? sortRows(r.rows, this.sort.i, this.sort.d, r.columns[this.sort.i]?.type) : r.rows
       this.shown = rows
-      const numeric = r.columns.map((c, i) => isNumericType(c.type) || (!c.type && typeof r.rows.find((row) => row[i] !== null)?.[i] === 'number'))
+      const numeric = r.columns.map((c, i) => isNumCol(c, r.rows, i))
+      const widths = r.columns.map((c, i) => colWidth(c.name, rows.slice(0, 50).map((row) => this.cellText(row[i], c.type))))
       const aria = (i: number) => (this.sort?.i === i ? (this.sort.d > 0 ? 'ascending' : 'descending') : 'none')
-      sc.innerHTML = `<table><thead><tr><th class="r">#</th>${r.columns.map((c, i) => `<th data-sort="${i}" tabindex="0" aria-sort="${aria(i)}" class="${numeric[i] ? 'r' : ''}">${r.pks.has(c.name) ? '<span class="pkk" title="Primary key">key</span>' : ''}${esc(c.name)}${c.type ? `<span class="ty" title="${esc(c.type)}">${esc(c.type.length > 24 ? c.type.slice(0, 23) + '…' : c.type)}</span>` : ''}${icon('chev', 0, 'srt')}</th>`).join('')}</tr></thead><tbody>${rows.map((row, n) => `<tr><td class="rn">${n + 1}</td>${row.map((v, i) => this.cellHtml(v, r.columns[i]?.type ?? '', numeric[i], n, i)).join('')}</tr>`).join('')}</tbody></table>`
-      ft.innerHTML = `<span>${rows.length} ${rows.length === 1 ? 'row' : 'rows'} in ${r.ms} ms</span>${r.truncated ? '<span>First 1,000 rows shown</span>' : ''}<span>${esc(r.conn)}</span><span>Click a column header to sort</span>`
+      const sums = totals(rows, numeric)
+      const total = rows.length > 1 && sums.some((x) => x !== undefined)
+        ? `<tfoot><tr class="tot"><td class="rn">Total</td>${sums.map((x) => `<td class="${x === undefined ? '' : 'r'}">${x === undefined ? '' : esc(x.toLocaleString('en-US', { maximumFractionDigits: 2 }))}</td>`).join('')}</tr></tfoot>` : ''
+      sc.innerHTML = `<table style="width:${48 + widths.reduce((a, b) => a + b, 0)}px"><colgroup><col style="width:48px">${widths.map((w) => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th class="r">#</th>${r.columns.map((c, i) => `<th data-sort="${i}" tabindex="0" aria-sort="${aria(i)}" class="${numeric[i] ? 'r' : ''}${this.prof === i ? ' pf' : ''}" title="${esc(c.name + (c.type ? ' ' + c.type : ''))}"><span class="hn">${r.pks.has(c.name) ? '<span class="pkk">key</span>' : ''}${esc(c.name)}${icon('chev', 0, 'srt')}</span>${c.type ? `<small>${esc(c.type.length > 24 ? c.type.slice(0, 23) + '…' : c.type)}</small>` : ''}</th>`).join('')}</tr></thead><tbody>${rows.map((row, n) => `<tr><td class="rn">${n + 1}</td>${row.map((v, i) => this.cellHtml(v, r.columns[i]?.type ?? '', numeric[i], n, i)).join('')}</tr>`).join('')}</tbody>${total}</table>`
+      ft.innerHTML = `<b>${rows.length.toLocaleString('en-US')} ${rows.length === 1 ? 'row' : 'rows'}</b><span>${r.ms} ms</span>${r.truncated ? '<span>First 1,000 rows shown</span>' : ''}<button class="k-btn sm ghost" id="db-export" ${tip('Copy the rows as CSV')}>${icon('send', 14)}Export (CSV to clipboard)</button><span class="sp"></span><span class="hint">Click a header to sort. Press ${kbdHTML('p')} to profile a column.</span>`
     }
+    this.syncProfile()
+  }
+
+  private cellText(v: Cell, type = ''): string {
+    if (typeof v === 'string') return v.split('\n')[0]
+    if (v === null) return 'NULL'
+    if (typeof v !== 'object') return String(v)
+    return this.sparkOf(v, type) ? 'x'.repeat(14) : chipText(v) ?? ''
+  }
+
+  // Bars for a histogram-like cell: a MAP of numbers, or a list of 5+ numbers.
+  private sparkOf(v: Cell, type = ''): { h: number; tip: string }[] | null {
+    const view = nestedView(v, type)
+    if (view.kind === 'bars') return view.bars.map((b) => ({ h: b.h, tip: b.key + ': ' + b.value }))
+    if (Array.isArray(v) && v.length >= 5 && v.every((x) => typeof x === 'number')) return sparkBins(v as number[]).map((h, i) => ({ h, tip: String(i + 1) }))
+    return null
   }
 
   private cellHtml(v: Cell, type: string, numeric: boolean, n: number, i: number): string {
     if (v === null) return '<td><span class="nul">NULL</span></td>'
+    if (typeof v === 'string' && (v.includes('\n') || v.length > 240)) return `<td class="nest" data-n="${n}:${i}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Show full text">${esc(v.split('\n')[0])}</td>`
     if (typeof v !== 'object') return `<td class="${numeric ? 'r' : ''}">${esc(v)}</td>`
-    const view: Nested = nestedView(v, type)
-    const open = `<td class="nest" data-n="${n}:${i}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Show full value, ${view.kind === 'bars' ? 'histogram' : view.kind}">`
-    const more = (k: number) => (k > 0 ? `<span class="more">+${k}</span>` : '')
-    switch (view.kind) {
-      case 'list': return `${open}<span class="chips">${view.chips.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}${more(view.more)}</span></td>`
-      case 'bars': return `${open}<span class="spark" role="img" aria-label="${view.bars.length + view.more} values">${view.bars.map((b) => `<i style="height:${Math.round(b.h * 100)}%" title="${esc(b.key + ': ' + b.value)}"></i>`).join('')}</span>${more(view.more)}</td>`
-      case 'scalar': return `<td>${esc(String(v))}</td>`
-      default: return `${open}<span class="chips">${view.pairs.map((p) => `<span class="kv"><b>${esc(p.k)}</b>${view.kind === 'map' ? ' → ' : ': '}${esc(p.v)}</span>`).join('')}${more(view.more)}</span></td>`
-    }
+    const open = `<td class="nest" data-n="${n}:${i}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Show full value, ${Array.isArray(v) ? 'list' : 'record'}">`
+    const bars = this.sparkOf(v, type)
+    if (bars) return `${open}<span class="spark" role="img" aria-label="${bars.length} values">${bars.map((b) => `<i style="height:${Math.round(b.h * 100)}%" title="${esc(b.tip)}"></i>`).join('')}</span></td>`
+    return `${open}<span class="nch">${esc(chipText(v) ?? '')}</span></td>`
+  }
+
+  // ---- column profile (computed from the loaded rows) ----
+  private syncProfile(): void {
+    const r = this.result
+    if (this.prof === null || r.kind !== 'ok' || r.rows.length === 0 || this.prof >= r.columns.length) { this.prof = null; this.el.prof.hidden = true; return }
+    const i = this.prof
+    const col = r.columns[i]
+    const p = profileColumn(r.rows, i, col.type)
+    const f = (v: string | null) => (v === null ? 'none' : esc(/^-?\d+(\.\d+)?$/.test(v) ? Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) : v.length > 18 ? v.slice(0, 17) + '…' : v))
+    this.el.prof.hidden = false
+    this.el.prof.innerHTML = `<div class="ph"><b>${esc(col.name)}</b><button class="k-x" id="prof-x" aria-label="Close profile" ${tip('Close', 'Esc')}>${icon('x', 14)}</button></div>${col.type ? `<span class="k-chip mono">${esc(col.type)}</span>` : ''}
+      <div class="stats"><div><small>Nulls</small><b>${p.nulls}</b></div><div><small>Distinct</small><b>${p.distinct}</b></div><div><small>Min</small><b>${f(p.min)}</b></div><div><small>Max</small><b>${f(p.max)}</b></div></div>
+      ${p.bins.length ? `<h4>Distribution</h4><div class="dist" role="img" aria-label="Distribution of ${esc(col.name)}">${p.bins.map((h) => `<i style="height:${Math.max(3, Math.round(h * 100))}%"></i>`).join('')}</div><div class="edges"><span>${f(p.min)}</span><span>${f(p.max)}</span></div>` : ''}
+      <h4>Top values</h4>${p.top.length ? p.top.map((t) => `<div class="tv"><span class="v" title="${esc(t.value)}">${esc(t.value)}</span><span class="k-meter"><i style="width:${Math.round(t.share * 100)}%"></i></span><span class="c">${t.count}</span></div>`).join('') : '<span class="k-hint">All values are NULL.</span>'}
+      <span class="k-hint">From the ${p.total.toLocaleString('en-US')} loaded rows.</span>`
+    this.el.grid.querySelectorAll('th.pf').forEach((t) => t.classList.remove('pf'))
+    this.el.grid.querySelector(`th[data-sort="${i}"]`)?.classList.add('pf')
+  }
+
+  private openProfile(i: number, from?: HTMLElement): void {
+    this.prof = i
+    this.syncProfile()
+    if (!from && !this.el.prof.hidden) { this.el.prof.tabIndex = -1; this.el.prof.focus() }
+  }
+
+  private closeProfile(refocus: boolean): void {
+    const i = this.prof
+    this.prof = null
+    this.syncProfile()
+    this.el.grid.querySelectorAll('th.pf').forEach((t) => t.classList.remove('pf'))
+    if (refocus) (this.el.grid.querySelector<HTMLElement>(`[data-sort="${i}"]`) ?? this.el.profBtn).focus()
+  }
+
+  private async exportCsv(): Promise<void> {
+    const r = this.result
+    if (r.kind !== 'ok') return
+    try {
+      await navigator.clipboard.writeText(toCsv(r.columns, this.sort ? this.shown : r.rows))
+      this.hooks.toast('Copied', ` ${r.rows.length} rows as CSV`)
+    } catch { this.hooks.toast('Could not copy', ' The clipboard refused the write') }
   }
 
   // Full value as an indented tree under the clicked cell. Esc or a click outside closes it; Esc returns focus to the cell.
@@ -368,9 +487,9 @@ export class DbView {
           : `<div class="fld two"><label class="fld">Host<input id="f-host" value="${esc(d.host)}" spellcheck="false"></label><label class="fld">Port<input id="f-port" inputmode="numeric" value="${d.port ?? ''}"></label></div>
         <label class="fld">Database<input id="f-db" value="${esc(d.database)}" spellcheck="false"></label>
         <div class="fld two even"><label class="fld">User<input id="f-user" value="${esc(d.user)}" spellcheck="false"></label><label class="fld">Password<input id="f-pw" type="password" autocomplete="new-password" placeholder="${pwHint}"></label></div>
-        ${d.hasPassword && !clear ? '<div><button class="smallbtn" id="f-clearpw">Remove saved password</button></div>' : ''}`}
-        <div class="testrow"><button class="smallbtn" id="f-test">${icon('send', 16)}Test connection</button><span class="testres" id="testres" role="status"></span></div>
-        <div class="acts">${c ? '<button class="smallbtn danger" id="f-del">Delete</button>' : ''}<span class="sp"></span><button class="smallbtn" id="f-cancel">Cancel</button><button class="primary" id="f-save">Save</button></div>`
+        ${d.hasPassword && !clear ? '<div><button class="k-btn sm" id="f-clearpw">Remove saved password</button></div>' : ''}`}
+        <div class="testrow"><button class="k-btn sm" id="f-test">${icon('send', 16)}Test connection</button><span class="testres" id="testres" role="status"></span></div>
+        <div class="acts">${c ? '<button class="k-btn sm warn" id="f-del">Delete</button>' : ''}<span class="sp"></span><button class="k-btn sm" id="f-cancel">Cancel</button><button class="k-btn pri" id="f-save">Save</button></div>`
       const res = dr.querySelector<HTMLElement>('#testres')!
       dr.querySelectorAll<HTMLElement>('[data-ty]').forEach((b) => (b.onclick = () => {
         read()
