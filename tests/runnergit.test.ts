@@ -232,3 +232,18 @@ test('discard removes the worktree, the branch and the task, never the project n
   expect(existsSync(join(nm, 'k'))).toBe(true)
   expect((await git(h.dir, ['branch', '--list', 'urus/*'])).out.trim()).toBe('')
 })
+
+test('a Run pressed while a halted loop is still waiting for its workers is not lost', async () => {
+  let release!: () => void
+  const gate = new Promise<void>((r) => { release = r })
+  const h = await setup({ 'C-1': [async () => { await gate }, result()], 'C-2': [result()] }, { parallel: 1 })
+  h.task('slow', [{}])
+  h.runner.kick()
+  await new Promise((r) => setTimeout(r, 1500))
+  h.runner.halt() // the loop now waits for the worker
+  h.task('later', [{}])
+  h.runner.kick() // pressed inside that window
+  release()
+  await h.idle()
+  expect(h.svc.board.cards.find((c) => c.id === 'C-2')?.status).toBe('review')
+})

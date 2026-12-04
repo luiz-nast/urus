@@ -95,7 +95,7 @@ describe('RepoGit (real git)', () => {
     const r = await g.merge('urus/T-3', base, 'm')
     expect(r).toEqual({ kind: 'conflict', files: ['a.txt'] })
     expect(await g.mergeInProgress()).toBe(true)
-    await g.abortMerge()
+    await g.abortMerge('urus/T-3')
     expect(await g.mergeInProgress()).toBe(false)
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('mine\n')
     await expect(g.merge('urus/T-3', 'nope', 'm')).rejects.toThrow(/Switch back/)
@@ -148,13 +148,80 @@ describe('board pieces for worktrees', () => {
     applyEvent(b, 'C-1', { t: 'start' })
     applyEvent(b, 'C-1', { t: 'check', ok: false, output: 'bad' })
     expect(b.cards[0].check?.ok).toBe(false)
-    setWorktree(b, t1.id, { branch: 'urus/T-1', worktree: 'W', base: 'main' })
+    setWorktree(b, t1.id, { branch: 'urus/T-1', worktree: 'C:/wt/T-1', base: 'main' })
     const r = parseBoard(JSON.stringify(b))
     if (!r.ok) throw new Error(r.message)
-    expect(r.board.tasks[0]).toMatchObject({ branch: 'urus/T-1', worktree: 'W', base: 'main' })
+    expect(r.board.tasks[0]).toMatchObject({ branch: 'urus/T-1', worktree: 'C:/wt/T-1', base: 'main' })
     applyEvent(r.board, 'C-1', { t: 'review', evidence: [], summary: '' })
     r.board.cards[0].status = 'doing'
     applyEvent(r.board, 'C-1', { t: 'start' })
     expect(r.board.cards[0].check?.ok).toBeNull()
+  })
+})
+
+describe('RepoGit safety', () => {
+  const commitAll = (dir: string, m: string) => git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-am', m])
+
+  test('remove refuses a folder that is not under the worktree root and deletes nothing', async () => {
+    const { g } = await repo()
+    const other = tmp()
+    writeFileSync(join(other, 'keep.txt'), 'x')
+    await expect(g.remove(other, 'develop')).rejects.toThrow(/not one Urus made/)
+    expect(existsSync(join(other, 'keep.txt'))).toBe(true)
+  })
+
+  test('a junction is cut on remove even when .worktreeinclude no longer lists it', async () => {
+    const { dir, g } = await repo()
+    const wt = g.worktreePath('T-1')
+    await g.addWorktree(wt, 'urus/T-1')
+    expect(lstatSync(join(wt, 'node_modules')).isSymbolicLink()).toBe(true)
+    writeFileSync(join(dir, '.worktreeinclude'), 'something-else\n') // the list changed after the link was made
+    await g.remove(wt, 'urus/T-1')
+    expect(existsSync(join(dir, 'node_modules', 'dep', 'i.js'))).toBe(true)
+  })
+
+  test('a branch that exists but is not the task\'s is never attached to', async () => {
+    const { dir, g } = await repo()
+    await git(dir, ['branch', 'urus/T-1'])
+    await expect(g.addWorktree(g.worktreePath('T-1'), 'urus/T-1')).rejects.toThrow(/already exists/)
+    await g.addWorktree(g.worktreePath('T-1'), 'urus/T-1', true) // the task owns it
+    expect(await g.branch(g.worktreePath('T-1'))).toBe('urus/T-1')
+  })
+
+  test('a merge already open in the project, or edits in it, stop an accept; abort touches only the task\'s own merge', async () => {
+    const { dir, g } = await repo()
+    const base = await g.branch()
+    for (const n of ['T-1', 'T-2']) {
+      const wt = g.worktreePath(n)
+      await g.addWorktree(wt, `urus/${n}`)
+      writeFileSync(join(wt, 'a.txt'), `${n}\n`)
+      await g.commit(wt, n)
+    }
+    writeFileSync(join(dir, 'a.txt'), 'mine\n')
+    await commitAll(dir, 'mine')
+    expect(await g.merge('urus/T-1', base, 'm')).toMatchObject({ kind: 'conflict' })
+    await expect(g.merge('urus/T-2', base, 'm')).rejects.toThrow(/already open/)
+    await g.abortMerge('urus/T-2') // not this merge: left alone
+    expect(await g.mergeInProgress()).toBe(true)
+    await g.abortMerge('urus/T-1')
+    expect(await g.mergeInProgress()).toBe(false)
+    writeFileSync(join(dir, 'a.txt'), 'edited, not committed\n')
+    await expect(g.merge('urus/T-2', base, 'm')).rejects.toThrow(/Commit or stash/)
+    expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('edited, not committed\n')
+  })
+
+  test('a step commit does not fail on a path git refuses', async () => {
+    const { dir, g } = await repo()
+    writeFileSync(join(dir, '.gitignore'), 'dist/\n')
+    await commitAll(dir, 'ignore') // a.txt only; .gitignore stays untracked, fine for the test below
+    await git(dir, ['add', '.gitignore'])
+    await commitAll(dir, 'ignore2')
+    const wt = g.worktreePath('T-1')
+    await g.addWorktree(wt, 'urus/T-1')
+    mkdirSync(join(wt, 'dist'))
+    writeFileSync(join(wt, 'dist', 'x.js'), 'x')
+    writeFileSync(join(wt, 'real.txt'), 'r')
+    expect(await g.commit(wt, 'step', ['dist/x.js', 'gone.txt', 'real.txt'])).toBe(true)
+    expect((await git(wt, ['show', '--name-only', '--format=', 'HEAD'])).out.trim()).toBe('real.txt')
   })
 })

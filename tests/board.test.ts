@@ -175,6 +175,13 @@ describe('schema check and strip', () => {
     expect(parseBoard(JSON.stringify({ v: 1, cards: [{ id: 'C-1', title: 't', status: 'flying' }] })).ok).toBe(false)
   })
 
+  test('a branch or work folder in the file that Urus would not have made is dropped', () => {
+    const task = { id: 'T-1', title: 't', branch: 'develop', worktree: 'C:/Users/x/Documents', base: 'main' }
+    const r = parseBoard(JSON.stringify({ v: 2, tasks: [task], cards: [] }))
+    if (!r.ok) throw new Error(r.message)
+    expect(r.board.tasks[0]).toMatchObject({ branch: '', worktree: '', base: 'main' })
+  })
+
   test('needsCount counts asks, waiting cards without an ask, the plan and proposed molds', () => {
     const b = two()
     expect(needsCount(b, [])).toBe(1) // the plan

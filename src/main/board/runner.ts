@@ -29,7 +29,7 @@ export interface RunnerDeps {
   canStart(): boolean // the app-wide cap of live Claude processes
   onWorkers?(n: number): void
   // Without git the workers run in `dir` itself; without runCheck no check runs. Both are wired in main.
-  git?: Pick<RepoGit, 'hasCommits' | 'branch' | 'worktreePath' | 'addWorktree' | 'diffStat'>
+  git?: Pick<RepoGit, 'hasCommits' | 'branch' | 'worktreePath' | 'addWorktree' | 'diffStat' | 'linked'>
   runCheck?(command: string, cwd: string, o: { signal: AbortSignal }): Promise<CheckRun>
   parallel?(): number // tasks that may run at once, 1 to 3
   autonomy?(): Autonomy // ask (default): every change asks. edits: file edits need no question. Hard denies hold in both.
@@ -51,6 +51,7 @@ export class ProjectRunner {
   private runs = new Map<string, Run>()
   private wake: (() => void) | null = null
   private halted = false
+  private again = false
 
   constructor(private d: RunnerDeps) {}
 
@@ -63,9 +64,9 @@ export class ProjectRunner {
   kick(): void {
     this.halted = false
     this.wake?.()
-    if (this.looping) return
+    if (this.looping) { this.again = true; return } // the loop may be past its last look at the queue (it is waiting for halted workers)
     this.looping = true
-    void this.loop().catch(() => {}).finally(() => { this.looping = false })
+    void this.loop().catch(() => {}).finally(() => { this.looping = false; const again = this.again; this.again = false; if (again && !this.halted) this.kick() })
   }
 
   // Stop one card (the worker is interrupted; the card fails with "Stopped by you")
@@ -137,14 +138,14 @@ export class ProjectRunner {
     const git = this.d.git
     const t = this.task(card.taskId)
     if (!git || !t) return this.d.dir
-    if (t.worktree && existsSync(t.worktree)) return t.worktree
+    if (t.worktree && existsSync(git.worktreePath(t.id))) return git.worktreePath(t.id)
     this.ev(card.id, { t: 'now', text: 'Preparing the work folder' })
     if (!(await git.hasCommits())) throw new BoardError(NO_COMMIT)
     const base = t.base || (await git.branch())
     if (!base) throw new BoardError('The project is not on a branch. Switch to one (git switch <branch>), then retry.')
-    const path = t.worktree || git.worktreePath(t.id)
+    const path = git.worktreePath(t.id)
     const branch = t.branch || taskBranch(t.id)
-    await git.addWorktree(path, branch)
+    await git.addWorktree(path, branch, !!t.branch)
     this.d.svc.mutate((b) => { setWorktree(b, t.id, { branch, worktree: path, base }) })
     return path
   }
@@ -250,13 +251,13 @@ export class ProjectRunner {
         // a settings rule that allows a tool never skips the hard denies
         PreToolUse: [{ hooks: [async (input) => {
           const i = input as { tool_name?: string; tool_input?: Record<string, unknown> }
-          const why = hardDeny(String(i.tool_name), i.tool_input ?? {}, cwd)
+          const why = hardDeny(String(i.tool_name), i.tool_input ?? {}, cwd, this.d.git?.linked())
           return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: why } } : {}
         }] }],
       },
       canUseTool: async (tool, input, ctx) => {
         if (tool === 'AskUserQuestion') return { behavior: 'deny', message: 'This worker cannot ask questions. Make the best choice and say what you assumed in your final message.' }
-        const refused = hardDeny(tool, input, cwd)
+        const refused = hardDeny(tool, input, cwd, this.d.git?.linked())
         if (refused) return { behavior: 'deny', message: refused }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
         pending++
@@ -312,6 +313,8 @@ export class ProjectRunner {
 // read-only tools never ask, as long as they stay inside the project folder
 const READ_ONLY = new Set(['Read', 'Glob', 'Grep'])
 export function insideProject(cwd: string, input: Record<string, unknown>): boolean {
+  const escapes = (v: unknown) => typeof v === 'string' && (isAbsolute(v) || /(^|[\\/])\.\.([\\/]|$)/.test(v)) // Glob pattern, Grep glob
+  if (escapes(input.pattern) || escapes(input.glob)) return false
   return ['file_path', 'path'].every((k) => {
     const p = input[k]
     if (p === undefined) return true

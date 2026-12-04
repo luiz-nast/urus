@@ -95,3 +95,35 @@ test('NONE, an empty reply and a failed query offer nothing', async () => {
   expect(await make('NONE').h.learn('C-1', 'r')).toBeNull()
   expect(await make(new Error('down')).h.learn('C-1', 'r')).toBeNull()
 })
+
+test('a reviewer reply that is not a list is a note, not a clean review', async () => {
+  const { h, svc } = make('Looks fine to me, see src/[id].ts')
+  expect(await h.review('C-1')).toBe(false)
+  expect(svc.board.cards[0].findings).toEqual([])
+  expect(svc.board.cards[0].notes.join()).toContain('could not be read')
+})
+
+test('a query that throws at once gives the worker slot back', async () => {
+  const { h, workers } = make('x', { query: () => { throw new Error('bad options') } })
+  expect(await h.review('C-1')).toBe(false)
+  expect(workers.reduce((a, b) => a + b, 0)).toBe(0)
+})
+
+test('cancel stops a running reviewer and waits for it', async () => {
+  let aborted = false
+  const query: HelperDeps['query'] = ({ prompt, options }) => {
+    const gen = async function* () {
+      for await (const u of prompt as AsyncIterable<SDKUserMessage>) void u
+      await new Promise<void>((r) => options.abortController!.signal.addEventListener('abort', () => { aborted = true; r() }))
+      throw new Error('aborted')
+    }
+    const it = gen()
+    return { [Symbol.asyncIterator]: () => it, interrupt: async () => {}, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never
+  }
+  const { h, svc } = make('x', { query })
+  const run = h.review('C-1')
+  await new Promise((r) => setTimeout(r, 30))
+  await h.cancel(svc.board.cards[0].taskId)
+  expect(aborted).toBe(true)
+  expect(await run).toBe(false)
+})

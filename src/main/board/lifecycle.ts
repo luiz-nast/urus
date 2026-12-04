@@ -9,10 +9,10 @@ import type { BoardService } from './service'
 export type AcceptTaskResult = { kind: 'merged'; warning?: string } | { kind: 'conflict'; files: string[] }
 
 export class TaskLifecycle {
-  constructor(private svc: BoardService, private git: RepoGit) {}
+  constructor(private svc: BoardService, private git: RepoGit, private helpers?: { cancel(taskId: string): Promise<void> }) {}
 
   private get board() { return this.svc.board }
-  private hasWorktree(t: { worktree: string }): boolean { return !!t.worktree && existsSync(t.worktree) }
+  private hasWorktree(t: { id: string; worktree: string }): boolean { return !!t.worktree && existsSync(this.git.worktreePath(t.id)) }
 
   // Accept a step: its work becomes one commit on the task branch
   async acceptStep(id: string): Promise<void> {
@@ -22,7 +22,7 @@ export class TaskLifecycle {
     if (this.hasWorktree(t)) {
       // another step of the task that is not accepted yet owns the rest of the changes: commit only this step's files; what is left goes with the last step
       const busy = this.board.cards.some((x) => x.taskId === t.id && x.id !== c.id && (x.status === 'doing' || x.status === 'needs' || x.status === 'review'))
-      await this.git.commit(t.worktree, `${c.id}: ${c.title}`, busy ? c.files : undefined)
+      await this.git.commit(this.git.worktreePath(t.id), `${c.id}: ${c.title}`, busy ? c.files : undefined)
     }
     this.svc.mutate((b) => { accept(b, id) })
   }
@@ -33,8 +33,9 @@ export class TaskLifecycle {
     const probe = structuredClone(this.board)
     acceptTask(probe, taskId) // the board rule: the task is open and every step is Done
     const t = findTask(this.board, taskId)
+    await this.helpers?.cancel(taskId) // a reviewer still reading the folder would lock it
     if (!t.branch || !t.base) { this.svc.mutate((b) => { acceptTask(b, taskId) }); return { kind: 'merged' } } // never had a worktree
-    if (this.hasWorktree(t)) await this.git.commit(t.worktree, `${t.id}: remaining changes`)
+    if (this.hasWorktree(t)) await this.git.commit(this.git.worktreePath(t.id), `${t.id}: remaining changes`)
     if (!(await this.git.isMerged(t.branch))) { // already merged: the owner resolved the conflict and committed it themselves
       const r = await this.git.merge(t.branch, t.base, `Merge ${t.branch}: ${t.title}`)
       if (r.kind === 'conflict') {
@@ -45,7 +46,7 @@ export class TaskLifecycle {
     }
     this.svc.mutate((b) => { acceptTask(b, taskId) })
     try {
-      await this.git.remove(t.worktree, t.branch)
+      await this.git.remove(this.git.worktreePath(t.id), t.branch)
       this.svc.mutate((b) => { setWorktree(b, taskId, { branch: '', worktree: '' }) })
       return { kind: 'merged' }
     } catch (e) { return { kind: 'merged', warning: `Merged, but the work folder was not removed: ${(e as Error).message}` } }
@@ -54,7 +55,7 @@ export class TaskLifecycle {
   async abortMerge(taskId: string): Promise<void> {
     const t = findTask(this.board, taskId)
     if (!t.conflict) throw new BoardError(`${t.id} has no merge to abort`)
-    await this.git.abortMerge()
+    await this.git.abortMerge(t.branch)
     this.svc.mutate((b) => { clearConflict(b, taskId) })
   }
 
@@ -62,8 +63,9 @@ export class TaskLifecycle {
   async discardTask(taskId: string): Promise<void> {
     discardTask(structuredClone(this.board), taskId) // the board rule: nothing of it is running
     const t = findTask(this.board, taskId)
-    if (t.conflict) await this.git.abortMerge()
-    if (t.worktree || t.branch) await this.git.remove(t.worktree || this.git.worktreePath(t.id), t.branch || `urus/${t.id}`)
+    await this.helpers?.cancel(taskId)
+    if (t.conflict && t.branch) await this.git.abortMerge(t.branch)
+    if (t.worktree || t.branch) await this.git.remove(this.git.worktreePath(t.id), `urus/${t.id}`) // the places are fixed by the task id, never read from the file
     this.svc.mutate((b) => { discardTask(b, taskId) })
   }
 }

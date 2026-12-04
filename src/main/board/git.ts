@@ -1,7 +1,7 @@
 // Git for task worktrees. execFile with an argument array, never a shell. One RepoGit per project; its calls are serialised.
 import { execFile } from 'node:child_process'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { worktreeIncludes } from '../../shared/worktree'
 
 export interface GitResult { code: number; out: string; err: string }
@@ -40,6 +40,15 @@ export class RepoGit {
   }
 
   worktreePath(taskId: string): string { return join(this.worktreeRoot, taskId) }
+  // board.json is only a file in the repo: a path in it counts only when it sits under this project's worktree root
+  private own(wt: string): string {
+    const rel = relative(resolve(this.worktreeRoot), resolve(wt))
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('That work folder is not one Urus made for this project.')
+    return wt
+  }
+
+  // the include entries that are folders: shared with the real project through a junction, so a worker must not write into them
+  linked(): string[] { return this.includes().filter((n) => { try { return statSync(join(this.dir, n)).isDirectory() } catch { return false } }) }
 
   // folders and files that every worktree shares with the project (never committed from a worktree)
   includes(): string[] {
@@ -74,11 +83,13 @@ export class RepoGit {
   // '' when HEAD is detached
   async branch(cwd = this.dir): Promise<string> { return (await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD'])).out.trim() }
 
-  addWorktree(path: string, branch: string): Promise<void> {
+  // reuse: the task already owns `branch` (its folder was lost). A branch that exists without that is somebody else's work: never attach to it.
+  addWorktree(path: string, branch: string, reuse = false): Promise<void> {
     return this.lock(async () => {
       await git(this.dir, ['worktree', 'prune'])
       mkdirSync(dirname(path), { recursive: true })
       const have = (await git(this.dir, ['show-ref', '--verify', '-q', `refs/heads/${branch}`])).code === 0
+      if (have && !reuse) throw new Error(`The branch ${branch} already exists and holds work that is not on this board. Rename or delete it, then retry.`)
       await must(this.dir, have ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path])
       this.link(path)
     })
@@ -96,8 +107,11 @@ export class RepoGit {
       } catch { /* a link that fails leaves the worktree without it; the worker will say so */ }
     }
   }
+  // every link goes, whatever the include list says today (it may have changed since the worktree was made)
   private unlink(wt: string): void {
-    for (const n of this.includes()) {
+    let top: string[] = []
+    try { top = readdirSync(wt) } catch { /* no folder */ }
+    for (const n of new Set([...this.includes(), ...top])) {
       const dst = join(wt, n)
       try {
         if (!lstatSync(dst).isSymbolicLink()) continue
@@ -110,8 +124,10 @@ export class RepoGit {
   // False when there was nothing to commit. Hooks are skipped: these are working commits on a task branch.
   commit(wt: string, message: string, files?: string[]): Promise<boolean> {
     return this.lock(async () => {
+      this.own(wt)
       if (files && !files.length) return false
-      await must(wt, ['add', '-A', '--', ...(files ?? ['.', ...this.skip()])])
+      if (files) for (const f of files) await git(wt, ['add', '-A', '--', f]) // a path git refuses (ignored, gone, behind a link) must not block the accept
+      else await must(wt, ['add', '-A', '--', '.', ...this.skip()])
       if ((await git(wt, ['diff', '--cached', '--quiet'])).code === 0) return false
       await must(wt, [...(await this.ident(wt)), 'commit', '--no-verify', '-m', message])
       return true
@@ -146,6 +162,8 @@ export class RepoGit {
     return this.lock(async () => {
       const cur = await this.branch()
       if (cur !== base) throw new Error(`Your project is on ${cur ? `"${cur}"` : 'no branch'}, but this task started from "${base}". Switch back to "${base}" and accept again.`)
+      if (await this.mergeInProgress()) throw new Error('A merge is already open in your project. Finish or abort it first, then accept again.')
+      if ((await git(this.dir, ['status', '--porcelain', '--untracked-files=no', '--', '.', ':(exclude).urus'])).out.trim()) throw new Error('Commit or stash your changes, then accept again.')
       const r = await git(this.dir, [...(await this.ident(this.dir)), 'merge', '--no-ff', '-m', message, branch])
       if (r.code === 0) return { kind: 'merged' }
       const files = (await git(this.dir, ['diff', '--name-only', '--diff-filter=U'])).out.split('\n').map((l) => l.trim()).filter(Boolean)
@@ -153,13 +171,18 @@ export class RepoGit {
       throw new Error(`The merge did not start: ${(r.err || r.out).trim().slice(-400)}`)
     })
   }
-  abortMerge(): Promise<void> {
-    return this.lock(async () => { if (await this.mergeInProgress()) await must(this.dir, ['merge', '--abort']) })
+  // only the merge of this task's branch; an open merge that is something else belongs to the owner
+  abortMerge(branch: string): Promise<void> {
+    return this.lock(async () => {
+      const head = (await git(this.dir, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).out.trim()
+      if (head && head === (await git(this.dir, ['rev-parse', '-q', '--verify', `refs/heads/${branch}`])).out.trim()) await must(this.dir, ['merge', '--abort'])
+    })
   }
 
   // Remove a task's worktree and branch. Links are cut first so nothing is ever deleted through a junction.
   remove(wt: string, branch: string): Promise<void> {
     return this.lock(async () => {
+      this.own(wt)
       this.unlink(wt)
       const r = await git(this.dir, ['worktree', 'remove', '--force', wt])
       if (r.code && existsSync(wt)) { try { rmSync(wt, { recursive: true, force: true }) } catch (e) { throw new Error(`The work folder could not be removed: ${(e as Error).message}`) } }

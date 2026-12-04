@@ -269,7 +269,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   }
   const lifeOf = (slug: string): TaskLifecycle => {
     let l = lifes.get(slug)
-    if (!l) { l = new TaskLifecycle(boardOf(slug), gitOf(slug)); lifes.set(slug, l) }
+    if (!l) { l = new TaskLifecycle(boardOf(slug), gitOf(slug), { cancel: (id) => helpersOf(slug).cancel(id) }); lifes.set(slug, l) }
     return l
   }
   const helpersOf = (slug: string): BoardHelpers => {
@@ -312,7 +312,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
         moldNames: () => moldList(slug).map((m) => m.name),
         diffStat: (files) => diffStat(dir, files),
         git: gitOf(slug),
-        runCheck: (command, cwd, o) => runCheck(command, cwd, o),
+        // a check is the project's own code: it runs only once the owner trusts the project
+        runCheck: (command, cwd, o) => (projects.isTrusted(slug) ? runCheck(command, cwd, o) : Promise.resolve({ ok: false, output: 'Trust this project to let Urus run its checks.', timedOut: false })),
         parallel: () => readParallel(dir),
         autonomy: () => autonomyOf(slug),
         review: (id) => helpersOf(slug).review(id),
@@ -495,7 +496,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       case 'task': {
         if (!TASK_MODES.includes(a.mode as TaskMode) || typeof a.title !== 'string' || typeof a.brief !== 'string') throw new Error('Invalid request')
         const mode = a.mode as TaskMode
-        const check = mode === 'quick' ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : ''
+        const check = mode === 'quick' && projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : ''
         const t = svc.mutate((b) => createTask(b, { title: a.title!.slice(0, 120), brief: (a.brief as string).slice(0, 4000), mode, check }))
         if (mode === 'quick') await kick()
         return `${t.id} created.`

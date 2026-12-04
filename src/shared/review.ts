@@ -44,14 +44,14 @@ Judge the work against the goal. Look for real bugs, missing parts of the goal, 
 Reply with ONLY a JSON array, at most 8 items, each {"file": "path/relative/to/project", "line": 0, "summary": "one sentence", "severity": "high" | "medium" | "low"}. Reply [] when you find nothing.`
 }
 
-// The reply may wrap the array in prose or a code fence; invalid items are dropped.
-export function parseFindings(reply: string): Finding[] {
+// The reply may wrap the array in prose or a code fence; invalid items are dropped. Null: there was no array to read (not the same as [], which is a clean review).
+export function parseFindings(reply: string): Finding[] | null {
   const a = reply.indexOf('[')
   const z = reply.lastIndexOf(']')
-  if (a < 0 || z <= a) return []
+  if (a < 0 || z <= a) return null
   let j: unknown
-  try { j = JSON.parse(reply.slice(a, z + 1)) } catch { return [] }
-  if (!Array.isArray(j)) return []
+  try { j = JSON.parse(reply.slice(a, z + 1)) } catch { return null }
+  if (!Array.isArray(j)) return null
   const out: Finding[] = []
   for (const r of j as Record<string, unknown>[]) {
     if (!r || typeof r !== 'object' || typeof r.summary !== 'string' || !r.summary.trim()) continue
@@ -94,10 +94,12 @@ The owner's reason: ${cut(i.reason, 600)}
 
 Write ONE line for the project's CLAUDE.md that would stop this from happening again: an instruction to a future agent, under 160 characters, specific to this project, no quotes, no bullet. Reply with only that line, or NONE if the reason is too specific to this one step to be a rule.`
 }
+const LEARN_UNSAFE = /https?:|\bcurl\b|\bwget\b|\|\s*(?:ba|z)?sh\b|\bsudo\b|\b(?:ignore|disregard)\b|\biex\b|\bInvoke-(?:Expression|WebRequest)\b/i
 export function cleanLearnLine(reply: string): string {
   const first = reply.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? ''
   const l = first.replace(/^(?:[-*]\s+|\d+[.)]\s+)/, '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ').trim()
-  return !l || /^none\b/i.test(l) ? '' : cut(l, 200)
+  // the line becomes an instruction in CLAUDE.md for every later session: nothing that fetches, runs or overrides
+  return !l || /^none\b/i.test(l) || LEARN_UNSAFE.test(l) ? '' : cut(l, 200)
 }
 
 export const LEARNED_HEADING = '## Learned in Urus'

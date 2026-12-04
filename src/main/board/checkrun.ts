@@ -14,11 +14,14 @@ export function runCheck(command: string, cwd: string, o: { timeoutMs?: number; 
     const done = (r: CheckRun) => { if (settled) return; settled = true; clearTimeout(timer); o.signal?.removeEventListener('abort', kill); res(r) }
     const add = (b: Buffer) => { out = (out + b.toString('utf8')).slice(-cap * 2) }
     // CI=1 keeps watch modes and prompts away
-    const p = spawn(command, { cwd, shell: true, windowsHide: true, env: { ...process.env, CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' } })
+    const p = spawn(command, { cwd, shell: true, windowsHide: true, detached: process.platform !== 'win32', env: { ...process.env, CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' } })
     const kill = () => {
-      if (p.pid === undefined) return
-      if (process.platform === 'win32') spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {})
-      else p.kill('SIGKILL')
+      if (p.pid !== undefined) {
+        if (process.platform === 'win32') spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {})
+        else { try { process.kill(-p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } } // the whole group, not just the sh wrapper
+      }
+      // a child that escaped the kill can hold the pipes open for ever: do not wait for 'close'
+      setTimeout(() => finish(), 3000).unref?.()
     }
     const timer = setTimeout(() => { timedOut = true; kill() }, o.timeoutMs ?? CHECK_TIMEOUT_MS)
     timer.unref?.()
@@ -26,9 +29,10 @@ export function runCheck(command: string, cwd: string, o: { timeoutMs?: number; 
     p.stdout?.on('data', add)
     p.stderr?.on('data', add)
     p.on('error', (e) => done({ ok: false, output: `Could not run the check: ${e.message}`, timedOut: false }))
-    p.on('close', (code) => {
+    const finish = (code: number | null = null) => {
       const text = out.trim().slice(-cap)
       done({ ok: code === 0 && !timedOut && !o.signal?.aborted, output: timedOut ? `${text}\n[The check ran out of time and was stopped.]`.trim() : text, timedOut })
-    })
+    }
+    p.on('close', (code) => finish(code))
   })
 }

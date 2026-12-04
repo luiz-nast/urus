@@ -20,6 +20,7 @@ export interface HelperDeps {
   reviewerModel(): string // the model of the "reviewer" mold, '' when there is none
   diffText?(cwd: string, base: string): Promise<string>
   onWorkers?(n: number): void // a helper process counts against the app-wide cap like a worker
+  timeoutMs?: number // a helper that runs longer is stopped (default 3 minutes)
 }
 
 const deny = (message: string): PermissionResult => ({ behavior: 'deny', message })
@@ -30,26 +31,47 @@ export function writeAtomic(file: string, text: string): void {
 }
 
 export class BoardHelpers {
+  private live = new Map<string, Set<{ ac: AbortController; done: Promise<void> }>>() // reviewer runs by task
   constructor(private d: HelperDeps) {}
 
+  // Stop the reviewers of a task and wait until they let go of its folder (before the folder is removed).
+  async cancel(taskId: string): Promise<void> {
+    const runs = [...(this.live.get(taskId) ?? [])]
+    for (const r of runs) r.ac.abort()
+    await Promise.allSettled(runs.map((r) => r.done))
+  }
+
   // One query, no session kept; returns the final text and its cost.
-  private async oneShot(prompt: string, o: Options): Promise<{ text: string; usd: number }> {
+  private async oneShot(prompt: string, o: Options, taskId = ''): Promise<{ text: string; usd: number }> {
     const input = new InputQueue()
     input.push({ type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null })
     input.close()
     let text = ''
     let usd = 0
     let failed = ''
+    const ac = new AbortController()
+    let finish!: () => void
+    const run = { ac, done: new Promise<void>((r) => { finish = r }) }
+    const timer = setTimeout(() => ac.abort(), this.d.timeoutMs ?? 180_000)
+    timer.unref?.()
+    let q: ReturnType<QueryFn> | undefined
     this.d.onWorkers?.(1)
-    const q = this.d.query({ prompt: input, options: { ...this.d.base(), persistSession: false, ...o } })
+    const set = this.live.get(taskId) ?? new Set(); set.add(run); this.live.set(taskId, set)
     try {
+      q = this.d.query({ prompt: input, options: { ...this.d.base(), persistSession: false, abortController: ac, ...o } })
       for await (const m of q as AsyncIterable<SDKMessage>) {
         const r = m as unknown as { type: string; subtype?: string; is_error?: boolean; result?: string; total_cost_usd?: number }
         if (r.type !== 'result') continue
         usd = Number(r.total_cost_usd ?? 0)
         if (r.subtype === 'success' && r.is_error !== true) text = String(r.result ?? ''); else failed = String(r.result || r.subtype || 'stopped')
       }
-    } finally { try { q.close() } catch { /* gone */ } this.d.onWorkers?.(-1) }
+    } finally {
+      clearTimeout(timer)
+      try { q?.close() } catch { /* gone */ }
+      this.d.onWorkers?.(-1)
+      this.live.get(taskId)?.delete(run)
+      finish()
+    }
     if (failed) throw new Error(failed)
     return { text, usd }
   }
@@ -68,8 +90,10 @@ export class BoardHelpers {
       const r = await this.oneShot(reviewerPrompt({ title: c.title, goal: c.goal, acceptance: c.acceptance, plan: t?.summary ?? '', stat: c.diff, diff, evidence }), {
         cwd, model, tools: REVIEWER_TOOLS, maxTurns: 12, maxBudgetUsd: 0.5,
         canUseTool: async (tool, input) => (REVIEWER_TOOLS.includes(tool) && insideProject(cwd, input) ? { behavior: 'allow', updatedInput: input } : deny('The reviewer only reads files inside the project.')),
-      })
-      this.d.svc.event(id, { t: 'findings', findings: parseFindings(r.text), usd: r.usd })
+      }, c.taskId)
+      const findings = parseFindings(r.text)
+      if (!findings) { this.d.svc.mutate((b) => { find(b, id).costUsd += r.usd; find(b, id).notes.push('Reviewer answer could not be read.') }); return false }
+      this.d.svc.event(id, { t: 'findings', findings, usd: r.usd })
       return true
     } catch (e) {
       try { this.d.svc.mutate((b) => { find(b, id).notes.push(`Reviewer did not run: ${(e as Error).message}`.slice(0, 300)) }) } catch { /* board unusable: nothing more to do */ }
@@ -81,7 +105,8 @@ export class BoardHelpers {
   async learn(id: string, reason: string): Promise<Suggestion | null> {
     try {
       const c = find(this.d.svc.board, id)
-      const r = await this.oneShot(learnPrompt({ title: c.title, goal: c.goal, reason, summary: c.summary }), {
+      // the worker's own words are not fed back into a rule: summary stays empty
+      const r = await this.oneShot(learnPrompt({ title: c.title, goal: c.goal, reason, summary: '' }), {
         cwd: this.d.dir, model: 'haiku', tools: [], maxTurns: 1, maxBudgetUsd: 0.1, canUseTool: async () => deny('No tools here.'),
       })
       const line = cleanLearnLine(r.text)

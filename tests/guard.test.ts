@@ -22,3 +22,20 @@ test('shell commands that change or remove files outside the folder are refused;
   for (const c of ['rm -rf dist', 'del /q build\\x.txt', 'cat ../README.md', 'npm test > /dev/null 2>&1', 'cp a.txt src/b.txt']) expect(deny('Bash', { command: c }), c).toBe(false)
   expect(deny('Bash', { command: 'rm ' + join(cwd, 'x') })).toBe(false)
 })
+
+test('push is refused with a quoted -C path and with git.exe', () => {
+  for (const c of ['git -C "my repo" push', "git -C 'my repo' push origin", 'git.exe push', 'C:/Program Files/Git/bin/git.exe push -f']) expect(deny('Bash', { command: c }), c).toBe(true)
+})
+
+test('git aimed at another folder is refused; at its own folder it is not', () => {
+  expect(deny('Bash', { command: 'git -C /other reset --hard' })).toBe(true)
+  expect(deny('Bash', { command: 'git --git-dir=../x/.git checkout .' })).toBe(true)
+  expect(deny('Bash', { command: 'git -C src status' })).toBe(false)
+})
+
+test('paths built from variables and the shared node_modules cannot be changed', () => {
+  for (const c of ['Remove-Item $env:USERPROFILE\\x', 'rm -rf $HOME/x', 'rm %USERPROFILE%\\x', 'touch ../x', 'rm -rf node_modules', 'echo x > node_modules/.bin/y']) expect(deny('Bash', { command: c }), c).toBe(true)
+  for (const t of ['Edit', 'Write']) expect(deny(t, { file_path: join(cwd, 'node_modules', 'dep', 'index.js') }), t).toBe(true)
+  expect(hardDeny('Write', { file_path: join(cwd, 'vendor', 'a.js') }, cwd, ['vendor'])).not.toBeNull()
+  expect(deny('Write', { file_path: join(cwd, 'src', 'node_modules_note.md') })).toBe(false)
+})
