@@ -1,6 +1,7 @@
 // Tasks: the object the owner works with. A task owns steps (cards), a plan and a branch. Urus owns every transition.
 // Pure functions over a Board, like board.ts. No Node or DOM imports.
 import { addCard, addTask, approve, BoardError, find, type AskDto, type Board, type Card, type Task, type TaskMode } from './board'
+import type { Suggestion } from './review'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
@@ -204,4 +205,37 @@ export function loopNumbers(b: Pick<Board, 'tasks' | 'cards'>): LoopNumbers {
     medianAcceptMs: times.length ? (times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2) : null,
     costPerAccepted: merged.length ? Math.round((cost / merged.length) * 1e6) / 1e6 : null,
   }
+}
+
+// ---- learn: lines the brain offers for CLAUDE.md after a Send back ----
+export function addSuggestion(b: Board, i: { cardId: string; line: string }, at = Date.now()): Suggestion | null {
+  const c = find(b, i.cardId)
+  const line = i.line.trim().replace(/\s+/g, ' ')
+  if (!line || b.suggestions.some((s) => s.line === line) || findTask(b, c.taskId).learned.includes(line)) return null // offered or taken already
+  const s: Suggestion = { id: `S-${b.nextSuggestion++}`, taskId: c.taskId, cardId: c.id, line: cut(line, 200), at }
+  b.suggestions.push(s)
+  return s
+}
+export function findSuggestion(b: Pick<Board, 'suggestions'>, id: string): Suggestion {
+  const s = b.suggestions.find((x) => x.id === id)
+  if (!s) throw new BoardError(`There is no suggestion ${id}`)
+  return s
+}
+export function dropSuggestion(b: Board, id: string): void {
+  findSuggestion(b, id)
+  b.suggestions = b.suggestions.filter((x) => x.id !== id)
+}
+// the caller wrote the line to CLAUDE.md: the task remembers it as learned and the suggestion is done
+export function takeSuggestion(b: Board, id: string, at = Date.now()): Suggestion {
+  const s = findSuggestion(b, id)
+  if (b.tasks.some((t) => t.id === s.taskId)) addLearned(b, s.taskId, s.line, at)
+  b.suggestions = b.suggestions.filter((x) => x.id !== id)
+  return s
+}
+
+// ---- a window that is not in front hears about new Needs you items ----
+export const needKey = (n: NeedItem): string => `${n.kind}:${n.taskId}:${n.cardId}:${n.askId}`
+export const freshNeeds = (seen: ReadonlySet<string>, now: NeedItem[]): NeedItem[] => now.filter((n) => !seen.has(needKey(n)))
+export function needNotice(project: string, fresh: NeedItem[]): { title: string; body: string } {
+  return { title: `${project} needs you`, body: fresh.length > 1 ? `${fresh[0].title} (and ${fresh.length - 1} more)` : fresh[0].title }
 }

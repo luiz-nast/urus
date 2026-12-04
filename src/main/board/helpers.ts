@@ -1,0 +1,104 @@
+// Small one-shot queries around a card: the optional reviewer and the line offered for CLAUDE.md after a Send back.
+// Both are help, never a gate: a failure is noted and the board goes on. Urus applies what they return; the model only proposes.
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Options, PermissionResult, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { find } from '../../shared/board'
+import { MODELS } from '../../shared/claude'
+import { appendLearned, cleanLearnLine, diffSize, learnPrompt, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, type ReviewPolicy, type Suggestion } from '../../shared/review'
+import { addSuggestion, dropSuggestion, findSuggestion, takeSuggestion } from '../../shared/tasks'
+import { InputQueue, type QueryFn } from '../claude/manager'
+import { insideProject } from './runner'
+import type { BoardService } from './service'
+
+export interface HelperDeps {
+  dir: string
+  svc: BoardService
+  query: QueryFn
+  base(): Partial<Options>
+  policy(): ReviewPolicy
+  reviewerModel(): string // the model of the "reviewer" mold, '' when there is none
+  diffText?(cwd: string, base: string): Promise<string>
+  onWorkers?(n: number): void // a helper process counts against the app-wide cap like a worker
+}
+
+const deny = (message: string): PermissionResult => ({ behavior: 'deny', message })
+export function writeAtomic(file: string, text: string): void {
+  const tmp = file + '.tmp'
+  writeFileSync(tmp, text)
+  renameSync(tmp, file)
+}
+
+export class BoardHelpers {
+  constructor(private d: HelperDeps) {}
+
+  // One query, no session kept; returns the final text and its cost.
+  private async oneShot(prompt: string, o: Options): Promise<{ text: string; usd: number }> {
+    const input = new InputQueue()
+    input.push({ type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null })
+    input.close()
+    let text = ''
+    let usd = 0
+    let failed = ''
+    this.d.onWorkers?.(1)
+    const q = this.d.query({ prompt: input, options: { ...this.d.base(), persistSession: false, ...o } })
+    try {
+      for await (const m of q as AsyncIterable<SDKMessage>) {
+        const r = m as unknown as { type: string; subtype?: string; is_error?: boolean; result?: string; total_cost_usd?: number }
+        if (r.type !== 'result') continue
+        usd = Number(r.total_cost_usd ?? 0)
+        if (r.subtype === 'success' && r.is_error !== true) text = String(r.result ?? ''); else failed = String(r.result || r.subtype || 'stopped')
+      }
+    } finally { try { q.close() } catch { /* gone */ } this.d.onWorkers?.(-1) }
+    if (failed) throw new Error(failed)
+    return { text, usd }
+  }
+
+  // Review one step that reached Review, when the project's policy asks for it. True when the reviewer ran.
+  async review(id: string): Promise<boolean> {
+    const policy = this.d.policy()
+    const c = find(this.d.svc.board, id)
+    if (policy === 'off' || c.status !== 'review' || !reviewDue(policy, diffSize(c.diff, c.files.length))) return false
+    const t = this.d.svc.board.tasks.find((x) => x.id === c.taskId)
+    const cwd = t?.worktree && existsSync(t.worktree) ? t.worktree : this.d.dir
+    try {
+      const diff = t?.base && cwd !== this.d.dir ? await this.d.diffText?.(cwd, t.base).catch(() => '') ?? '' : ''
+      const evidence = [...c.evidence, ...(c.check ? [{ command: c.check.command, output: c.check.output, ok: c.check.ok !== false }] : [])].map((e) => `$ ${e.command} (${e.ok ? 'passed' : 'failed'})\n${e.output}`).join('\n\n')
+      const model = MODELS.find((m) => m === this.d.reviewerModel()) ?? 'sonnet'
+      const r = await this.oneShot(reviewerPrompt({ title: c.title, goal: c.goal, acceptance: c.acceptance, plan: t?.summary ?? '', stat: c.diff, diff, evidence }), {
+        cwd, model, tools: REVIEWER_TOOLS, maxTurns: 12, maxBudgetUsd: 0.5,
+        canUseTool: async (tool, input) => (REVIEWER_TOOLS.includes(tool) && insideProject(cwd, input) ? { behavior: 'allow', updatedInput: input } : deny('The reviewer only reads files inside the project.')),
+      })
+      this.d.svc.event(id, { t: 'findings', findings: parseFindings(r.text), usd: r.usd })
+      return true
+    } catch (e) {
+      try { this.d.svc.mutate((b) => { find(b, id).notes.push(`Reviewer did not run: ${(e as Error).message}`.slice(0, 300)) }) } catch { /* board unusable: nothing more to do */ }
+      return false
+    }
+  }
+
+  // After a Send back: the brain offers one line for CLAUDE.md. Null when it has none or the call failed.
+  async learn(id: string, reason: string): Promise<Suggestion | null> {
+    try {
+      const c = find(this.d.svc.board, id)
+      const r = await this.oneShot(learnPrompt({ title: c.title, goal: c.goal, reason, summary: c.summary }), {
+        cwd: this.d.dir, model: 'haiku', tools: [], maxTurns: 1, maxBudgetUsd: 0.1, canUseTool: async () => deny('No tools here.'),
+      })
+      const line = cleanLearnLine(r.text)
+      return line ? this.d.svc.mutate((b) => addSuggestion(b, { cardId: id, line })) : null
+    } catch { return null }
+  }
+
+  // Accept: the line goes into CLAUDE.md (atomic write) first, then the board forgets the suggestion. A write error leaves both as they were.
+  acceptSuggestion(id: string): string {
+    const s = findSuggestion(this.d.svc.board, id)
+    const file = join(this.d.dir, 'CLAUDE.md')
+    let md = ''
+    try { md = readFileSync(file, 'utf8') } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`CLAUDE.md cannot be read (${(e as Error).message})`) }
+    writeAtomic(file, appendLearned(md, s.line))
+    this.d.svc.mutate((b) => { takeSuggestion(b, id) })
+    return s.line
+  }
+
+  dropSuggestion(id: string): void { this.d.svc.mutate((b) => { dropSuggestion(b, id) }) }
+}

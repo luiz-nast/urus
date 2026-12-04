@@ -1,0 +1,97 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { BoardHelpers, type HelperDeps } from '../src/main/board/helpers'
+import { BoardService } from '../src/main/board/service'
+import { addCard, applyEvent, approve } from '../src/shared/board'
+
+// a fake query(): replies with `reply`, remembers the options it was given
+function make(reply: string | Error, over: Partial<HelperDeps> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'urus-help-'))
+  const svc = new BoardService(dir)
+  const calls: { prompt: string; options: Options }[] = []
+  const workers: number[] = []
+  const query: HelperDeps['query'] = ({ prompt, options }) => {
+    const gen = async function* () {
+      let text = ''
+      for await (const u of prompt as AsyncIterable<SDKUserMessage>) text = String((u.message as { content: unknown }).content)
+      calls.push({ prompt: text, options })
+      if (reply instanceof Error) throw reply
+      yield { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.125, result: reply } as unknown as SDKMessage
+    }
+    const it = gen()
+    return { [Symbol.asyncIterator]: () => it, interrupt: async () => {}, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never
+  }
+  const h = new BoardHelpers({ dir, svc, query, base: () => ({}), policy: () => 'always', reviewerModel: () => '', onWorkers: (n) => { workers.push(n) }, ...over })
+  // one step in Review that changed `files` files
+  svc.mutate((b) => {
+    const c = addCard(b, { title: 'Paint', goal: 'Make it blue' }, 'human')
+    approve(b, [c.id])
+    applyEvent(b, c.id, { t: 'start' })
+    applyEvent(b, c.id, { t: 'cost', usd: 0.5 })
+    applyEvent(b, c.id, { t: 'review', evidence: [], summary: 'Done' })
+  })
+  return { h, svc, dir, calls, workers }
+}
+const finding = '[{"file":"a.ts","line":3,"summary":"Misses null","severity":"high"}]'
+
+test('the reviewer is read-only, uses the mold model or sonnet, and stores findings and cost on the card', async () => {
+  const { h, svc, calls, workers } = make(finding)
+  expect(await h.review('C-1')).toBe(true)
+  expect(calls[0].options).toMatchObject({ model: 'sonnet', tools: ['Read', 'Grep', 'Glob'], persistSession: false })
+  expect(calls[0].prompt).toContain('Make it blue')
+  expect(svc.board.cards[0]).toMatchObject({ findings: [{ file: 'a.ts', line: 3, severity: 'high' }], costUsd: 0.625 })
+  expect(workers).toEqual([1, -1])
+  const can = calls[0].options.canUseTool!
+  const sig = { signal: new AbortController().signal } as never
+  expect((await can('Grep', { pattern: 'x' }, sig))?.behavior).toBe('allow')
+  expect((await can('Bash', { command: 'ls' }, sig))?.behavior).toBe('deny')
+  expect((await can('Read', { file_path: join(svc.dir, '..', 'x') }, sig))?.behavior).toBe('deny')
+  const m = make(finding, { reviewerModel: () => 'haiku' })
+  await m.h.review('C-1')
+  expect(m.calls[0].options.model).toBe('haiku')
+})
+
+test('policy off never runs it; risky runs only for a big diff', async () => {
+  const off = make(finding, { policy: () => 'off' })
+  expect(await off.h.review('C-1')).toBe(false)
+  expect(off.calls).toHaveLength(0)
+  const small = make(finding, { policy: () => 'risky' })
+  expect(await small.h.review('C-1')).toBe(false)
+  const big = make(finding, { policy: () => 'risky' })
+  big.svc.mutate((b) => { b.cards[0].diff = ' 9 files changed, 10 insertions(+)' })
+  expect(await big.h.review('C-1')).toBe(true)
+})
+
+test('a failing reviewer leaves a note and never throws', async () => {
+  const { h, svc } = make(new Error('rate limited'))
+  expect(await h.review('C-1')).toBe(false)
+  expect(svc.board.cards[0].notes.at(-1)).toContain('Reviewer did not run: rate limited')
+  expect(svc.board.cards[0].status).toBe('review')
+})
+
+test('a Send back reason turns into one pending suggestion; accept appends it to CLAUDE.md, drop removes it', async () => {
+  const { h, svc, dir, calls } = make('- "Always run the linter before review."')
+  writeFileSync(join(dir, 'CLAUDE.md'), '# Proj\n')
+  const s = await h.learn('C-1', 'You forgot lint')
+  expect(s).toMatchObject({ id: 'S-1', line: 'Always run the linter before review.', cardId: 'C-1' })
+  expect(calls[0].options).toMatchObject({ model: 'haiku', tools: [], maxTurns: 1 })
+  expect(calls[0].prompt).toContain('You forgot lint')
+  expect(await h.learn('C-1', 'again')).toBeNull() // the same line is not offered twice
+  expect(h.acceptSuggestion('S-1')).toBe('Always run the linter before review.')
+  expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe('# Proj\n\n## Learned in Urus\n\n- Always run the linter before review.\n')
+  expect(svc.board.suggestions).toEqual([])
+  expect(svc.board.tasks[0].learned).toEqual(['Always run the linter before review.'])
+  const two = make('Check the build.')
+  await two.h.learn('C-1', 'r')
+  two.h.dropSuggestion('S-1')
+  expect(two.svc.board.suggestions).toEqual([])
+  expect(() => two.h.acceptSuggestion('S-1')).toThrow(/no suggestion/)
+})
+
+test('NONE, an empty reply and a failed query offer nothing', async () => {
+  expect(await make('NONE').h.learn('C-1', 'r')).toBeNull()
+  expect(await make(new Error('down')).h.learn('C-1', 'r')).toBeNull()
+})

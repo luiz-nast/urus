@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification, safeStorage, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { execFile } from 'node:child_process'
 import { join, win32 } from 'node:path'
 import { launchCwd, pathsFromArgv } from './launch'
@@ -17,18 +17,20 @@ import { validSlug, type CreateInput, type LayoutOp } from '../shared/projects'
 import { ClaudeSettings } from './claude/settings'
 import { SessionManager } from './claude/manager'
 import { settingSourcesFor } from './claude/trust'
-import { readBudget, readCardBudget, readMoldsOff, readParallel, SessionMetaStore, writeBudget, writeCardBudget, writeMoldsOff, writeParallel } from './claude/meta'
+import { readAutonomy, readBudget, readCardBudget, readMoldsOff, readParallel, readReviewer, SessionMetaStore, writeAutonomy, writeBudget, writeCardBudget, writeMoldsOff, writeParallel, writeReviewer } from './claude/meta'
 import { BoardService, boardFile } from './board/service'
 import { ProjectRunner } from './board/runner'
 import { RepoGit } from './board/git'
 import { TaskLifecycle } from './board/lifecycle'
+import { BoardHelpers } from './board/helpers'
 import { runCheck } from './board/checkrun'
 import { BOARD_ALLOWED, buildBoardServer } from './board/mcp'
 import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
-import { approvePlan, createTask, loopNumbers, parkTask, setCheck } from '../shared/tasks'
+import { approvePlan, buildNeeds, createTask, freshNeeds, loopNumbers, needKey, needNotice, parkTask, setCheck } from '../shared/tasks'
+import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
 import { approve, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
 import { MAX_PARALLEL } from '../shared/worktree'
 import { validMoldName } from '../shared/molds'
@@ -246,6 +248,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const runners = new Map<string, ProjectRunner>()
   const gits = new Map<string, RepoGit>()
   const lifes = new Map<string, TaskLifecycle>()
+  const helpers = new Map<string, BoardHelpers>()
+  const needSeen = new Map<string, Set<string>>() // Needs you keys already known per project, to notify only for new ones
   let workers = 0
   const home = app.getPath('home')
   const boardOf = (slug: string): BoardService => {
@@ -268,6 +272,25 @@ if (!app.requestSingleInstanceLock({ paths })) {
     if (!l) { l = new TaskLifecycle(boardOf(slug), gitOf(slug)); lifes.set(slug, l) }
     return l
   }
+  const helpersOf = (slug: string): BoardHelpers => {
+    let h = helpers.get(slug)
+    if (!h) {
+      const dir = dirOf(slug)
+      h = new BoardHelpers({
+        dir, svc: boardOf(slug),
+        query: (p) => sdkMod!.query(p),
+        base: () => ({ env: claudeSettings.env(process.env), settingSources: settingSourcesFor(projects.isTrusted(slug)), ...(claudeExe ? { pathToClaudeCodeExecutable: claudeExe } : {}) }),
+        policy: () => readReviewer(dir),
+        reviewerModel: () => moldList(slug).find((m) => m.name === 'reviewer' && m.on)?.model ?? '',
+        diffText: (cwd, base) => gitOf(slug).diffText(cwd, base),
+        onWorkers: (n) => { workers += n },
+      })
+      helpers.set(slug, h)
+    }
+    return h
+  }
+  // a repo that was cloned or adopted can plant project.json: its autonomy counts only once the owner trusts the project
+  const autonomyOf = (slug: string): Autonomy => (projects.isTrusted(slug) ? readAutonomy(dirOf(slug)) : 'ask')
   const moldList = (slug: string) => listMolds(dirOf(slug), home, readMoldsOff(dirOf(slug)))
   const asksOf = (slug: string): AskDto[] => claude.asks.list(slug).map((a) => ({ id: a.id, sessionId: a.sessionId, cardId: a.cardId ?? null, tool: a.tool, title: a.title, detail: a.detail, at: a.at }))
   const diffStat = (dir: string, files: string[]) => new Promise<string>((resolve) => {
@@ -291,6 +314,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
         git: gitOf(slug),
         runCheck: (command, cwd, o) => runCheck(command, cwd, o),
         parallel: () => readParallel(dir),
+        autonomy: () => autonomyOf(slug),
+        review: (id) => helpersOf(slug).review(id),
         session: { get: (c) => meta.cardSession(c), set: (c, id) => meta.setCardSession(c, id) },
         canStart: () => claude.hasSlot(),
         onWorkers: (n) => { workers += n },
@@ -302,7 +327,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const snapOf = (slug: string): BoardSnap => {
     const svc = boardOf(slug)
     const r = runners.get(slug)
-    return { tasks: svc.board.tasks, loop: loopNumbers(svc.board), cards: svc.board.cards, molds: svc.board.molds, asks: asksOf(slug), corrupt: svc.corrupt, running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length, cardCap: readCardBudget(dirOf(slug)), parallel: readParallel(dirOf(slug)) }
+    return { tasks: svc.board.tasks, loop: loopNumbers(svc.board), cards: svc.board.cards, molds: svc.board.molds, suggestions: svc.board.suggestions, asks: asksOf(slug), corrupt: svc.corrupt, running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length, cardCap: readCardBudget(dirOf(slug)), parallel: readParallel(dirOf(slug)), reviewer: readReviewer(dirOf(slug)), autonomy: autonomyOf(slug) }
   }
   // pushes are debounced: a worker's tool use can fire many changes a second
   const pushTimers = new Map<string, NodeJS.Timeout>()
@@ -317,6 +342,16 @@ if (!app.requestSingleInstanceLock({ paths })) {
         const n = needsCount({ ...boardOf(slug).board }, snap.asks)
         w.title = `${w.project!.name}${n ? ` (${n})` : ''} — Urus`
         w.win.setTitle(w.title)
+        // a new Needs you item reaches an owner who is looking elsewhere
+        const items = buildNeeds(boardOf(slug).board, snap.asks)
+        const seen = needSeen.get(slug)
+        needSeen.set(slug, new Set(items.map(needKey)))
+        const fresh = seen ? freshNeeds(seen, items) : []
+        if (fresh.length && !w.win.isFocused() && Notification.isSupported()) {
+          const n = new Notification(needNotice(w.project!.name, fresh))
+          n.on('click', () => focusWin(w.win))
+          n.show()
+        }
       }
       if (registry.home && !registry.home.isDestroyed()) registry.home.webContents.send('strip-changed')
     }, 60)
@@ -331,6 +366,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
     runners.delete(slug)
     gits.delete(slug)
     lifes.delete(slug)
+    helpers.delete(slug)
+    needSeen.delete(slug)
     clearTimeout(pushTimers.get(slug))
     pushTimers.delete(slug)
   }
@@ -425,6 +462,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const CARD_ID = /^C-\d+$/
   const cardId = (v: unknown): string => { if (typeof v !== 'string' || !CARD_ID.test(v)) throw new Error('Invalid card'); return v }
   const taskId = (v: unknown): string => { if (typeof v !== 'string' || !/^T-\d+$/.test(v)) throw new Error('Invalid task'); return v }
+  const suggestionId = (v: unknown): string => { if (typeof v !== 'string' || !/^S-\d+$/.test(v)) throw new Error('Invalid suggestion'); return v }
   boardIpc('boardGet', (slug) => snapOf(slug))
   boardIpc('boardAct', async (slug, act) => {
     const a = (act && typeof act === 'object' ? act : {}) as Partial<BoardAct> & Record<string, unknown>
@@ -446,8 +484,10 @@ if (!app.requestSingleInstanceLock({ paths })) {
       case 'sendback': {
         const id = cardId(a.id)
         if (typeof a.note !== 'string') throw new Error('Tell the agent what to change')
-        svc.mutate((b) => sendBack(b, id, (a.note as string).slice(0, 2000)))
+        const note = (a.note as string).slice(0, 2000)
+        svc.mutate((b) => sendBack(b, id, note))
         await kick()
+        void loadSdk().then(() => helpersOf(slug).learn(id, note)) // one line for CLAUDE.md, offered later in Memory
         return `${id} went back to Doing with your note.`
       }
       case 'retry': { const id = cardId(a.id); svc.mutate((b) => retry(b, id)); await kick(); return `${id} is Ready again and starts next.` }
@@ -483,6 +523,19 @@ if (!app.requestSingleInstanceLock({ paths })) {
         await kick() // more room: a waiting task can start now
         return `Up to ${a.n} task${a.n === 1 ? '' : 's'} run at once.`
       }
+      case 'settings': {
+        if (a.reviewer !== undefined && !REVIEW_POLICIES.includes(a.reviewer as ReviewPolicy)) throw new Error('Invalid reviewer policy')
+        if (a.autonomy !== undefined && !AUTONOMY.includes(a.autonomy as Autonomy)) throw new Error('Invalid autonomy')
+        if (a.parallel !== undefined && (typeof a.parallel !== 'number' || !Number.isInteger(a.parallel) || a.parallel < 1 || a.parallel > MAX_PARALLEL)) throw new Error(`Parallel tasks: 1 to ${MAX_PARALLEL}`)
+        const dir = dirOf(slug)
+        if (a.reviewer !== undefined) writeReviewer(dir, a.reviewer as ReviewPolicy)
+        if (a.autonomy !== undefined) writeAutonomy(dir, a.autonomy as Autonomy)
+        if (a.parallel !== undefined) { writeParallel(dir, a.parallel); await kick() }
+        pushBoard(slug)
+        return 'Settings saved.'
+      }
+      case 'suggestAccept': { const line = helpersOf(slug).acceptSuggestion(suggestionId(a.id)); return `Added to CLAUDE.md: ${line}` }
+      case 'suggestDrop': { helpersOf(slug).dropSuggestion(suggestionId(a.id)); return 'Suggestion dropped.' }
       case 'run': { await kick(); return svc.board.cards.some((c) => c.status === 'ready') ? 'Running the Ready cards one at a time.' : 'No card is Ready.' }
       default: throw new Error('Invalid request')
     }

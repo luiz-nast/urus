@@ -1,0 +1,94 @@
+import { expect, test } from 'vitest'
+import { addCard, applyEvent, approve, emptyBoard, parseBoard } from '../src/shared/board'
+import { appendLearned, cleanLearnLine, diffSize, parseExplain, parseFindings, reviewDue } from '../src/shared/review'
+import { addSuggestion, buildNeeds, dropSuggestion, freshNeeds, needKey, needNotice, takeSuggestion } from '../src/shared/tasks'
+
+test('risky means more than 5 files or more than 200 changed lines; always and off ignore size', () => {
+  const stat = ' a.ts | 4 ++--\n 7 files changed, 150 insertions(+), 60 deletions(-)'
+  expect(diffSize(stat)).toEqual({ files: 7, lines: 210 })
+  expect(diffSize('', 3)).toEqual({ files: 3, lines: 0 })
+  expect(reviewDue('risky', { files: 6, lines: 1 })).toBe(true)
+  expect(reviewDue('risky', { files: 5, lines: 200 })).toBe(false)
+  expect(reviewDue('risky', { files: 1, lines: 201 })).toBe(true)
+  expect(reviewDue('always', { files: 0, lines: 0 })).toBe(true)
+  expect(reviewDue('off', { files: 99, lines: 9999 })).toBe(false)
+})
+
+test('findings are read from a reply with prose or a fence, and bad items are dropped', () => {
+  const reply = 'Here you go:\n```json\n[{"file":"src\\\\a.ts","line":12,"summary":"Null is not handled","severity":"high"},{"summary":""},{"file":"b.ts","summary":"Odd","severity":"urgent"},7]\n```'
+  expect(parseFindings(reply)).toEqual([
+    { file: 'src/a.ts', line: 12, summary: 'Null is not handled', severity: 'high' },
+    { file: 'b.ts', line: 0, summary: 'Odd', severity: 'medium' },
+  ])
+  expect(parseFindings('nothing found')).toEqual([])
+  expect(parseFindings('[not json]')).toEqual([])
+})
+
+test('What changed and Why are split from the final message, with headings in any common form', () => {
+  expect(parseExplain('Did it.\n## What changed\nThe button is blue.\nAnd bigger.\n## Why\nBrand.\n## Checks\nnpm test passed')).toEqual({ changed: 'The button is blue.\nAnd bigger.', why: 'Brand.' })
+  expect(parseExplain('**What changed:** one thing\n**Why:** because')).toEqual({ changed: 'one thing', why: 'because' })
+  expect(parseExplain('Why the tests failed is unclear. What changed nothing.')).toEqual({ changed: '', why: '' })
+  expect(parseExplain('all done')).toEqual({ changed: '', why: '' })
+})
+
+test('the review event stores the explanation, findings add their cost, and a new run clears them', () => {
+  const b = emptyBoard()
+  const c = addCard(b, { title: 'x', goal: 'y' }, 'human')
+  approve(b, [c.id])
+  applyEvent(b, c.id, { t: 'start' })
+  applyEvent(b, c.id, { t: 'cost', usd: 0.5 })
+  applyEvent(b, c.id, { t: 'review', evidence: [], summary: '## What changed\nA\n## Why\nB' })
+  applyEvent(b, c.id, { t: 'findings', findings: [{ file: 'a', line: 1, summary: 's', severity: 'low' }], usd: 0.25 })
+  expect(b.cards[0]).toMatchObject({ changed: 'A', why: 'B', costUsd: 0.75, findings: [{ file: 'a' }] })
+  const back = parseBoard(JSON.stringify(b))
+  expect(back.ok && back.board.cards[0]).toMatchObject({ changed: 'A', why: 'B', findings: [{ file: 'a', severity: 'low' }] })
+  b.cards[0].status = 'doing'
+  applyEvent(b, c.id, { t: 'start' })
+  expect(b.cards[0].findings).toEqual([])
+  applyEvent(b, c.id, { t: 'findings', findings: [{ file: 'a', line: 1, summary: 's', severity: 'low' }], usd: 1 }) // late reviewer after a send back
+  expect(b.cards[0].findings).toEqual([])
+})
+
+test('the learned line goes under its heading once, keeps the file otherwise, and the model reply is cleaned', () => {
+  expect(appendLearned('# Proj\n\nText\n', 'Run lint')).toBe('# Proj\n\nText\n\n## Learned in Urus\n\n- Run lint\n')
+  expect(appendLearned('', 'A')).toBe('## Learned in Urus\n\n- A\n')
+  expect(appendLearned('# P\n\n## Learned in Urus\n\n- A\n\n## Other\nx\n', 'B')).toBe('# P\n\n## Learned in Urus\n\n- A\n- B\n\n## Other\nx\n')
+  expect(appendLearned('## Learned in Urus\n- A\n', 'A')).toBe('## Learned in Urus\n- A\n')
+  expect(appendLearned('# P\r\n', 'A')).toBe('# P\r\n\r\n## Learned in Urus\r\n\r\n- A\r\n')
+  expect(cleanLearnLine('\n- "Always run npm test before review."\nextra')).toBe('Always run npm test before review.')
+  expect(cleanLearnLine('NONE')).toBe('')
+  expect(cleanLearnLine('  ')).toBe('')
+})
+
+test('suggestions: one per line, taken into the task as learned, or dropped', () => {
+  const b = emptyBoard()
+  const c = addCard(b, { title: 'x', goal: 'y' }, 'human')
+  const s = addSuggestion(b, { cardId: c.id, line: ' Run   lint ' }, 5)!
+  expect(s).toMatchObject({ id: 'S-1', cardId: c.id, line: 'Run lint' })
+  expect(addSuggestion(b, { cardId: c.id, line: 'Run lint' })).toBeNull()
+  expect(addSuggestion(b, { cardId: c.id, line: '  ' })).toBeNull()
+  const s2 = addSuggestion(b, { cardId: c.id, line: 'Other' })!
+  takeSuggestion(b, s.id)
+  expect(b.tasks[0].learned).toEqual(['Run lint'])
+  expect(addSuggestion(b, { cardId: c.id, line: 'Run lint' })).toBeNull() // already learned
+  dropSuggestion(b, s2.id)
+  expect(b.suggestions).toEqual([])
+  expect(() => dropSuggestion(b, 'S-9')).toThrow(/no suggestion/)
+  const back = parseBoard(JSON.stringify(b))
+  expect(back.ok && back.board.nextSuggestion).toBe(3)
+})
+
+test('only Needs you items that were not known before count as new, and the notice names the first', () => {
+  const b = emptyBoard()
+  const c = addCard(b, { title: 'Fix it', goal: 'g' }, 'human')
+  approve(b, [c.id])
+  const before = new Set(buildNeeds(b, []).map(needKey))
+  expect(freshNeeds(before, buildNeeds(b, []))).toEqual([])
+  b.cards[0].status = 'failed'
+  b.cards[0].reason = 'Boom'
+  const now = buildNeeds(b, [{ id: 'ask1', sessionId: 'card:C-1', cardId: 'C-1', tool: 'Bash', title: 'Run ls', detail: '', at: 0 }])
+  const fresh = freshNeeds(before, now)
+  expect(fresh).toHaveLength(2)
+  expect(needNotice('Demo', fresh)).toEqual({ title: 'Demo needs you', body: `${fresh[0].title} (and 1 more)` })
+  expect(needNotice('Demo', [fresh[0]]).body).toBe(fresh[0].title)
+})

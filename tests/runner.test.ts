@@ -226,3 +226,32 @@ test('a card worker takes settingSources from base(), read at each start (trust 
   h.add('two'); h.runner.kick(); await h.idle()
   expect(h.calls.map((c) => c.options.settingSources)).toEqual([['user'], ['user', 'project', 'local']])
 })
+
+test('autonomy edits maps to acceptEdits; push and changes outside the folder are refused in canUseTool and the hook, never asked', async () => {
+  const seen: string[] = []
+  let hook = ''
+  const h = harness({ 'C-1': [async (o) => {
+    const sig = { signal: new AbortController().signal } as never
+    for (const [t, i] of [['Bash', { command: 'git push origin main' }], ['Write', { file_path: join(h.svc.dir, '..', 'x.txt') }]] as const) seen.push(String((await o.canUseTool!(t, { ...i }, sig))?.behavior))
+    const pre = (await o.hooks!.PreToolUse![0].hooks[0]({ tool_name: 'Bash', tool_input: { command: 'git push' } } as never, 't', { signal: new AbortController().signal })) as { hookSpecificOutput?: { permissionDecision?: string } }
+    hook = String(pre.hookSpecificOutput?.permissionDecision)
+  }, result()] }, { autonomy: () => 'edits' })
+  h.add('Pushy')
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls[0].options.permissionMode).toBe('acceptEdits')
+  expect(seen).toEqual(['deny', 'deny'])
+  expect(hook).toBe('deny')
+  expect(h.asks).toHaveLength(0)
+})
+
+test('the worker is asked for What changed and Why, the runner stores both, and the reviewer starts once the step is in Review', async () => {
+  const reviewed: string[] = []
+  const h = harness({ 'C-1': [result({ result: 'Done.\n## What changed\nThe button is blue.\n## Why\nThe brand asks for it.' })] }, { review: async (id) => { reviewed.push(id + ':' + h.svc.board.cards[0].status) } })
+  h.add('Paint')
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls[0].prompt).toContain('What changed')
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'review', changed: 'The button is blue.', why: 'The brand asks for it.' })
+  expect(reviewed).toEqual(['C-1:review'])
+})

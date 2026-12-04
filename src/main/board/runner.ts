@@ -5,11 +5,13 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { HookCallback, Options, PermissionResult, PermissionUpdate, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { applyEvent, BoardError, messageEvents, moveCard, newTrack, nextCard, resultEvents, type BoardEvent, type Card, type Evidence, type Task } from '../../shared/board'
+import { EXPLAIN_ASK, type Autonomy } from '../../shared/review'
 import { setWorktree } from '../../shared/tasks'
 import { taskBranch } from '../../shared/worktree'
 import { MODELS } from '../../shared/claude'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
 import type { CheckRun } from './checkrun'
+import { hardDeny } from './guard'
 import type { RepoGit } from './git'
 import type { BoardService } from './service'
 
@@ -30,6 +32,8 @@ export interface RunnerDeps {
   git?: Pick<RepoGit, 'hasCommits' | 'branch' | 'worktreePath' | 'addWorktree' | 'diffStat'>
   runCheck?(command: string, cwd: string, o: { signal: AbortSignal }): Promise<CheckRun>
   parallel?(): number // tasks that may run at once, 1 to 3
+  autonomy?(): Autonomy // ask (default): every change asks. edits: file edits need no question. Hard denies hold in both.
+  review?(cardId: string): Promise<unknown> // the optional reviewer, started once a step reaches Review; it never blocks the runner
   retryMs?: number
 }
 
@@ -210,7 +214,9 @@ export class ProjectRunner {
         continue
       }
       await this.diff(id, o.cwd)
-      return this.ev(id, { t: 'review', evidence: [...review.evidence.slice(-2), ...proof], summary: review.summary })
+      this.ev(id, { t: 'review', evidence: [...review.evidence.slice(-2), ...proof], summary: review.summary })
+      if (this.card(id)?.status === 'review') void Promise.resolve(this.d.review?.(id)).catch(() => {})
+      return
     }
   }
 
@@ -234,14 +240,24 @@ export class ProjectRunner {
     const options: Options = {
       ...this.d.base(),
       cwd,
-      permissionMode: 'default',
+      permissionMode: this.d.autonomy?.() === 'edits' ? 'acceptEdits' : 'default',
       maxBudgetUsd: o.cap - o.base, // the cap is per card, not per run
       agentProgressSummaries: true,
       abortController: run.ac,
       stderr: (s) => { stderr = (stderr + s).slice(-1500) },
-      hooks: { PostToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [hook] }] },
+      hooks: {
+        PostToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [hook] }],
+        // a settings rule that allows a tool never skips the hard denies
+        PreToolUse: [{ hooks: [async (input) => {
+          const i = input as { tool_name?: string; tool_input?: Record<string, unknown> }
+          const why = hardDeny(String(i.tool_name), i.tool_input ?? {}, cwd)
+          return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: why } } : {}
+        }] }],
+      },
       canUseTool: async (tool, input, ctx) => {
         if (tool === 'AskUserQuestion') return { behavior: 'deny', message: 'This worker cannot ask questions. Make the best choice and say what you assumed in your final message.' }
+        const refused = hardDeny(tool, input, cwd)
+        if (refused) return { behavior: 'deny', message: refused }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
         pending++
         this.ev(id, { t: 'ask', title: ctx.title ?? `Wants to use ${tool}` })
@@ -307,15 +323,15 @@ export function insideProject(cwd: string, input: Record<string, unknown>): bool
 
 export function cardPrompt(c: Card): string {
   const acc = c.acceptance.length ? `\n\nDone when:\n${c.acceptance.map((a) => `- ${a}`).join('\n')}` : ''
-  return `You are working on card ${c.id}: ${c.title}\n\nGoal: ${c.goal}${acc}\n\nWork only on this card, inside this project folder. When you finish, run the checks that prove it (tests, build or the command that shows it works) and end with a short summary of what you did and what the checks showed.`
+  return `You are working on card ${c.id}: ${c.title}\n\nGoal: ${c.goal}${acc}\n\nWork only on this card, inside this project folder. When you finish, run the checks that prove it (tests, build or the command that shows it works) and end with a short summary of what you did and what the checks showed. ${EXPLAIN_ASK}`
 }
 
 // the step restarts with a new worker: brief, step and both reasons, since it no longer remembers
 export function freshPrompt(t: Task | undefined, c: Card): string {
   const why = c.sendBacks.map((r, i) => `${i + 1}. ${r}`).join('\n')
-  return `${t?.brief ? `The task: ${t.brief}\n\n` : ''}${cardPrompt(c)}\n\nThe owner already sent this step back ${c.sendBacks.length} times. The files in this folder hold the earlier attempt; fix it, do not start over. The reasons:\n${why}\n\nRun the checks again and end with a short summary.`
+  return `${t?.brief ? `The task: ${t.brief}\n\n` : ''}${cardPrompt(c)}\n\nThe owner already sent this step back ${c.sendBacks.length} times. The files in this folder hold the earlier attempt; fix it, do not start over. The reasons:\n${why}\n\nRun the checks again and end with a short summary. ${EXPLAIN_ASK}`
 }
 
-export const checkFailPrompt = (command: string, output: string): string => `Urus ran the check \`${command}\` and it failed. Its output (the end):\n\n${tail(output, 3000)}\n\nFix the cause, do not weaken the check, and end with a short summary.`
+export const checkFailPrompt = (command: string, output: string): string => `Urus ran the check \`${command}\` and it failed. Its output (the end):\n\n${tail(output, 3000)}\n\nFix the cause, do not weaken the check, and end with a short summary. ${EXPLAIN_ASK}`
 
-export const sendBackPrompt = (note: string): string => `The owner reviewed your work and sent the card back with this note:\n\n${note}\n\nMake the change, run the checks again, and end with a short summary.`
+export const sendBackPrompt = (note: string): string => `The owner reviewed your work and sent the card back with this note:\n\n${note}\n\nMake the change, run the checks again, and end with a short summary. ${EXPLAIN_ASK}`

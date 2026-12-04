@@ -127,6 +127,15 @@ export class RepoGit {
     })
   }
 
+  // the same changes as diffStat, as a patch (for the reviewer)
+  diffText(wt: string, base: string): Promise<string> {
+    return this.lock(async () => {
+      await git(wt, ['add', '-A', '-N', '--', '.', ...this.skip()])
+      const mb = (await git(wt, ['merge-base', 'HEAD', base])).out.trim() || 'HEAD'
+      return (await must(wt, ['diff', '--no-color', mb])).trim()
+    })
+  }
+
   isMerged(branch: string): Promise<boolean> {
     return this.lock(async () => (await git(this.dir, ['merge-base', '--is-ancestor', branch, 'HEAD'])).code === 0)
   }

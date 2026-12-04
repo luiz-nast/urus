@@ -3,6 +3,7 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { toolSummary } from './chat'
 import type { LoopNumbers } from './tasks'
+import { parseFindings, parseExplain, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
 
 export const STATUSES = ['inbox', 'ready', 'doing', 'needs', 'review', 'done', 'blocked', 'failed'] as const
 export type Status = (typeof STATUSES)[number]
@@ -32,6 +33,9 @@ export interface Card {
   now: string // live one-liner
   reason: string // why it is blocked or failed
   summary: string // what the worker said when it finished
+  changed: string // its "What changed" section, in plain words
+  why: string // its "Why" section
+  findings: Finding[] // what the optional reviewer found; empty when it did not run or found nothing
   notes: string[] // reviewer notes and "send back" notes
   sendBack: string // pending note: the runner resumes this card's worker with it
   diff: string
@@ -64,9 +68,9 @@ export interface Task {
   updated: number
   accepted: number // ms the task was merged, 0 while it is not
 }
-export interface Board { v: 2; next: number; nextTask: number; tasks: Task[]; cards: Card[]; molds: ProposedMold[] }
+export interface Board { v: 2; next: number; nextTask: number; nextSuggestion: number; tasks: Task[]; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[] }
 
-export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, tasks: [], cards: [], molds: [] })
+export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, nextSuggestion: 1, tasks: [], cards: [], molds: [], suggestions: [] })
 
 export const LEGACY_TITLE = 'Earlier work'
 export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
@@ -113,7 +117,7 @@ export function addCard(b: Board, i: NewCard, by: Card['createdBy'], at = now())
   const check = i.check?.trim()
   const c: Card = {
     id: `C-${b.next++}`, title: i.title, goal: i.goal, acceptance: i.acceptance ?? [], status: 'inbox', agent: i.agent ?? '', model: i.model ?? '',
-    dependsOn: i.dependsOn ?? [], files: [], evidence: [], costUsd: 0, createdBy: by, taskId, check: check ? { command: check, output: '', ok: null, at: 0 } : null, sendBacks: [], proposed: by === 'orchestrator', now: '', reason: '', summary: '',
+    dependsOn: i.dependsOn ?? [], files: [], evidence: [], costUsd: 0, createdBy: by, taskId, check: check ? { command: check, output: '', ok: null, at: 0 } : null, sendBacks: [], proposed: by === 'orchestrator', now: '', reason: '', summary: '', changed: '', why: '', findings: [],
     notes: [], sendBack: '', diff: '', started: 0, history: [{ at, status: 'inbox', note: by === 'orchestrator' ? 'Proposed by the brain' : 'Created by you' }], created: at, updated: at,
   }
   b.cards.push(c)
@@ -199,6 +203,7 @@ export type BoardEvent =
   | { t: 'fail'; reason: string }
   | { t: 'diff'; text: string }
   | { t: 'check'; ok: boolean; output: string } // Urus ran the step's check
+  | { t: 'findings'; findings: Finding[]; usd: number } // the reviewer finished; its cost adds to the card's
 
 export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Card {
   const c = find(b, id)
@@ -207,6 +212,7 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
       if (c.status === 'ready') { put(c, 'doing', 'Worker started', at); c.reason = '' } else if (c.status !== 'doing') throw new BoardError(`${c.id} cannot start from ${STATUS_LABEL[c.status]}`)
       c.started = at
       c.sendBack = ''
+      c.findings = [] // they judged the last run
       if (c.check) c.check = { ...c.check, ok: null } // a new run, the last verdict no longer counts
       c.now = 'Starting'
       break
@@ -220,12 +226,13 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
     case 'file': if (!c.files.includes(e.path) && c.files.length < 200) c.files.push(e.path); break
     case 'cost': c.costUsd = Math.max(c.costUsd, Math.round(e.usd * 1e6) / 1e6); break
     case 'review':
-      if (c.status === 'doing') { put(c, 'review', 'Agent finished, evidence attached', at); if (e.evidence.length) c.evidence = e.evidence.slice(-5); c.summary = cut(e.summary, 4000); c.now = ''; c.started = 0 }
+      if (c.status === 'doing') { put(c, 'review', 'Agent finished, evidence attached', at); if (e.evidence.length) c.evidence = e.evidence.slice(-5); c.summary = cut(e.summary, 4000); Object.assign(c, parseExplain(e.summary)); c.now = ''; c.started = 0 }
       break
     case 'fail':
       if (c.status === 'doing' || c.status === 'needs') { put(c, 'failed', e.reason, at); c.reason = cut(e.reason, 500); c.now = ''; c.started = 0 }
       break
     case 'diff': c.diff = cut(e.text, 4000); break
+    case 'findings': if (c.status === 'review') { c.findings = e.findings.slice(0, 8); c.costUsd = Math.round((c.costUsd + e.usd) * 1e6) / 1e6 } break
     case 'check': if (c.check) c.check = { ...c.check, ok: e.ok, output: cut(e.output.trim(), 800), at }; break
   }
   c.updated = at
@@ -339,7 +346,7 @@ const checkOf = (v: unknown): Check | null => {
 export function parseBoard(text: string): { ok: true; board: Board } | { ok: false; message: string } {
   let j: unknown
   try { j = JSON.parse(text) } catch (e) { return { ok: false, message: `board.json is not valid JSON (${e instanceof Error ? e.message : String(e)})` } }
-  const o = j as { v?: unknown; next?: unknown; nextTask?: unknown; tasks?: unknown; cards?: unknown; molds?: unknown }
+  const o = j as { v?: unknown; next?: unknown; nextTask?: unknown; nextSuggestion?: unknown; tasks?: unknown; cards?: unknown; molds?: unknown; suggestions?: unknown }
   if (!o || typeof o !== 'object' || (o.v !== 1 && o.v !== 2) || !Array.isArray(o.cards) || (o.v === 2 && !Array.isArray(o.tasks))) return { ok: false, message: 'board.json does not look like an Urus board (version 1 or 2)' }
   const tasks: Task[] = []
   const tseen = new Set<string>()
@@ -364,7 +371,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       agent: isStr(raw.agent) ? raw.agent : '', model: isStr(raw.model) ? raw.model : '', dependsOn: strs(raw.dependsOn), files: strs(raw.files),
       evidence: Array.isArray(raw.evidence) ? (raw.evidence as Record<string, unknown>[]).filter((e) => e && isStr(e.command)).map((e) => ({ command: String(e.command), output: isStr(e.output) ? e.output : '', ok: e.ok !== false, at: num(e.at) })) : [],
       costUsd: num(raw.costUsd), createdBy: raw.createdBy === 'human' ? 'human' : 'orchestrator', taskId: isStr(raw.taskId) ? raw.taskId : '', check: checkOf(raw.check), sendBacks: strs(raw.sendBacks), proposed: raw.proposed === true,
-      now: isStr(raw.now) ? raw.now : '', reason: isStr(raw.reason) ? raw.reason : '', summary: isStr(raw.summary) ? raw.summary : '', notes: strs(raw.notes),
+      now: isStr(raw.now) ? raw.now : '', reason: isStr(raw.reason) ? raw.reason : '', summary: isStr(raw.summary) ? raw.summary : '', changed: isStr(raw.changed) ? raw.changed : '', why: isStr(raw.why) ? raw.why : '', findings: parseFindings(JSON.stringify(raw.findings ?? [])), notes: strs(raw.notes),
       sendBack: isStr(raw.sendBack) ? raw.sendBack : '', diff: isStr(raw.diff) ? raw.diff : '', started: num(raw.started),
       history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '' })) : [],
       created: num(raw.created), updated: num(raw.updated),
@@ -375,7 +382,11 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
     : []
   const maxId = cards.reduce((n, c) => Math.max(n, Number(c.id.slice(2))), 0)
   const maxTask = tasks.reduce((n, t) => Math.max(n, Number(t.id.slice(2))), 0)
-  const board: Board = { v: 2, next: Math.max(num(o.next, 1), maxId + 1), nextTask: Math.max(num(o.nextTask, 1), maxTask + 1), tasks, cards, molds }
+  const suggestions: Suggestion[] = Array.isArray(o.suggestions)
+    ? (o.suggestions as Record<string, unknown>[]).filter((x) => x && isStr(x.id) && /^S-\d+$/.test(x.id) && isStr(x.line) && x.line.trim()).map((x) => ({ id: String(x.id), taskId: isStr(x.taskId) ? x.taskId : '', cardId: isStr(x.cardId) ? x.cardId : '', line: String(x.line), at: num(x.at) }))
+    : []
+  const maxSug = suggestions.reduce((n, x) => Math.max(n, Number(x.id.slice(2))), 0)
+  const board: Board = { v: 2, next: Math.max(num(o.next, 1), maxId + 1), nextTask: Math.max(num(o.nextTask, 1), maxTask + 1), nextSuggestion: Math.max(num(o.nextSuggestion, 1), maxSug + 1), tasks, cards, molds, suggestions }
   migrate(board)
   return { ok: true, board }
 }
@@ -422,7 +433,7 @@ export function buildStrip(src: StripSource[]): Strip {
 }
 
 // ---- what main sends to a project window, and what the window may ask for ----
-export interface BoardSnap { tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number; parallel: number }
+export interface BoardSnap { tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number; parallel: number; reviewer: ReviewPolicy; autonomy: Autonomy }
 export type BoardAct =
   | { a: 'approve'; ids: string[] }
   | { a: 'discard' }
@@ -440,3 +451,6 @@ export type BoardAct =
   | { a: 'discardTask'; task: string }
   | { a: 'initGit' }
   | { a: 'parallel'; n: number }
+  | { a: 'settings'; reviewer?: ReviewPolicy; autonomy?: Autonomy; parallel?: number }
+  | { a: 'suggestAccept'; id: string }
+  | { a: 'suggestDrop'; id: string }
