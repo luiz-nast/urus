@@ -1,0 +1,162 @@
+// Git for task worktrees. execFile with an argument array, never a shell. One RepoGit per project; its calls are serialised.
+import { execFile } from 'node:child_process'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { worktreeIncludes } from '../../shared/worktree'
+
+export interface GitResult { code: number; out: string; err: string }
+
+export function git(cwd: string, args: string[], timeout = 120_000): Promise<GitResult> {
+  return new Promise((res, rej) => {
+    execFile('git', args, { cwd, windowsHide: true, timeout, maxBuffer: 16 << 20, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' } }, (e, out, err) => {
+      const code = (e as { code?: unknown } | null)?.code
+      if (e && typeof code !== 'number') return rej(new Error(`git ${args[0]} could not run: ${(e as Error).message}`))
+      res({ code: typeof code === 'number' ? code : 0, out: String(out), err: String(err) })
+    })
+  })
+}
+
+async function must(cwd: string, args: string[]): Promise<string> {
+  const r = await git(cwd, args)
+  if (r.code) throw new Error(`git ${args[0]} failed: ${(r.err || r.out).trim().slice(-500)}`)
+  return r.out.trim()
+}
+
+const real = (p: string) => { try { return realpathSync.native(p) } catch { return resolve(p) } }
+const same = (a: string, b: string) => (process.platform === 'win32' ? real(a).toLowerCase() === real(b).toLowerCase() : real(a) === real(b))
+const exclude = (names: string[]) => names.map((n) => `:(exclude)${n}`)
+
+export type MergeResult = { kind: 'merged' } | { kind: 'conflict'; files: string[] }
+
+export class RepoGit {
+  private q: Promise<unknown> = Promise.resolve()
+  // worktreeRoot: <projects-root>/.urus/worktrees/<slug>
+  constructor(readonly dir: string, readonly worktreeRoot: string) {}
+
+  private lock<T>(f: () => Promise<T>): Promise<T> {
+    const p = this.q.then(f, f)
+    this.q = p.catch(() => {})
+    return p
+  }
+
+  worktreePath(taskId: string): string { return join(this.worktreeRoot, taskId) }
+
+  // folders and files that every worktree shares with the project (never committed from a worktree)
+  includes(): string[] {
+    let text: string | null = null
+    try { text = readFileSync(join(this.dir, '.worktreeinclude'), 'utf8') } catch { /* none: the default */ }
+    return worktreeIncludes(text)
+  }
+  private skip(): string[] { return exclude([...this.includes(), '.urus/sessions.json']) }
+
+  // Urus commits as itself only when the owner has no git identity
+  private async ident(cwd: string): Promise<string[]> {
+    const has = async (k: string) => (await git(cwd, ['config', k])).out.trim() !== ''
+    return [...((await has('user.name')) ? [] : ['-c', 'user.name=Urus']), ...((await has('user.email')) ? [] : ['-c', 'user.email=urus@localhost'])]
+  }
+
+  async isRepo(): Promise<boolean> {
+    const r = await git(this.dir, ['rev-parse', '--show-toplevel'])
+    return r.code === 0 && same(r.out.trim(), this.dir)
+  }
+  async hasCommits(): Promise<boolean> { return (await this.isRepo()) && (await git(this.dir, ['rev-parse', '--verify', '-q', 'HEAD'])).code === 0 }
+
+  // The project gets a git repository and a first commit when it has none. Only the caller decides to ask the owner.
+  ensureCommit(): Promise<void> {
+    return this.lock(async () => {
+      if (!(await this.isRepo())) await must(this.dir, ['init'])
+      if ((await git(this.dir, ['rev-parse', '--verify', '-q', 'HEAD'])).code === 0) return
+      await must(this.dir, ['add', '-A', '--', '.', ...this.skip()])
+      await must(this.dir, [...(await this.ident(this.dir)), 'commit', '--allow-empty', '--no-verify', '-m', 'Initial commit'])
+    })
+  }
+
+  // '' when HEAD is detached
+  async branch(cwd = this.dir): Promise<string> { return (await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD'])).out.trim() }
+
+  addWorktree(path: string, branch: string): Promise<void> {
+    return this.lock(async () => {
+      await git(this.dir, ['worktree', 'prune'])
+      mkdirSync(dirname(path), { recursive: true })
+      const have = (await git(this.dir, ['show-ref', '--verify', '-q', `refs/heads/${branch}`])).code === 0
+      await must(this.dir, have ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path])
+      this.link(path)
+    })
+  }
+
+  // a folder is linked by junction (a file is copied); anything the worktree already has stays as it is
+  private link(wt: string): void {
+    for (const n of this.includes()) {
+      const src = join(this.dir, n)
+      const dst = join(wt, n)
+      try {
+        if (!existsSync(src) || existsSync(dst)) continue
+        mkdirSync(dirname(dst), { recursive: true })
+        if (statSync(src).isDirectory()) symlinkSync(src, dst, 'junction'); else copyFileSync(src, dst)
+      } catch { /* a link that fails leaves the worktree without it; the worker will say so */ }
+    }
+  }
+  private unlink(wt: string): void {
+    for (const n of this.includes()) {
+      const dst = join(wt, n)
+      try {
+        if (!lstatSync(dst).isSymbolicLink()) continue
+        try { unlinkSync(dst) } catch { rmdirSync(dst) } // a junction goes with rmdir; the folder it points to is never touched
+      } catch { /* not there */ }
+    }
+  }
+
+  // Commit what the step changed on the task branch. `files` limits it to those paths (another step of the task is still running).
+  // False when there was nothing to commit. Hooks are skipped: these are working commits on a task branch.
+  commit(wt: string, message: string, files?: string[]): Promise<boolean> {
+    return this.lock(async () => {
+      if (files && !files.length) return false
+      await must(wt, ['add', '-A', '--', ...(files ?? ['.', ...this.skip()])])
+      if ((await git(wt, ['diff', '--cached', '--quiet'])).code === 0) return false
+      await must(wt, [...(await this.ident(wt)), 'commit', '--no-verify', '-m', message])
+      return true
+    })
+  }
+
+  // what the task changed so far, committed or not, against the point where it left `base`
+  diffStat(wt: string, base: string): Promise<string> {
+    return this.lock(async () => {
+      await git(wt, ['add', '-A', '-N', '--', '.', ...this.skip()]) // new files show up too
+      const mb = (await git(wt, ['merge-base', 'HEAD', base])).out.trim() || 'HEAD'
+      return (await must(wt, ['diff', '--stat', mb])).trim()
+    })
+  }
+
+  isMerged(branch: string): Promise<boolean> {
+    return this.lock(async () => (await git(this.dir, ['merge-base', '--is-ancestor', branch, 'HEAD'])).code === 0)
+  }
+  async mergeInProgress(): Promise<boolean> { return (await git(this.dir, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).code === 0 }
+
+  // merge --no-ff into the owner's checkout, which must be on `base`. A conflict leaves the merge open for the owner.
+  merge(branch: string, base: string, message: string): Promise<MergeResult> {
+    return this.lock(async () => {
+      const cur = await this.branch()
+      if (cur !== base) throw new Error(`Your project is on ${cur ? `"${cur}"` : 'no branch'}, but this task started from "${base}". Switch back to "${base}" and accept again.`)
+      const r = await git(this.dir, [...(await this.ident(this.dir)), 'merge', '--no-ff', '-m', message, branch])
+      if (r.code === 0) return { kind: 'merged' }
+      const files = (await git(this.dir, ['diff', '--name-only', '--diff-filter=U'])).out.split('\n').map((l) => l.trim()).filter(Boolean)
+      if (files.length || (await this.mergeInProgress())) return { kind: 'conflict', files }
+      throw new Error(`The merge did not start: ${(r.err || r.out).trim().slice(-400)}`)
+    })
+  }
+  abortMerge(): Promise<void> {
+    return this.lock(async () => { if (await this.mergeInProgress()) await must(this.dir, ['merge', '--abort']) })
+  }
+
+  // Remove a task's worktree and branch. Links are cut first so nothing is ever deleted through a junction.
+  remove(wt: string, branch: string): Promise<void> {
+    return this.lock(async () => {
+      this.unlink(wt)
+      const r = await git(this.dir, ['worktree', 'remove', '--force', wt])
+      if (r.code && existsSync(wt)) { try { rmSync(wt, { recursive: true, force: true }) } catch (e) { throw new Error(`The work folder could not be removed: ${(e as Error).message}`) } }
+      await git(this.dir, ['worktree', 'prune'])
+      await git(this.dir, ['branch', '-D', branch]) // already gone is fine
+    })
+  }
+}
+

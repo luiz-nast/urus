@@ -1,10 +1,16 @@
-// The sequential runner: one worker query() per Ready card, one runner per project. Urus owns the card transitions.
+// The runner: one worker query() per Ready card, one runner per project. Steps of a task run one after another in the task's worktree;
+// up to `parallel` tasks run at once. Urus runs each step's check after the worker stops. Urus owns the card transitions.
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { HookCallback, Options, PermissionResult, PermissionUpdate, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { applyEvent, BoardError, messageEvents, moveCard, newTrack, nextCard, resultEvents, type BoardEvent, type Card } from '../../shared/board'
+import { applyEvent, BoardError, messageEvents, moveCard, newTrack, nextCard, resultEvents, type BoardEvent, type Card, type Evidence, type Task } from '../../shared/board'
+import { setWorktree } from '../../shared/tasks'
+import { taskBranch } from '../../shared/worktree'
 import { MODELS } from '../../shared/claude'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
+import type { CheckRun } from './checkrun'
+import type { RepoGit } from './git'
 import type { BoardService } from './service'
 
 export interface RunnerDeps {
@@ -20,21 +26,33 @@ export interface RunnerDeps {
   session: { get(cardId: string): string | undefined; set(cardId: string, id: string): void }
   canStart(): boolean // the app-wide cap of live Claude processes
   onWorkers?(n: number): void
+  // Without git the workers run in `dir` itself; without runCheck no check runs. Both are wired in main.
+  git?: Pick<RepoGit, 'hasCommits' | 'branch' | 'worktreePath' | 'addWorktree' | 'diffStat'>
+  runCheck?(command: string, cwd: string, o: { signal: AbortSignal }): Promise<CheckRun>
+  parallel?(): number // tasks that may run at once, 1 to 3
   retryMs?: number
 }
+
+// a failed check goes back to the worker twice at most, then the step goes to Review marked "Check failed"
+export const MAX_FIX_ROUNDS = 2
+export const NO_COMMIT = 'This project has no git commit yet, so a task cannot get its own branch. Let Urus make the first commit, then retry.'
+const tail = (s: string, n: number) => (s.length > n ? '…' + s.slice(-(n - 1)) : s)
+
+interface Run { id: string; taskId: string; q: QueryLike | null; ac: AbortController; stopped: boolean }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export class ProjectRunner {
   private looping = false
-  private run: { id: string; q: QueryLike | null; ac: AbortController; stopped: boolean } | null = null
+  private runs = new Map<string, Run>()
   private wake: (() => void) | null = null
   private halted = false
 
   constructor(private d: RunnerDeps) {}
 
   get busy(): boolean { return this.looping }
-  get running(): string | null { return this.run?.id ?? null }
+  get running(): string | null { return this.runs.keys().next().value ?? null }
+  isRunning(id: string): boolean { return this.runs.has(id) }
   get queued(): number { return this.d.svc.board.cards.filter((c) => c.status === 'ready' || (c.status === 'doing' && c.sendBack)).length }
 
   // approve, retry, send back and "Run" all end up here; a runner that is already looping picks the new card up itself
@@ -48,38 +66,52 @@ export class ProjectRunner {
 
   // Stop one card (the worker is interrupted; the card fails with "Stopped by you")
   async stop(id: string): Promise<boolean> {
-    const r = this.run
-    if (!r || r.id !== id) return false
+    const r = this.runs.get(id)
+    if (!r) return false
     r.stopped = true
+    if (!r.q) r.ac.abort() // between workers: it is the check that runs
     try { await r.q?.interrupt() } catch { /* already finishing */ }
-    setTimeout(() => { if (this.run === r) r.ac.abort() }, 5000).unref?.()
+    setTimeout(() => { if (this.runs.get(id) === r) r.ac.abort() }, 5000).unref?.()
     return true
   }
 
-  // the project window closed: nobody can answer permission asks, so the running card stops and nothing new starts
+  // the project window closed: nobody can answer permission asks, so the running cards stop and nothing new starts
   halt(): void {
     this.halted = true
     this.wake?.()
-    const r = this.run
-    if (r) { r.stopped = true; void r.q?.interrupt().catch(() => {}); setTimeout(() => r.ac.abort(), 3000).unref?.() }
+    for (const r of this.runs.values()) { r.stopped = true; void r.q?.interrupt().catch(() => {}); setTimeout(() => r.ac.abort(), 3000).unref?.() }
   }
 
+  // A task never runs two steps at once (they share one worktree); a parked task or one in a merge conflict does not start.
   private pick(): Card | undefined {
-    return nextCard(this.d.svc.board.cards)
+    const b = this.d.svc.board
+    const skip = new Set([...this.runs.values()].map((r) => r.taskId))
+    for (const t of b.tasks) if (t.state === 'parked' || t.conflict) skip.add(t.id)
+    return nextCard(b.cards, skip)
   }
 
   private async loop(): Promise<void> {
+    const live = new Set<Promise<void>>()
     while (!this.halted) {
-      const card = this.pick()
-      if (!card) return
-      if (!this.d.canStart()) {
-        this.d.svc.event(card.id, { t: 'now', text: 'Waiting for a free slot' })
-        await new Promise<void>((r) => { const t = setTimeout(r, this.d.retryMs ?? 2000); t.unref?.(); this.wake = () => { clearTimeout(t); r() } })
-        this.wake = null
-        continue
+      let blocked = false
+      while (live.size < Math.max(1, this.d.parallel?.() ?? 1)) {
+        const card = this.pick()
+        if (!card) break
+        if (!this.d.canStart()) { this.ev(card.id, { t: 'now', text: 'Waiting for a free slot' }); blocked = true; break }
+        // runCard marks the card Doing before its first await, so the next pick cannot return it again
+        const p: Promise<void> = this.runCard(card).catch(() => {}).finally(() => { live.delete(p) })
+        live.add(p)
       }
-      await this.runCard(card)
+      if (!live.size && !blocked) return
+      await new Promise<void>((r) => {
+        const t = blocked ? setTimeout(r, this.d.retryMs ?? 2000) : undefined
+        t?.unref?.()
+        this.wake = () => { clearTimeout(t); r() }
+        for (const p of live) void p.then(r)
+      })
+      this.wake = null
     }
+    await Promise.allSettled(live)
   }
 
   private ev(id: string, e: BoardEvent): void {
@@ -93,11 +125,31 @@ export class ProjectRunner {
     }
   }
 
+  private card(id: string): Card | undefined { return this.d.svc.board.cards.find((c) => c.id === id) }
+  private task(id: string): Task | undefined { return this.d.svc.board.tasks.find((t) => t.id === id) }
+
+  // the folder the worker runs in: the task's worktree, made on the first step
+  private async workdir(card: Card): Promise<string> {
+    const git = this.d.git
+    const t = this.task(card.taskId)
+    if (!git || !t) return this.d.dir
+    if (t.worktree && existsSync(t.worktree)) return t.worktree
+    this.ev(card.id, { t: 'now', text: 'Preparing the work folder' })
+    if (!(await git.hasCommits())) throw new BoardError(NO_COMMIT)
+    const base = t.base || (await git.branch())
+    if (!base) throw new BoardError('The project is not on a branch. Switch to one (git switch <branch>), then retry.')
+    const path = t.worktree || git.worktreePath(t.id)
+    const branch = t.branch || taskBranch(t.id)
+    await git.addWorktree(path, branch)
+    this.d.svc.mutate((b) => { setWorktree(b, t.id, { branch, worktree: path, base }) })
+    return path
+  }
+
   private async runCard(card: Card): Promise<void> {
     const id = card.id
     const resuming = card.status === 'doing' && !!card.sendBack
-    const resumeId = resuming ? this.d.session.get(id) : undefined
-    const note = card.sendBack
+    const fresh = resuming && card.sendBacks.length === 2 // the second Send back starts over with a new worker
+    const resumeId = resuming && !fresh ? this.d.session.get(id) : undefined
     const names = this.d.moldNames()
     if (card.agent && !names.includes(card.agent)) {
       // fail before any process starts
@@ -106,22 +158,68 @@ export class ProjectRunner {
       return
     }
     const cap = this.d.budget()
-    const base = card.costUsd // a resumed worker starts a new process, so its cost adds to what the card already spent
-    const left = cap - base // the cap is per card, not per run
-    if (left <= 0) {
+    if (cap - card.costUsd <= 0) {
       if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Worker started') })
       this.ev(id, { t: 'fail', reason: `The budget for this card ($${cap}) is used up.` })
       return
     }
     this.ev(id, { t: 'start' })
-    const ac = new AbortController()
-    const run = { id, q: null as QueryLike | null, ac, stopped: false }
-    this.run = run
+    const run: Run = { id, taskId: card.taskId, q: null, ac: new AbortController(), stopped: false }
+    this.runs.set(id, run)
     this.d.onWorkers?.(1)
+    try {
+      const cwd = await this.workdir(card)
+      const t = this.task(card.taskId)
+      const prompt = fresh ? freshPrompt(t, card) : resuming ? sendBackPrompt(card.sendBack) : cardPrompt(card)
+      await this.rounds(id, run, { cwd, prompt, resumeId, cap })
+    } catch (e) {
+      this.ev(id, { t: 'fail', reason: run.stopped ? 'Stopped by you.' : errText(e) })
+    } finally {
+      this.runs.delete(id)
+      this.d.onWorkers?.(-1)
+    }
+  }
+
+  // The worker, then Urus runs the check; a failing check goes back to the same worker, up to MAX_FIX_ROUNDS times.
+  private async rounds(id: string, run: Run, o: { cwd: string; prompt: string; resumeId?: string; cap: number }): Promise<void> {
+    const sessionId = o.resumeId ?? randomUUID()
+    let prompt = o.prompt
+    let resume = o.resumeId
+    const proof: Evidence[] = []
+    for (let round = 0; ; round++) {
+      if (run.stopped) return this.ev(id, { t: 'fail', reason: 'Stopped by you.' })
+      const spent = this.card(id)?.costUsd ?? 0 // a resumed worker starts a new process, so its cost adds to what the card already spent
+      if (round > 0 && o.cap - spent <= 0) return this.ev(id, { t: 'fail', reason: `The budget for this card ($${o.cap}) is used up.` })
+      const verdict = await this.worker(id, run, { cwd: o.cwd, prompt, resume, sessionId, cap: o.cap, base: spent })
+      const bad = verdict.find((e) => e.t === 'fail')
+      const review = verdict.find((e) => e.t === 'review')
+      if (bad || !review || review.t !== 'review') return this.ev(id, bad ?? { t: 'fail', reason: 'The worker ended without a result.' })
+      const check = this.card(id)?.check
+      let failed: CheckRun | null = null
+      if (check && this.d.runCheck) {
+        this.ev(id, { t: 'now', text: `Running check: ${check.command}` })
+        const r = await this.d.runCheck(check.command, o.cwd, { signal: run.ac.signal })
+        if (run.stopped) return this.ev(id, { t: 'fail', reason: 'Stopped by you.' })
+        this.ev(id, { t: 'check', ok: r.ok, output: tail(r.output, 800) })
+        proof.push({ command: check.command, output: tail(r.output, 800), ok: r.ok, at: Date.now() })
+        if (!r.ok) failed = r
+      }
+      if (failed && round < MAX_FIX_ROUNDS) {
+        prompt = checkFailPrompt(check!.command, failed.output)
+        resume = sessionId
+        continue
+      }
+      await this.diff(id, o.cwd)
+      return this.ev(id, { t: 'review', evidence: [...review.evidence.slice(-2), ...proof], summary: review.summary })
+    }
+  }
+
+  // One worker process. Returns what the run ended in (a review or a fail event); the cost is recorded here.
+  private async worker(id: string, run: Run, o: { cwd: string; prompt: string; resume?: string; sessionId: string; cap: number; base: number }): Promise<BoardEvent[]> {
+    const card = this.card(id)!
     const track = newTrack()
-    const sessionId = resumeId ?? randomUUID()
+    const { cwd } = o
     let stderr = ''
-    const cwd = this.d.dir
     let pending = 0 // asks of this card waiting at the same time: it leaves Needs you only when the last is answered
     const hook: HookCallback = async (input) => {
       const i = input as { tool_input?: { file_path?: unknown; notebook_path?: unknown } }
@@ -137,56 +235,61 @@ export class ProjectRunner {
       ...this.d.base(),
       cwd,
       permissionMode: 'default',
-      maxBudgetUsd: left,
+      maxBudgetUsd: o.cap - o.base, // the cap is per card, not per run
       agentProgressSummaries: true,
-      abortController: ac,
+      abortController: run.ac,
       stderr: (s) => { stderr = (stderr + s).slice(-1500) },
       hooks: { PostToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [hook] }] },
-      canUseTool: async (tool, input, o) => {
+      canUseTool: async (tool, input, ctx) => {
         if (tool === 'AskUserQuestion') return { behavior: 'deny', message: 'This worker cannot ask questions. Make the best choice and say what you assumed in your final message.' }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
         pending++
-        this.ev(id, { t: 'ask', title: o.title ?? `Wants to use ${tool}` })
-        const r = await this.d.ask(id, tool, input, { signal: o.signal, title: o.title, suggestions: o.suggestions })
+        this.ev(id, { t: 'ask', title: ctx.title ?? `Wants to use ${tool}` })
+        const r = await this.d.ask(id, tool, input, { signal: ctx.signal, title: ctx.title, suggestions: ctx.suggestions })
         pending--
         this.ev(id, { t: 'answered', ok: r.behavior === 'allow', left: pending })
         return r
       },
       ...(card.agent ? { agent: card.agent } : {}),
       ...(model ? { model } : {}),
-      ...(resumeId ? { resume: resumeId } : { sessionId }),
+      ...(o.resume ? { resume: o.resume } : { sessionId: o.sessionId }),
     }
     const input = new InputQueue()
-    input.push({ type: 'user', message: { role: 'user', content: resuming ? sendBackPrompt(note) : cardPrompt(card) }, parent_tool_use_id: null })
+    input.push({ type: 'user', message: { role: 'user', content: o.prompt }, parent_tool_use_id: null })
     input.close()
-    let finished = false
+    const why = (s: string) => `${s}${stderr.trim() ? ' ' + stderr.trim().split('\n').slice(-2).join(' ') : ''}`
+    let verdict: BoardEvent[] | null = null
     try {
-      if (!resumeId) this.d.session.set(id, sessionId) // inside the try: a write error must not leak the slot
+      if (!o.resume) this.d.session.set(id, o.sessionId) // inside the try: a write error must not leak the slot
       run.q = this.d.query({ prompt: input, options })
       for await (const m of run.q as AsyncIterable<SDKMessage>) {
         for (const e of messageEvents(m, track, cwd)) this.ev(id, e)
-        const t = (m as { type?: string }).type
-        if (t === 'result') {
-          finished = true
-          // the diff first, so the card shows it the moment it reaches Review
-          await this.diff(id)
-          for (const e of resultEvents(m, track, { stopped: run.stopped, cap })) this.ev(id, e.t === 'cost' ? { t: 'cost', usd: base + e.usd } : e)
+        if ((m as { type?: string }).type === 'result') {
+          verdict = []
+          for (const e of resultEvents(m, track, { stopped: run.stopped, cap: o.cap })) {
+            if (e.t === 'cost') this.ev(id, { t: 'cost', usd: o.base + e.usd }); else verdict.push(e)
+          }
         }
       }
-      if (!finished) this.ev(id, { t: 'fail', reason: run.stopped ? 'Stopped by you.' : `The worker ended without a result.${stderr.trim() ? ' ' + stderr.trim().split('\n').slice(-2).join(' ') : ''}` })
+      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Stopped by you.' : why('The worker ended without a result.') }]
     } catch (e) {
-      if (!finished) this.ev(id, { t: 'fail', reason: run.stopped ? 'Stopped by you.' : `The worker stopped: ${errText(e)}${stderr.trim() ? ' ' + stderr.trim().split('\n').slice(-2).join(' ') : ''}` })
+      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Stopped by you.' : why(`The worker stopped: ${errText(e)}`) }]
     } finally {
       try { run.q?.close() } catch { /* gone */ }
-      this.run = null
-      this.d.onWorkers?.(-1)
+      run.q = null
     }
   }
 
-  private async diff(id: string): Promise<void> {
-    const files = this.d.svc.board.cards.find((c) => c.id === id)?.files ?? []
-    if (!files.length) return
-    try { const text = await this.d.diffStat(files); if (text) this.ev(id, { t: 'diff', text }) } catch { /* git is optional */ }
+  private async diff(id: string, cwd: string): Promise<void> {
+    const card = this.card(id)
+    const base = this.task(card?.taskId ?? '')?.base
+    try {
+      if (this.d.git && base && cwd !== this.d.dir) { const text = await this.d.git.diffStat(cwd, base); if (text) this.ev(id, { t: 'diff', text }); return }
+      const files = card?.files ?? []
+      if (!files.length) return
+      const text = await this.d.diffStat(files)
+      if (text) this.ev(id, { t: 'diff', text })
+    } catch { /* git is optional */ }
   }
 }
 
@@ -206,5 +309,13 @@ export function cardPrompt(c: Card): string {
   const acc = c.acceptance.length ? `\n\nDone when:\n${c.acceptance.map((a) => `- ${a}`).join('\n')}` : ''
   return `You are working on card ${c.id}: ${c.title}\n\nGoal: ${c.goal}${acc}\n\nWork only on this card, inside this project folder. When you finish, run the checks that prove it (tests, build or the command that shows it works) and end with a short summary of what you did and what the checks showed.`
 }
+
+// the step restarts with a new worker: brief, step and both reasons, since it no longer remembers
+export function freshPrompt(t: Task | undefined, c: Card): string {
+  const why = c.sendBacks.map((r, i) => `${i + 1}. ${r}`).join('\n')
+  return `${t?.brief ? `The task: ${t.brief}\n\n` : ''}${cardPrompt(c)}\n\nThe owner already sent this step back ${c.sendBacks.length} times. The files in this folder hold the earlier attempt; fix it, do not start over. The reasons:\n${why}\n\nRun the checks again and end with a short summary.`
+}
+
+export const checkFailPrompt = (command: string, output: string): string => `Urus ran the check \`${command}\` and it failed. Its output (the end):\n\n${tail(output, 3000)}\n\nFix the cause, do not weaken the check, and end with a short summary.`
 
 export const sendBackPrompt = (note: string): string => `The owner reviewed your work and sent the card back with this note:\n\n${note}\n\nMake the change, run the checks again, and end with a short summary.`

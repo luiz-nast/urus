@@ -55,6 +55,7 @@ export interface Task {
   sessionId: string // the brain thread of this task, '' until it has one
   branch: string // urus/<task>, '' until the worktree exists
   worktree: string
+  base: string // the branch that was current when the worktree was made; the merge goes back into it
   summary: string // plain-language plan summary, set by the brain
   risks: string[]
   learned: string[] // lines offered for CLAUDE.md after a send back
@@ -69,7 +70,7 @@ export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, tasks: [],
 
 export const LEGACY_TITLE = 'Earlier work'
 export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
-  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', summary: '', risks: [], learned: [], conflict: '', created: at, updated: at, accepted: 0 }
+  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', created: at, updated: at, accepted: 0 }
   b.tasks.push(t)
   return t
 }
@@ -179,9 +180,11 @@ export function retry(b: Board, id: string, at = now()): Card {
 }
 
 // The card the runner starts next: a sent-back card first, then the first Ready one whose dependencies are Done.
-export function nextCard(cards: Card[]): Card | undefined {
+// `skip` holds task ids that must not start now (a step of theirs already runs, or they are parked).
+export function nextCard(cards: Card[], skip: ReadonlySet<string> = new Set()): Card | undefined {
   const done = new Set(cards.filter((c) => c.status === 'done').map((c) => c.id))
-  return cards.find((c) => c.status === 'doing' && c.sendBack) ?? cards.find((c) => c.status === 'ready' && c.dependsOn.every((x) => done.has(x)))
+  const open = cards.filter((c) => !skip.has(c.taskId))
+  return open.find((c) => c.status === 'doing' && c.sendBack) ?? open.find((c) => c.status === 'ready' && c.dependsOn.every((x) => done.has(x)))
 }
 
 // ---- events from a worker run ----
@@ -204,6 +207,7 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
       if (c.status === 'ready') { put(c, 'doing', 'Worker started', at); c.reason = '' } else if (c.status !== 'doing') throw new BoardError(`${c.id} cannot start from ${STATUS_LABEL[c.status]}`)
       c.started = at
       c.sendBack = ''
+      if (c.check) c.check = { ...c.check, ok: null } // a new run, the last verdict no longer counts
       c.now = 'Starting'
       break
     case 'now': if (c.status === 'doing' || c.status === 'ready') c.now = cut(e.text, 140); break
@@ -344,7 +348,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
     tseen.add(raw.id)
     tasks.push({
       id: raw.id, title: raw.title, brief: isStr(raw.brief) ? raw.brief : '', mode: TASK_MODES.find((m) => m === raw.mode) ?? 'plan', state: TASK_STATES.find((m) => m === raw.state) ?? 'open',
-      sessionId: isStr(raw.sessionId) ? raw.sessionId : '', branch: isStr(raw.branch) ? raw.branch : '', worktree: isStr(raw.worktree) ? raw.worktree : '', summary: isStr(raw.summary) ? raw.summary : '',
+      sessionId: isStr(raw.sessionId) ? raw.sessionId : '', branch: isStr(raw.branch) ? raw.branch : '', worktree: isStr(raw.worktree) ? raw.worktree : '', base: isStr(raw.base) ? raw.base : '', summary: isStr(raw.summary) ? raw.summary : '',
       risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted),
     })
   }
@@ -418,7 +422,7 @@ export function buildStrip(src: StripSource[]): Strip {
 }
 
 // ---- what main sends to a project window, and what the window may ask for ----
-export interface BoardSnap { tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number }
+export interface BoardSnap { tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number; parallel: number }
 export type BoardAct =
   | { a: 'approve'; ids: string[] }
   | { a: 'discard' }
@@ -431,3 +435,8 @@ export type BoardAct =
   | { a: 'setcheck'; id: string; command: string }
   | { a: 'park'; task: string; on: boolean }
   | { a: 'run' }
+  | { a: 'acceptTask'; task: string }
+  | { a: 'abortMerge'; task: string }
+  | { a: 'discardTask'; task: string }
+  | { a: 'initGit' }
+  | { a: 'parallel'; n: number }

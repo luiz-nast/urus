@@ -79,6 +79,16 @@ export function markConflict(b: Board, taskId: string, message: string, at = Dat
   t.updated = at
   return t
 }
+// the worktree of a task exists (or is gone: empty strings)
+export function setWorktree(b: Board, taskId: string, w: { branch: string; worktree: string; base?: string }, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  t.branch = w.branch
+  t.worktree = w.worktree
+  if (w.base !== undefined) t.base = w.base
+  t.updated = at
+  return t
+}
+
 export function clearConflict(b: Board, taskId: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
   t.conflict = ''

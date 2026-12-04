@@ -12,7 +12,7 @@ type Step = SDKMessage | ((o: Options) => Promise<void> | void)
 interface Spec { steps: Step[]; hold?: Promise<void> }
 
 // A fake query(): the script for a card is chosen from the card id in the prompt.
-function harness(scripts: Record<string, Step[]>, over: Partial<RunnerDeps> = {}) {
+function harness(scripts: Record<string, Step[]>, overIn: Partial<RunnerDeps> | ((dir: string) => Partial<RunnerDeps>) = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'urus-run-'))
   const svc = new BoardService(dir)
   const started: string[] = []
@@ -36,6 +36,7 @@ function harness(scripts: Record<string, Step[]>, over: Partial<RunnerDeps> = {}
     const it = gen()
     return { [Symbol.asyncIterator]: () => it, interrupt: async () => { await it.return?.(undefined) }, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never
   }
+  const over = typeof overIn === 'function' ? overIn(dir) : overIn
   const runner = new ProjectRunner({
     slug: 's', dir, svc, query, base: () => ({}), budget: () => 2, moldNames: () => ['builder'], diffStat: async (f) => ` ${f.join(',')} | 2 +-`,
     session: { get: (c) => sessions.get(c), set: (c, i) => { sessions.set(c, i) } },

@@ -17,16 +17,20 @@ import { validSlug, type CreateInput, type LayoutOp } from '../shared/projects'
 import { ClaudeSettings } from './claude/settings'
 import { SessionManager } from './claude/manager'
 import { settingSourcesFor } from './claude/trust'
-import { readBudget, readCardBudget, readMoldsOff, SessionMetaStore, writeBudget, writeCardBudget, writeMoldsOff } from './claude/meta'
+import { readBudget, readCardBudget, readMoldsOff, readParallel, SessionMetaStore, writeBudget, writeCardBudget, writeMoldsOff, writeParallel } from './claude/meta'
 import { BoardService, boardFile } from './board/service'
 import { ProjectRunner } from './board/runner'
+import { RepoGit } from './board/git'
+import { TaskLifecycle } from './board/lifecycle'
+import { runCheck } from './board/checkrun'
 import { BOARD_ALLOWED, buildBoardServer } from './board/mcp'
 import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
 import { approvePlan, createTask, loopNumbers, parkTask, setCheck } from '../shared/tasks'
-import { accept, approve, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
+import { approve, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
+import { MAX_PARALLEL } from '../shared/worktree'
 import { validMoldName } from '../shared/molds'
 import { readFileSync } from 'node:fs'
 import { MODELS, EFFORTS, type AskDecision, type ClaudeSettingsInput } from '../shared/claude'
@@ -240,6 +244,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
   let zodMod: Zod | null = null
   const boards = new Map<string, BoardService>()
   const runners = new Map<string, ProjectRunner>()
+  const gits = new Map<string, RepoGit>()
+  const lifes = new Map<string, TaskLifecycle>()
   let workers = 0
   const home = app.getPath('home')
   const boardOf = (slug: string): BoardService => {
@@ -252,6 +258,16 @@ if (!app.requestSingleInstanceLock({ paths })) {
     return b
   }
   const dirOf = (slug: string) => projectDir(projectsRoot, slug)
+  const gitOf = (slug: string): RepoGit => {
+    let g = gits.get(slug)
+    if (!g) { g = new RepoGit(dirOf(slug), win32.join(projectsRoot, '.urus', 'worktrees', slug)); gits.set(slug, g) }
+    return g
+  }
+  const lifeOf = (slug: string): TaskLifecycle => {
+    let l = lifes.get(slug)
+    if (!l) { l = new TaskLifecycle(boardOf(slug), gitOf(slug)); lifes.set(slug, l) }
+    return l
+  }
   const moldList = (slug: string) => listMolds(dirOf(slug), home, readMoldsOff(dirOf(slug)))
   const asksOf = (slug: string): AskDto[] => claude.asks.list(slug).map((a) => ({ id: a.id, sessionId: a.sessionId, cardId: a.cardId ?? null, tool: a.tool, title: a.title, detail: a.detail, at: a.at }))
   const diffStat = (dir: string, files: string[]) => new Promise<string>((resolve) => {
@@ -272,6 +288,9 @@ if (!app.requestSingleInstanceLock({ paths })) {
         budget: () => readCardBudget(dir),
         moldNames: () => moldList(slug).map((m) => m.name),
         diffStat: (files) => diffStat(dir, files),
+        git: gitOf(slug),
+        runCheck: (command, cwd, o) => runCheck(command, cwd, o),
+        parallel: () => readParallel(dir),
         session: { get: (c) => meta.cardSession(c), set: (c, id) => meta.setCardSession(c, id) },
         canStart: () => claude.hasSlot(),
         onWorkers: (n) => { workers += n },
@@ -283,7 +302,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const snapOf = (slug: string): BoardSnap => {
     const svc = boardOf(slug)
     const r = runners.get(slug)
-    return { tasks: svc.board.tasks, loop: loopNumbers(svc.board), cards: svc.board.cards, molds: svc.board.molds, asks: asksOf(slug), corrupt: svc.corrupt, running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length, cardCap: readCardBudget(dirOf(slug)) }
+    return { tasks: svc.board.tasks, loop: loopNumbers(svc.board), cards: svc.board.cards, molds: svc.board.molds, asks: asksOf(slug), corrupt: svc.corrupt, running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length, cardCap: readCardBudget(dirOf(slug)), parallel: readParallel(dirOf(slug)) }
   }
   // pushes are debounced: a worker's tool use can fire many changes a second
   const pushTimers = new Map<string, NodeJS.Timeout>()
@@ -310,6 +329,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
     boards.delete(slug)
     runners.get(slug)?.halt()
     runners.delete(slug)
+    gits.delete(slug)
+    lifes.delete(slug)
     clearTimeout(pushTimers.get(slug))
     pushTimers.delete(slug)
   }
@@ -321,7 +342,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const homeStrip = () => buildStrip(projects.state().projects.map((p) => ({ slug: p.slug, name: p.name, board: boardFor(p.slug), asks: asksOf(p.slug) })))
   const boardServer = (slug: string) => {
     if (!sdkMod || !zodMod) return undefined
-    return buildBoardServer(sdkMod, zodMod.z, boardTools(boardOf(slug), { moldExists: (n) => moldList(slug).some((m) => m.name === n), isRunning: (id) => runners.get(slug)?.running === id }))
+    return buildBoardServer(sdkMod, zodMod.z, boardTools(boardOf(slug), { moldExists: (n) => moldList(slug).some((m) => m.name === n), isRunning: (id) => runners.get(slug)?.isRunning(id) ?? false }))
   }
 
   const claude = new SessionManager({
@@ -421,7 +442,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         return `Plan approved. ${ids.length} card${ids.length === 1 ? ' is' : 's are'} Ready, ${next} starts ${busy ? 'next' : 'now'}.`
       }
       case 'discard': { const n = svc.mutate((b) => discardPlan(b)); return `Plan discarded. ${n} card${n === 1 ? '' : 's'} removed.` }
-      case 'accept': { const id = cardId(a.id); svc.mutate((b) => accept(b, id)); return `${id} is Done.` }
+      case 'accept': { const id = cardId(a.id); await lifeOf(slug).acceptStep(id); return `${id} is Done and committed.` }
       case 'sendback': {
         const id = cardId(a.id)
         if (typeof a.note !== 'string') throw new Error('Tell the agent what to change')
@@ -447,6 +468,21 @@ if (!app.requestSingleInstanceLock({ paths })) {
       }
       case 'setcheck': { const id = cardId(a.id); if (typeof a.command !== 'string') throw new Error('Invalid request'); svc.mutate((b) => setCheck(b, id, a.command as string)); return `Check of ${id} saved.` }
       case 'park': { const id = taskId(a.task); svc.mutate((b) => parkTask(b, id, a.on === true)); return a.on === true ? `${id} is parked.` : `${id} is back.` }
+      case 'acceptTask': {
+        const id = taskId(a.task)
+        const r = await lifeOf(slug).acceptTask(id)
+        if (r.kind === 'conflict') return `${id} stopped on a merge conflict in ${r.files.join(', ') || 'some files'}. Resolve it in your editor, or abort the merge.`
+        return r.warning ?? `${id} is merged.`
+      }
+      case 'abortMerge': { const id = taskId(a.task); await lifeOf(slug).abortMerge(id); return `The merge of ${id} was aborted.` }
+      case 'discardTask': { const id = taskId(a.task); await lifeOf(slug).discardTask(id); return `${id} was discarded.` }
+      case 'initGit': { await gitOf(slug).ensureCommit(); return 'The project has its first commit.' }
+      case 'parallel': {
+        if (typeof a.n !== 'number' || !Number.isInteger(a.n) || a.n < 1 || a.n > MAX_PARALLEL) throw new Error(`Parallel tasks: 1 to ${MAX_PARALLEL}`)
+        writeParallel(dirOf(slug), a.n)
+        await kick() // more room: a waiting task can start now
+        return `Up to ${a.n} task${a.n === 1 ? '' : 's'} run at once.`
+      }
       case 'run': { await kick(); return svc.board.cards.some((c) => c.status === 'ready') ? 'Running the Ready cards one at a time.' : 'No card is Ready.' }
       default: throw new Error('Invalid request')
     }

@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { clampParallel } from '../../shared/worktree'
 import { EFFORTS, MODELS, PERM_MODES, type Effort, type Model, type PermMode } from '../../shared/claude'
 
 // Urus's own notes about a session. The conversation itself lives in the SDK's transcript.
@@ -120,6 +121,10 @@ export function readCardBudget(dir: string): number {
   return typeof v === 'number' && v >= 0.1 && v <= 1000 ? v : DEFAULT_CARD_BUDGET
 }
 export const writeCardBudget = (dir: string, usd: number | null): void => patchProject(dir, (j) => { if (usd === null) delete j.cardBudgetUsd; else j.cardBudgetUsd = usd })
+
+// how many tasks may run at once (1 to 3, default 1)
+export const readParallel = (dir: string): number => clampParallel((read(projectJson(dir)) as { parallelTasks?: unknown }).parallelTasks)
+export const writeParallel = (dir: string, n: number): void => patchProject(dir, (j) => { if (clampParallel(n) === 1) delete j.parallelTasks; else j.parallelTasks = clampParallel(n) })
 
 // molds the brain may not pull (the file stays; only the toggle is stored)
 export function readMoldsOff(dir: string): string[] {
