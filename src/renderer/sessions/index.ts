@@ -28,11 +28,12 @@ export type { SessionsHost } from './store'
 
 const TAB_KEY: Record<string, Tab> = { t: 'tasks', s: 'studio', m: 'memory', a: 'ask' }
 const HINTS: Record<Tab, [string, string][]> = {
-  tasks: [['j k', 'move'], ['Enter', 'open'], ['a', 'act on the top note'], ['n', 'new task'], ['b', 'board'], ['/', 'filter']],
+  tasks: [['j k', 'move'], ['Enter', 'open'], ['a', 'act on the top note'], ['n', 'new task'], ['b', 'board'], ['/', 'filter'], ['w', 'the wall']],
   studio: [['g t', 'tasks'], ['n', 'new task']],
   memory: [['a', 'add the suggestion'], ['d', 'drop it'], ['n', 'new task']],
-  ask: [['i', 'type'], ['n', 'new task'], ['g t', 'tasks']],
+  ask: [['i', 'type'], ['t', 'make a task'], ['n', 'new task'], ['g t', 'tasks']],
 }
+const FIRST_HINTS: [string, string][] = [['n', 'new task']]
 const TASK_HINTS: [string, string][] = [['j k', 'stages'], ['w', 'the wall'], ['Esc', 'back']]
 
 export class SessionsView {
@@ -76,6 +77,7 @@ export class SessionsView {
       this.q(`#sx-t-${n}`).focus()
     })
     this.q('#sx-new').onclick = () => this.intake.open()
+    this.q('#sx-body').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-retry]')) void this.store.refresh() }) // boardError's Try again
     document.addEventListener('keydown', (e) => this.keys(e)) // on the document: after a click on the page background focus is on <body>
     this.store.on((why, id) => this.changed(why, id))
     // design review hook: scripts/shoot-sessions.mjs routes with this event; it only moves the selection of this window
@@ -216,7 +218,7 @@ export class SessionsView {
     const slot = document.getElementById('st-slot')
     if (!slot || this.root.offsetParent === null) return
     const d = this.store.desks().find((x) => x.state === 'working') ?? this.store.desks().find((x) => x.state === 'waiting')
-    const hints = this.key.startsWith('task:') ? TASK_HINTS : HINTS[this.store.sel.tab]
+    const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
     const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>The studio is quiet</span>'
     slot.innerHTML = `<span class="sx-slot" id="sx-slot-host">${state}${hints.map(([k, t]) => `<span class="hint">${kbdHTML(...k.split(' '))}${esc(t)}</span>`).join('')}</span>`
     tickTimers(slot)

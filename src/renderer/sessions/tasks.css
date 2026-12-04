@@ -10,7 +10,7 @@
 .sx-loop .sp{display:inline-block;width:1px;height:12px;background:var(--line-2);margin:2px 10px 0}
 
 /* two columns: the wall and the list */
-.sx-cols{flex:1;min-height:240px;display:grid;grid-template-columns:minmax(320px,480px) minmax(0,1fr);gap:12px}
+.sx-cols{flex:1;min-height:240px;display:grid;grid-template-columns:minmax(320px,440px) minmax(0,1fr);gap:12px}
 .sx-tasks[data-mode=board] .sx-cols{grid-template-columns:minmax(0,1fr)}
 
 /* the wall */
@@ -42,7 +42,7 @@
 .sx-lh{flex:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 10px 6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .sx-tasks[data-mode=board] .sx-lh{border-bottom:0;padding:0 0 2px}
 .sx-chips{display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:1;min-width:0}
-.sx-fch{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 10px;border-radius:999px;border:1px solid transparent;color:var(--text-2);font-size:var(--t-sm);font-weight:550;white-space:nowrap}
+.sx-fch{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 8px;border-radius:999px;border:1px solid transparent;color:var(--text-2);font-size:var(--t-sm);font-weight:550;white-space:nowrap}
 .sx-fch:hover{background:var(--hover);color:var(--text)}
 .sx-fch[aria-checked=true]{background:var(--s3);border-color:var(--line-2);color:var(--text);box-shadow:var(--e1)}
 .sx-fch .n{font-variant-numeric:tabular-nums;color:var(--text-3);font-size:var(--t-xs)}
@@ -50,11 +50,11 @@
 .sx-fch.w,.sx-fch.w .n{color:var(--wait)}
 .sx-fch.w .sx-fl{margin-right:0}
 .sx-find{display:flex;align-items:center;gap:6px;position:relative}
-.sx-find .sx-field{width:170px;padding-right:34px}
+.sx-find .sx-field{width:112px;padding-right:34px}
 .sx-find kbd,.sx-find .k-btn{position:absolute;right:4px}
 .sx-find .k-btn{height:24px;padding:0 6px}
 .sx-tasks .k-seg button{display:inline-flex;align-items:center;gap:6px;min-height:24px}
-.sx-tasks .k-seg button kbd{margin-left:2px}
+.sx-tasks .k-seg button kbd{display:none} /* the status bar already says b */
 .sx-lbody{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
 .sx-tasks[data-mode=board] .sx-lbody{overflow:auto}
 
@@ -62,9 +62,9 @@
 .sx-gh{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;font-size:var(--t-sm);font-weight:650;color:var(--text-2);background:color-mix(in srgb,var(--ink-2) 96%,transparent);backdrop-filter:blur(8px)}
 .sx-gh .n{color:var(--text-3);font-weight:500;font-variant-numeric:tabular-nums}
 .sx-gh .gn,.sx-bcol .gn{color:var(--wait);font-weight:650;font-size:var(--t-xs);margin-left:4px}
-.sx-sd{width:9px;height:9px;border-radius:50%;background:var(--text-3);flex:none}
-.sx-sd[data-st=shaping]{background:var(--st-shaping)} .sx-sd[data-st=running]{background:var(--st-running)} .sx-sd[data-st=review]{background:var(--st-review)} .sx-sd[data-st=done]{background:var(--st-done)}
-.sx-sd[data-st=ready]{background:none;border:2px solid var(--st-running)} .sx-sd[data-st=parked]{background:none;border:2px dashed var(--text-3)}
+.sx-gd{width:9px;height:9px;border-radius:50%;background:var(--text-3);flex:none}
+.sx-gd[data-st=shaping]{background:var(--st-shaping)} .sx-gd[data-st=running]{background:var(--st-running)} .sx-gd[data-st=review]{background:var(--st-review)} .sx-gd[data-st=done]{background:var(--st-done)}
+.sx-gd[data-st=ready]{background:none;border:2px solid var(--st-running)} .sx-gd[data-st=parked]{background:none;border:2px dashed var(--text-3)}
 .sx-tr{display:grid;grid-template-columns:24px minmax(0,1fr) 96px 104px 150px 56px 104px;gap:10px;align-items:center;min-height:52px;padding:4px 14px;border-top:1px solid var(--line);cursor:pointer}
 .sx-tr:hover,.sx-bc:hover{background:var(--hover)}
 .sx-tr.need{background:color-mix(in srgb,var(--wait) 6%,transparent);box-shadow:inset 3px 0 0 var(--wait)}

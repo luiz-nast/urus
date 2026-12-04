@@ -323,6 +323,49 @@ screen('first-run', async ({ app, theme }) => {
   await shot(q, 'first-run', theme, 'First run: a project with no commit and no task')
 })
 
+// ---- keyboard path (only with --only keys): j/k, Enter, Esc returns to the row, n, b, a arms Accept. Nothing is merged or sent. ----
+const check = (cond, msg) => { if (!cond) throw new Error(`keys: ${msg}`) }
+const active = (p) => p.evaluate(() => { const a = document.activeElement; return a ? { row: a.dataset?.row ?? '', cls: a.className, tag: a.tagName, doo: a.dataset?.do ?? '' } : null })
+const screenKey = (p) => p.evaluate(() => document.querySelector('.sx-screen')?.dataset.screen)
+screen('keys', async ({ app }) => {
+  const p = await atlas(app)
+  await tasksTab(p)
+  await press(p, 'j'); await settle(p, 120)
+  await press(p, 'j'); await settle(p, 120)
+  const a1 = await active(p)
+  check(a1?.row, `j twice should focus a row, got ${JSON.stringify(a1)}`)
+  await press(p, 'k'); await settle(p, 120)
+  const a2 = await active(p)
+  check(a2?.row && a2.row !== a1.row, `k should move up, got ${JSON.stringify(a2)}`)
+  await press(p, 'Enter'); await settle(p, 500)
+  check((await screenKey(p)) === `task:${a2.row}`, `Enter should open ${a2.row}, got ${await screenKey(p)}`)
+  const inTask = await active(p)
+  check(inTask && inTask.tag !== 'BODY', `focus should move into the task, got ${JSON.stringify(inTask)}`)
+  await press(p, 'Escape'); await settle(p, 500)
+  check((await screenKey(p)) === 'tasks', 'Esc should return to Tasks')
+  const back = await active(p)
+  check(back?.row === a2.row, `Esc should put focus on row ${a2.row}, got ${JSON.stringify(back)}`)
+  await press(p, 'n'); await settle(p, 300)
+  check(await p.evaluate(() => !document.querySelector('.sx-sheet').hidden), 'n should open the intake')
+  await press(p, 'Escape'); await settle(p, 300)
+  check(await p.evaluate(() => document.querySelector('.sx-sheet').hidden), 'Esc should close the intake')
+  await blur(p)
+  await press(p, 'b'); await settle(p, 300)
+  check(await p.evaluate(() => document.querySelector('.sx-tasks')?.dataset.mode === 'board'), 'b should open the board')
+  await press(p, 'b'); await settle(p, 300)
+  check(await p.evaluate(() => document.querySelector('.sx-tasks')?.dataset.mode !== 'board'), 'b again should go back to the list')
+  await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
+  await press(p, 'a'); await settle(p, 250)
+  const ar = await active(p)
+  check(ar?.doo === 'accept', `a should arm Accept (focus the button), got ${JSON.stringify(ar)}`)
+  check((await screenKey(p)) === 'task:T-12', 'a alone must not merge or leave the task')
+  await press(p, 'Escape'); await settle(p, 250)
+  check((await screenKey(p)) === 'task:T-12', 'first Esc only disarms')
+  await press(p, 'Escape'); await settle(p, 400)
+  check((await screenKey(p)) === 'tasks', 'second Esc goes back to the list')
+  console.log('keys ok')
+})
+
 // ---- run ----
 const failures = []
 for (const theme of themes) {
@@ -334,7 +377,7 @@ for (const theme of themes) {
     seedAtlas(app.projectsRoot)
     await setTheme(app.home, theme)
     for (const s of S) {
-      if (only && !only.includes(s.name)) continue
+      if (only ? !only.includes(s.name) : s.name === 'keys') continue
       try { await s.f({ app, theme }) } catch (e) {
         failures.push(`${s.name}-${theme}: ${e.message.split('\n')[0]}`)
         console.log('FAILED', s.name, theme, e.message.split('\n')[0])

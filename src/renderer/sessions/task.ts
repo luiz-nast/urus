@@ -113,7 +113,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   function railHTML(): string {
     const items = railItems()
     const cur = Math.max(0, items.findIndex((r) => r.st === 'cur' || r.st === 'you'))
-    return `<h2 class="tk-rh">Stages</h2>${items.map((r, i) => `<button type="button" class="tk-rn" data-st="${r.st}" data-do="go" data-sec="${r.sec}" tabindex="${i === cur ? 0 : -1}"${r.st === 'cur' || r.st === 'you' ? ' aria-current="step"' : ''}><span class="c">${r.st === 'done' ? ic('check', 14) : ''}</span><span class="tx"><b>${r.label}</b><small>${esc(r.sub)}</small></span>${r.sec === 'steps' && cardsOf().length ? `<span class="dt">${stepDots(cardsOf().map((c) => ({ status: c.status })), { text: false })}</span>` : ''}</button>`).join('')}`
+    return `<h2 class="tk-rh">Stages</h2>${items.map((r, i) => `<button type="button" class="tk-rn" data-st="${r.st}" data-do="go" data-sec="${r.sec}" tabindex="${i === cur ? 0 : -1}"${r.st === 'cur' || r.st === 'you' ? ' aria-current="step"' : ''}><span class="c">${r.st === 'done' ? ic('check', 14) : ''}</span><span class="tx"><b>${r.label}</b><small>${esc(r.sub)}</small></span></button>`).join('')}`
   }
 
   // ---- sections ----
@@ -380,8 +380,10 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       return
     }
     if (S.sb && (kindOf() !== 'review' || !reviewable().some((c) => c.id === S.sb!.step))) S.sb = null
+    let fresh = false
     if (!built) {
       built = true
+      fresh = true
       el.innerHTML = `<div class="tk"><header class="tk-head"></header><div class="tk-grid"><nav class="tk-rail" aria-label="Stages of this task"></nav><div class="tk-main"><div class="tk-sections"></div><section class="tk-sec tk-brain" aria-label="Talk to the brain" hidden><div class="hd"><h2>Talk to the brain</h2></div><div class="tk-th"></div></section></div></div><div class="tk-bar" role="group" aria-label="Actions" hidden></div></div>`
     }
     const k = kindOf()
@@ -403,6 +405,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     syncThread()
     tickTimers(el)
     if (moved && inside) focusStage()
+    if (fresh) q('#tk-sec-review.you')?.scrollIntoView({ block: 'start' }) // a review sits under the finished steps: open on it
   }
   function focusStage(): void {
     const target = (S.step && q(`.tk-step[data-step="${CSS.escape(S.step)}"]`)) || q('.tk-bar .k-btn.pri:not([disabled])') || q('.tk-sec .k-btn.pri:not([disabled])') || q('.tk-step[tabindex="0"]') || q('[data-do=back]')

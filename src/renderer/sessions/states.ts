@@ -132,11 +132,12 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
       ? `The check <code>${esc(plain(cmd))}</code> still fails${runs.length ? ` after ${plural(runs.length, 'try', 'tries')}` : ''}. The builder stopped. Nothing was merged and your own files are untouched.`
       : hold ? `The builder stopped: ${esc(plain(c.reason || 'it failed'))}. Nothing was merged and your own files are untouched.`
       : working ? 'The builder is working on this step again.' : 'This step no longer has a failed check.'
-    const note = c.summary ? `<div class="cf-say">${face(c.agent, 'failed', 24, false)}<div><b>${esc(c.agent || 'builder')} says, not proven</b><p>${esc(plain(c.summary))}</p></div></div>` : ''
+    const said = c.changed || c.summary.replace(/#+\s*/g, '')
+    const note = said ? `<div class="cf-say">${face(c.agent, 'failed', 24, false)}<div><b>${esc(c.agent || 'builder')} says, not proven</b><p>${esc(plain(said))}</p></div></div>` : ''
     const fresh = c.sendBacks.length + 1 >= 2
     const acts: string[] = []
     if (failedCheck) {
-      acts.push(`<div class="cf-act"><button type="button" class="k-btn${mode === '' ? ' pri' : ''}" data-act="send" data-fk="cf-send" aria-expanded="${mode === 'send'}">Send back with a note${kbd('b')}</button><span class="dim">${fresh ? 'This is the second send back, so the builder starts this step fresh with both of your reasons.' : 'The builder tries this step again with your note.'}</span></div>`)
+      acts.push(`<div class="cf-act"><button type="button" class="k-btn" data-act="send" data-fk="cf-send" aria-expanded="${mode === 'send'}">Send back with a note${kbd('b')}</button><span class="dim">${fresh ? 'This is the second send back, so the builder starts this step fresh with both of your reasons.' : 'The builder tries this step again with your note.'}</span></div>`)
     }
     if (hold) acts.push(`<div class="cf-act"><button type="button" class="k-btn${mode === '' ? ' pri' : ''}${busy ? ' load' : ''}" data-act="retry" data-fk="cf-retry"${busy ? ' disabled' : ''}>Try again${kbd('r')}</button><span class="dim">The builder starts this step again from the beginning.</span></div>`)
     if (working) acts.push(`<div class="cf-act"><button type="button" class="k-btn ghost" data-act="stop" data-fk="cf-stop">Stop${kbd('s')}</button><span class="dim">Stops the builder. You can send it back or try again after.</span></div>`)
@@ -147,7 +148,7 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
         ? `<form class="cf-form" data-form="edit"><label for="${rid}-cmd">The command that must pass</label><input id="${rid}-cmd" class="sx-field mono" maxlength="300" value="${esc(cmd)}" data-keep data-fk="cf-cmd" autocomplete="off" spellcheck="false"><span class="dim">Urus runs it in the task's own copy after the builder stops. Up to 300 characters.</span><div class="sx-row"><button type="submit" class="k-btn pri${busy ? ' load' : ''}"${busy ? ' disabled' : ''}>Save the check${kbd('Enter')}</button><button type="button" class="k-btn ghost" data-act="cancel">Cancel${kbd('Esc')}</button></div></form>`
         : ''
     return `<section class="sx-fail" data-state="check-failed" aria-labelledby="${rid}-h">
-      <header class="sx-row wrap">${face(c.agent, 'failed', 28, false)}<h3 id="${rid}-h">${esc(c.title)}: the check failed</h3>${failedCheck ? `<span class="k-chip bad">Stopped after ${runs.length || 2} tries</span>` : ''}<span class="k-chip warm">${esc(waiting(c.updated))}</span></header>
+      <header class="sx-row wrap">${face(c.agent, 'failed', 28, false)}<h3 id="${rid}-h">${esc(c.title)}: the check failed</h3>${failedCheck ? `<span class="k-chip bad">Stopped after ${plural(runs.length || 2, 'try', 'tries')}</span>` : ''}<span class="k-chip warm">${esc(waiting(c.updated))}</span></header>
       <p class="cf-cause">${cause}</p>
       ${runs.length ? `<ol class="cf-tries" aria-label="Tries">${runs.map((r, i) => `<li><b>Try ${i + 1}</b><span class="sx-grow">${esc(gist(r.output) || (r.ok ? 'Passed.' : 'No output.'))}</span><span class="k-chip ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'Passed' : 'Failed'}</span></li>`).join('')}</ol>` : ''}
       ${note}

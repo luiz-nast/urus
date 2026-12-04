@@ -186,7 +186,7 @@ function rowHTML(ctx: Ctx, r: Row, tab: boolean, now: number): string {
   const label = `${t.id} ${t.title}, ${STAGE_LABEL[v.stage]}${need ? `, needs you: ${NEED_LABEL[need.kind]}` : ''}`
   return `<div class="sx-tr${need ? ' need' : ''}" data-row="${esc(t.id)}" data-fk="row-${esc(t.id)}" role="button" tabindex="${tab ? 0 : -1}" aria-label="${esc(label)}">${face(agent, st, 24, false)}<span class="tt"><span class="t1"><span class="id mono">${esc(t.id)}</span><b>${esc(t.title)}</b></span>${line}</span><span class="c-st">${stageChip(v.stage)}</span><span class="c-dots">${v.steps.length ? stepDots(v.steps) : '<span class="dim">No steps yet</span>'}</span><span class="c-ck">${v.steps.length ? checkChip(v.check, v.checks) : ''}</span><span class="num">${esc(cost)}</span><span class="num tm">${time}</span></div>`
 }
-const dot = (g: Stage): string => `<span class="sx-sd" data-st="${g}" aria-hidden="true"></span>`
+const dot = (g: Stage): string => `<span class="sx-gd" data-st="${g}" aria-hidden="true"></span>`
 
 function listHTML(ctx: Ctx, rows: Row[], focus: string, now: number): string {
   const sel = ctx.store.sel

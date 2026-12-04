@@ -45,7 +45,8 @@
 
 /* compact strip inside a task, 72 px */
 .fl-strip{display:flex;align-items:center;gap:14px;height:72px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,var(--wall) 0 44px,var(--flr) 44px 100%);overflow:hidden}
-.fl-me{margin:0;height:56px;min-width:240px;max-width:360px}
+.fl-me{margin:0;height:62px;padding:3px 8px 9px 10px;min-width:240px;max-width:360px}
+.fl-none{padding-left:8px;font-size:var(--t-sm);color:var(--text-2)}
 .fl-stk{display:flex;gap:4px;align-items:center}
 .fl-cast{display:flex;gap:6px;margin-left:auto}
 .fl-sm{display:inline-grid;place-items:center;min-width:32px;height:32px;border-radius:10px;cursor:pointer}
