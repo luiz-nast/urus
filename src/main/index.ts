@@ -30,7 +30,7 @@ import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
 import { answerAsk, approvePlan, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, setCheck, setSession, taskOfSession } from '../shared/tasks'
-import { brainOpening, findingLines } from '../shared/sessions'
+import { brainOpening, findingLines, midnight } from '../shared/sessions'
 import { buildSnap } from './board/snap'
 import { readDemo } from './board/demo'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
@@ -353,7 +353,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
       cardCap: readCardBudget(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
       commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
-      files: st.files, claudeMd: st.md, demo: app.isPackaged ? null : readDemo(dir), // the demo overlay is a screenshot tool: never in a packaged build
+      chatSpent: claude.spentSince(slug, midnight()), files: st.files, claudeMd: st.md, demo: app.isPackaged ? null : readDemo(dir), // the demo overlay is a screenshot tool: never in a packaged build
     })
   }
   // pushes are debounced: a worker's tool use can fire many changes a second
@@ -429,6 +429,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     windowOpen: (slug) => projectWin(slug) !== undefined,
     push: (slug, ch, payload) => projectWin(slug)?.win.webContents.send(ch, payload),
     trusted: (slug) => projects.isTrusted(slug),
+    onCost: (slug) => pushBoard(slug),
     budget: (slug) => readBudget(projectDir(projectsRoot, slug)) ?? claudeSettings.view().budgetDefault,
     board: { server: boardServer, allowed: BOARD_ALLOWED, disallowed: (slug) => moldList(slug).filter((m) => !m.on).map((m) => `Agent(${m.name})`), prompt: BRAIN_PROMPT },
     workers: () => workers,
@@ -566,7 +567,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (!t.ask || !t.sessionId) throw new Error(`${id} asks nothing right now`)
         const text = (a.text as string).trim().slice(0, 1000)
         if (!text) throw new Error('Write an answer or pick one')
-        await claude.send(slug, t.sessionId, text) // first: a refusal (the brain is still replying) leaves the question in place
+        await claude.send(slug, t.sessionId, text, { interrupt: true }) // first: a refusal (the brain is still replying) leaves the question in place
         svc.mutate((b) => answerAsk(b, id, text))
         return 'Answer sent.'
       }
@@ -585,7 +586,13 @@ if (!app.requestSingleInstanceLock({ paths })) {
         return r.warning ?? `${id} is merged.`
       }
       case 'abortMerge': { const id = taskId(a.task); await lifeOf(slug).abortMerge(id); return `The merge of ${id} was aborted.` }
-      case 'discardTask': { const id = taskId(a.task); await lifeOf(slug).discardTask(id); return `${id} was discarded.` }
+      case 'discardTask': {
+        const id = taskId(a.task)
+        const sid = findTask(svc.board, id).sessionId
+        await lifeOf(slug).discardTask(id)
+        if (sid) { await claude.stop(slug, sid).catch(() => {}); await claude.archive(slug, sid, true) } // its brain thread must not keep working, or show up in Ask
+        return `${id} was discarded.`
+      }
       case 'initGit': { await gitOf(slug).ensureCommit(); await refreshCommits(slug); return 'The project has its first commit.' }
       case 'parallel': {
         if (typeof a.n !== 'number' || !Number.isInteger(a.n) || a.n < 1 || a.n > MAX_PARALLEL) throw new Error(`Parallel tasks: 1 to ${MAX_PARALLEL}`)

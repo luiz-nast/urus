@@ -62,6 +62,12 @@ export function toolSummary(name: string, input: Record<string, unknown>, cwd: s
     case 'WebSearch': return `Searched the web for ${cut(one(input.query), 60)}`
     case 'Agent': case 'Task': return `Agent: ${cut(one(input.description), 70)}`
     case 'ExitPlanMode': return 'Proposed a plan'
+    case 'ToolSearch': return 'Looked up a tool'
+    case 'mcp__urus_board__card_create': return `Added a step: ${cut(one(input.title), 70)}`
+    case 'mcp__urus_board__task_update': return 'Wrote the plan summary'
+    case 'mcp__urus_board__task_ask': return `Asked: ${cut(one(input.question), 70)}`
+    case 'mcp__urus_board__board_list': return 'Looked at the board'
+    case 'mcp__urus_board__card_update': case 'mcp__urus_board__card_request_review': return 'Updated a step'
     default: return name
   }
 }

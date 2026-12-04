@@ -166,11 +166,10 @@ export function headline(v: { need: number; running: number; spent: number }, mo
   return parts.join(' ')
 }
 // dollars of cards touched since local midnight (card cost is cumulative, so this counts the cards updated today)
-export const spentToday = (b: Pick<Board, 'cards'>, now = Date.now()): number => {
-  const d = new Date(now)
-  d.setHours(0, 0, 0, 0)
-  return b.cards.filter((c) => c.updated >= d.getTime()).reduce((s, c) => s + c.costUsd, 0)
-}
+export const midnight = (now = Date.now()): number => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime() }
+// chats: the cost of the chats (Ask, task brains) active since then, which main sums, since no card holds it
+export const spentToday = (b: Pick<Board, 'cards'>, now = Date.now(), chats = 0): number =>
+  b.cards.filter((c) => c.updated >= midnight(now)).reduce((s, c) => s + c.costUsd, chats)
 
 // ---- Memory: CLAUDE.md with the lines learned from send backs marked ----
 export interface MdLine { n: number; text: string; learned: boolean; taskId: string }
@@ -219,6 +218,7 @@ export function findingLines(findings: Finding[], picked: number[]): string {
 }
 
 // ---- the first message of a task's brain thread ----
+export const isBrainOpening = (text: string): boolean => /^Task T-\d+: /.test(text) && text.includes('card_create')
 export function brainOpening(t: Pick<Task, 'id' | 'title' | 'brief' | 'mode'>): string {
   const head = `Task ${t.id}: ${t.title}${t.brief && t.brief !== t.title ? `\n\n${t.brief}` : ''}`
   const plan = 'Read the code (you may only read), then write the plan: one card_create per step (small, one worker can finish it alone, with a check = the command that passes when it is done), then task_update with a plain-language summary and the risks. Create every step before you stop.'

@@ -4,6 +4,7 @@ import type { Item } from '../../shared/chat'
 import { SIGN_IN_HINT } from '../../shared/chat'
 import type { SessionSnap } from '../../shared/claude'
 import { esc, renderMarkdown } from '../../shared/markdown'
+import { isBrainOpening } from '../../shared/sessions'
 import { av, kbdHTML } from '../kit'
 import type { Ctx } from './ctx'
 import { sicon } from './icons'
@@ -39,7 +40,7 @@ const modelOf = (s: SessionSnap): string => (s.state.model.includes('haiku') || 
 
 function itemHTML(it: Item, prev: Item | undefined, s: SessionSnap, who: ThreadOpts['who'], open: Set<string>): string {
   switch (it.k) {
-    case 'user': return `<div class="sx-msg me"><div class="tx">${esc(it.text)}</div></div>`
+    case 'user': return who === 'brain' && isBrainOpening(it.text) ? '<div class="sx-notice">Urus gave the brain your request.</div>' : `<div class="sx-msg me"><div class="tx">${esc(it.text)}</div></div>` // the brain's own instructions are not the owner's words
     case 'text': {
       const first = !prev || prev.k === 'user' || prev.k === 'result'
       const md = renderMarkdown(it.text)

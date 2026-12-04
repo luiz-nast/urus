@@ -4,7 +4,7 @@ import type { MdLine } from '../../shared/sessions'
 import type { Suggestion } from '../../shared/review'
 import type { Ctx, ScreenHandle } from './ctx'
 import { loopHTML } from './studio'
-import { age, esc, ic, kbd, plural, renderKeep, rove } from './parts'
+import { ago, esc, ic, kbd, plural, renderKeep, rove } from './parts'
 
 const norm = (s: string): string => s.toLowerCase().replace(/^\s*-\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim()
 const isHead = (t: string): boolean => /^#{1,6}\s/.test(t)
@@ -51,7 +51,7 @@ export function mountMemory(ctx: Ctx): ScreenHandle {
     const sg = list.map((x, i) => {
       const dup = learned.find((l) => norm(l.text) === norm(x.line))
       return `<li class="sx-mm-sg" data-sug="${esc(x.id)}"><p class="ln">${esc(x.line)}</p>
-        <p class="mt">${x.taskId ? `<button type="button" class="sx-link" data-fk="from${esc(x.id)}" data-task="${esc(x.taskId)}">From ${esc(x.taskId)}</button>, ` : ''}${esc(age(x.at))} ago.</p>
+        <p class="mt">${x.taskId ? `<button type="button" class="sx-link" data-fk="from${esc(x.id)}" data-task="${esc(x.taskId)}">From ${esc(x.taskId)}</button>, ` : ''}${esc(ago(x.at))}.</p>
         <p class="mt${dup ? ' dup' : ''}">${dup ? `Already covered by line ${dup.n}, so adding it would repeat it.` : `If you add it now, it lands as line ${s.claudeMd.landsAt}.`}</p>
         <div class="sx-row"><button type="button" class="k-btn sm${i === first ? ' pri' : ' ow'}" data-fk="add${esc(x.id)}" data-add="${esc(x.id)}">Add${i === first ? kbd('a') : ''}</button><button type="button" class="k-btn sm ghost" data-fk="drop${esc(x.id)}" data-drop="${esc(x.id)}">Drop${i === first ? kbd('d') : ''}</button></div></li>`
     }).join('')

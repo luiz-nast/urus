@@ -97,6 +97,7 @@ test('the reducer does not mutate the previous state', () => {
 test('summaries and ask details', () => {
   expect(toolSummary('Edit', { file_path: 'C:\\p\\demo\\a.ts' }, 'C:\\p\\demo')).toBe('Edited a.ts')
   expect(toolSummary('Grep', { pattern: 'foo' }, '')).toBe('Searched for foo')
+  expect(toolSummary('mcp__urus_board__task_ask', { question: 'Which db?' }, '')).toBe('Asked: Which db?')
   expect(toolSummary('Mystery', {}, '')).toBe('Mystery')
   expect(askDetail('Bash', { command: 'echo hi' })).toBe('echo hi')
   expect(askDetail('ExitPlanMode', { plan: '1. do it' })).toBe('1. do it')

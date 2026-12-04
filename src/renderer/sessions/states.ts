@@ -89,7 +89,7 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
   }
   const paint = (): void => { renderKeep(el, html()) }
   const click = async (e: Event): Promise<void> => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],[data-mode]')
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],.sx-mode')
     if (!t || (t as HTMLButtonElement).disabled) return
     if (t.dataset.mode) { ctx.intake.open({ mode: t.dataset.mode as 'quick' | 'plan' | 'interview' }); return }
     if (t.dataset.act === 'first') ctx.intake.open()

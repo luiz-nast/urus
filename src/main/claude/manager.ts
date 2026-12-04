@@ -33,6 +33,7 @@ export interface ManagerDeps {
   budget(slug: string): number
   maxLive?: number
   // the kanban: the urus_board server is attached to the brain thread of a task only (server returns undefined for any other chat)
+  onCost?: (slug: string) => void // a chat's cost grew (the project total changes)
   board?: { server(slug: string, sessionId: string): McpSdkServerConfigWithInstance | undefined; allowed: string[]; disallowed(slug: string): string[]; prompt: string }
   workers?(): number // live worker processes of the card runners; they count against the same cap
   idleMs?: number
@@ -54,7 +55,7 @@ export class InputQueue implements AsyncIterable<SDKUserMessage> {
   }
 }
 
-interface Live { key: string; slug: string; id: string; q: QueryLike; input: InputQueue; ac: AbortController; lastUsed: number; closing: boolean; idle?: NodeJS.Timeout; stderr: string }
+interface Live { key: string; slug: string; id: string; q: QueryLike; input: InputQueue; ac: AbortController; lastUsed: number; closing: boolean; cost: number; brain?: boolean; idle?: NodeJS.Timeout; stderr: string }
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export class SessionManager {
@@ -145,12 +146,17 @@ export class SessionManager {
   }
 
   // ---- sending ----
-  async send(slug: string, id: string, text: string): Promise<void> {
+  // interrupt: the answer to a task question may come while the brain finishes its turn; stop that turn first, it was told to wait anyway
+  async send(slug: string, id: string, text: string, o: { interrupt?: boolean } = {}): Promise<void> {
     const t = text.trim()
     if (!t || t.length > 200_000) throw new Error('Write a message first')
     await this.d.ready?.()
     await this.hydrate(slug, id)
     const key = `${slug}/${id}`
+    if (o.interrupt && this.states.get(key)?.running) {
+      await this.stop(slug, id)
+      for (let i = 0; i < 100 && this.states.get(key)?.running; i++) await new Promise((r) => setTimeout(r, 50))
+    }
     if (this.states.get(key)?.running) throw new Error('Claude is still replying. Wait, or press Stop.')
     const l = this.ensureLive(slug, id)
     const m = this.meta(slug, id)
@@ -171,9 +177,10 @@ export class SessionManager {
     const m = this.meta(slug, id)
     const input = new InputQueue()
     const ac = new AbortController()
-    const l: Live = { key, slug, id, q: undefined as unknown as QueryLike, input, ac, lastUsed: Date.now(), closing: false, stderr: '' }
+    const l: Live = { key, slug, id, q: undefined as unknown as QueryLike, input, ac, lastUsed: Date.now(), closing: false, cost: 0, stderr: '' }
     const board = this.d.board
     const server = board?.server(slug, id)
+    l.brain = !!server
     const options: Options = {
       cwd: this.d.dirOf(slug),
       model: m.model,
@@ -209,7 +216,7 @@ export class SessionManager {
           if (!this.meta(l.slug, l.id).started) this.store(l.slug).put(l.id, { started: true }) // only now does a transcript exist to resume
           void l.q.accountInfo?.().then((a) => { if (a.subscriptionType) this.apply(l.key, { t: 'account', account: a.subscriptionType }) }, () => {})
         }
-        if (m.type === 'result') { l.lastUsed = Date.now(); this.armIdle(l) }
+        if (m.type === 'result') { l.lastUsed = Date.now(); this.armIdle(l); this.addCost(l, Number(m.total_cost_usd) || 0) }
       }
     } catch (e) {
       if (!l.closing) this.apply(l.key, { t: 'notice', level: 'error', text: `Claude stopped: ${errText(e)}${l.stderr.trim() ? '\n' + l.stderr.trim().split('\n').slice(-3).join('\n') : ''}` })
@@ -221,6 +228,21 @@ export class SessionManager {
       if (st?.running) this.apply(l.key, { t: 'running', on: false })
       this.pushList(l.slug)
     }
+  }
+
+  // total_cost_usd is cumulative inside one process, so only the part above what this process already reported is new
+  // shortcut: a resumed process that restarts its total at 0 is counted right; one that carries the old total over would count it twice, check when the SDK says
+  private addCost(l: Live, total: number): void {
+    const d = total - l.cost
+    if (d <= 0) return
+    l.cost = total
+    try { this.store(l.slug).put(l.id, { cost: (this.meta(l.slug, l.id).cost ?? 0) + d, active: Date.now() }) } catch { /* the meta file is damaged: the chat goes on, only its cost is not kept */ }
+    this.d.onCost?.(l.slug)
+  }
+
+  // dollars the chats of a project used since `from` (ms), Ask and the brain threads of tasks alike
+  spentSince(slug: string, from: number): number {
+    return Object.values(this.store(slug).all()).filter((m) => (m.active ?? m.created) >= from).reduce((s, m) => s + (m.cost ?? 0), 0)
   }
 
   private armIdle(l: Live): void {
@@ -291,6 +313,8 @@ export class SessionManager {
   // ---- permission asks ----
   private async canUse(slug: string, id: string, tool: string, input: Record<string, unknown>, o: { signal: AbortSignal; suggestions?: import('@anthropic-ai/claude-agent-sdk').PermissionUpdate[]; title?: string }) {
     if (tool === 'AskUserQuestion') return { behavior: 'deny' as const, message: 'Urus cannot show multiple-choice questions yet. Ask the question in plain text instead.' }
+    // the brain's plan is its card_create calls; a plan-mode exit would only wait on the owner forever
+    if (tool === 'ExitPlanMode' && this.live.get(`${slug}/${id}`)?.brain) return { behavior: 'deny' as const, message: 'Your plan is the cards you created. Do not call ExitPlanMode. Stop and wait.' }
     // allowedTools is not applied in plan mode, so the board tools are answered here
     if (this.d.board?.allowed.includes(tool)) return { behavior: 'allow' as const, updatedInput: input }
     if (!this.d.windowOpen(slug)) return { behavior: 'deny' as const, message: 'The project window is closed, so nobody can approve this. Ask again when it is open.' }

@@ -48,7 +48,11 @@ function needText(s: SessionsStore, n: NeedItem): string {
   const v = n.taskId ? s.view(n.taskId) : undefined
   switch (n.kind) {
     case 'conflict': return t?.conflictFiles.length ? `Can not merge yet: ${plural(t.conflictFiles.length, 'file')} changed on ${t.base || 'main'}` : oneLine(n.detail || n.title)
-    case 'review': return v?.verdict ? verdictText(v.verdict) : oneLine(n.title)
+    case 'review': {
+      const line = v?.verdict ? verdictText(v.verdict) : oneLine(n.title)
+      const i = n.cardId && v ? v.steps.findIndex((x) => x.id === n.cardId) : -1
+      return v && v.steps.length > 1 && i >= 0 ? `Step ${i + 1} of ${v.steps.length}: ${line}` : line // two steps in Review must not read as one note twice
+    }
     case 'plan': { const k = noCheckOf(v); return `${plural(v?.steps.length ?? 0, 'step')}${k ? `, ${k} without a check` : ''}${v?.estimate ? `, about ${money(v.estimate)}` : ''}` }
     case 'question': return oneLine(t?.ask?.text || n.detail || n.title)
     default: return oneLine(n.title)

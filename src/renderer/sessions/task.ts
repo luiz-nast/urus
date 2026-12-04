@@ -3,6 +3,7 @@
 // Review: honest verdict, findings, diff, evidence, Accept, the send back panel. Conflict and check failed come from states.ts.
 // Done: summary only. There is no undo merge on purpose. Reads the store only; every change is a board act.
 import type { AskDto, Card, Status } from '../../shared/board'
+import { renderMarkdown } from '../../shared/markdown'
 import { reviewDue, diffSize, type Finding } from '../../shared/review'
 import { findingBullets, parseStat, passText, type StatRow } from '../../shared/taskparts'
 import type { StepView } from '../../shared/sessions'
@@ -14,6 +15,8 @@ import { mountThread, type ThreadHandle } from './thread'
 import { openWallDrawer } from './tasks'
 
 // ---- pure pieces ----
+// the worker writes Markdown; its rules (---) are not shown
+const md = (s: string): string => renderMarkdown(s.replace(/^\s*-{3,}\s*$/gm, ''))
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const REASONS: [string, string][] = [['Wrong approach', 'This is the wrong approach.'], ['Missing a case', 'It misses a case.'], ['Too big', 'This is too big. Keep it smaller.'], ['Does not match my style', 'This does not match my style.']]
 const SEV: Record<Finding['severity'], string> = { high: 'bad', medium: 'warm', low: '' }
@@ -96,7 +99,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const open = v.stage === 'ready' || v.stage === 'running' || v.stage === 'needs'
     const steps: Rn = { sec: 'steps', label: 'Steps', sub: cs.length ? `${done} of ${cs.length} done` : k === 'plan' || k === 'ask' || k === 'shaping' ? 'After approval' : 'None yet', st: k === 'steps' ? (v.stage === 'needs' ? 'you' : 'cur') : open ? 'cur' : cs.length && done === cs.length ? 'done' : k === 'review' || k === 'conflict' || k === 'done' ? 'done' : 'todo' }
     const review: Rn = { sec: 'review', label: 'Review', sub: k === 'done' ? `Accepted ${clock(t.accepted)}` : k === 'conflict' ? 'Merge stopped' : k === 'review' ? 'Waiting for you' : 'After the steps', st: k === 'done' ? 'done' : k === 'review' || k === 'conflict' ? 'you' : 'todo' }
-    const learned: Rn = { sec: 'learned', label: 'Learned', sub: t.learned.length ? `${plural(t.learned.length, 'line')} ${k === 'done' ? 'added' : 'offered'}` : 'Nothing yet', st: k === 'done' && t.learned.length ? 'done' : 'todo' }
+    const learned: Rn = { sec: 'learned', label: 'Learned', sub: t.learned.length ? `${plural(t.learned.length, 'line')} added` : 'Nothing yet', st: k === 'done' && t.learned.length ? 'done' : 'todo' }
     return [{ sec: 'brief', label: 'Brief', sub: `Added ${clock(t.created)}`, st: 'done' }, plan, steps, review, learned]
   }
   function railHTML(): string {
@@ -153,7 +156,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   }
   function peekHTML(c: Card): string {
     const files = c.files.length ? c.files.map((f) => `<button type="button" class="sx-link" data-do="open" data-file="${esc(f)}">${esc(f)}</button>`).join('') : '<span class="dim">None yet</span>'
-    const ev = [...c.evidence.map((e) => ({ command: e.command, ok: e.ok })), ...(c.check?.ok != null ? [{ command: c.check.command, ok: c.check.ok }] : [])]
+    const ev = evidenceOf(c).filter((e) => e.ok != null)
     return `<div class="tk-peek" role="region" aria-label="Peek at ${esc(c.title)}"><dl>
       <dt>Doing now</dt><dd>${esc(c.now || 'Nothing running')}</dd>
       <dt>Files</dt><dd class="fl">${files}</dd>
@@ -188,6 +191,13 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
 
   // ---- review ----
   const hostDiv = (key: string, sig: string, mount: (h: HTMLElement) => { destroy(): void }): string => { want.set(key, { sig, mount }); return `<div data-host="${esc(key)}"></div>` }
+  // the proof runs already hold the last check run, so it is added only when they do not end with it
+  function evidenceOf(c: Card): { command: string; output: string; ok: boolean | null }[] {
+    const ev = c.evidence.map((e) => ({ command: e.command, output: e.output, ok: e.ok as boolean | null }))
+    const k = c.check
+    const last = ev[ev.length - 1]
+    return k && !(last && last.command === k.command && last.output === k.output) ? [...ev, { command: k.command, output: k.output, ok: k.ok ?? null }] : ev
+  }
   function filesOf(c: Card): StatRow[] {
     return parseStat(c.diff).map((r) => ({ ...r, file: r.file.startsWith('...') ? c.files.find((f) => f.endsWith(r.file.slice(3))) ?? r.file : r.file }))
   }
@@ -201,7 +211,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const policy = store.snap?.reviewer ?? 'off'
     const skipped = cs.length > 0 && cs.every((c) => !reviewDue(policy, diffSize(c.diff, c.files.length)))
     const reviewer = reading ? 'Reading now' : policy === 'off' ? 'Off' : total ? `${plural(total, 'finding')}, ${vd?.open ?? 0} open` : skipped ? 'Skipped, small task' : 'Read it, nothing flagged'
-    const files = cs.reduce((n, c) => n + filesOf(c).length, 0)
+    const files = new Set(cs.flatMap((c) => filesOf(c).map((x) => x.file))).size // a step's diff holds the steps before it, so a file counts once
     const block = (c: Card, i: number): string => {
       const canSend = c.status === 'review'
       const fs = ticksOf(c)
@@ -209,16 +219,16 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       const add = rows.reduce((n, r) => n + r.add, 0)
       const del = rows.reduce((n, r) => n + r.del, 0)
       const max = Math.max(1, ...rows.map((r) => r.add + r.del))
-      const ev = [...c.evidence.map((e) => ({ command: e.command, output: e.output, ok: e.ok as boolean | null })), ...(c.check ? [{ command: c.check.command, output: c.check.output, ok: c.check.ok }] : [])]
+      const ev = evidenceOf(c)
       return `<article class="tk-rv" data-rv="${esc(c.id)}" aria-label="Step ${index(c.id)}, ${esc(c.title)}">
         ${cs.length > 1 ? `<h3 class="tk-rt"><span class="n">Step ${index(c.id)}</span>${esc(c.title)}</h3>` : ''}
-        <dl class="tk-rows"><dt>What changed</dt><dd>${esc(c.changed || c.summary || 'The worker did not explain this change.')}</dd>${c.why ? `<dt>Why</dt><dd>${esc(c.why)}</dd>` : ''}${i === 0 && t.risks.length ? `<dt>Risk</dt><dd>${t.risks.map(esc).join(' ')}</dd>` : ''}</dl>
+        <dl class="tk-rows"><dt>What changed</dt><dd>${md(c.changed || c.summary || 'The worker did not explain this change.')}</dd>${c.why ? `<dt>Why</dt><dd>${md(c.why)}</dd>` : ''}${i === 0 && t.risks.length ? `<dt>Risk</dt><dd>${t.risks.map((x) => `<p>${esc(x)}</p>`).join('')}</dd>` : ''}</dl>
         ${c.check?.ok === false && canSend ? hostDiv(`ckf:${c.id}`, `${c.updated}:${c.check.at}:${c.sendBacks.length}`, (h) => mountCheckFailed(h, ctx, { task: id, step: c.id })) : ''}
         ${c.findings.length ? `<div class="tk-fnd"><h4>Reviewer found ${plural(c.findings.length, 'thing')}</h4><p class="dim">Fresh context, read-only.${canSend ? ' Tick what to send back.' : ''}</p><ul>${c.findings.map((f, k) => `<li class="fd${f.dismissed ? ' dis' : ''}">${canSend && !f.dismissed ? `<input type="checkbox" class="tk-ck" id="fd-${esc(c.id)}-${k}" data-do="tick" data-id="${esc(c.id)}" data-i="${k}"${fs.has(k) ? ' checked' : ''} aria-label="Send back: ${esc(cut(f.summary, 60))}">` : '<span></span>'}<div class="b"><div class="r1"><span class="k-chip ${f.dismissed ? '' : SEV[f.severity]}">${f.dismissed ? 'Not a problem' : f.severity[0].toUpperCase() + f.severity.slice(1)}</span>${f.file ? `<code>${esc(f.file)}${f.line ? `, line ${f.line}` : ''}</code>` : ''}${f.file ? `<button type="button" class="sx-link" data-do="open" data-file="${esc(f.file)}" data-line="${f.line}">Show${f.line ? ` line ${f.line}` : ' file'}</button>` : ''}${canSend ? `<button type="button" class="k-btn sm ghost sp" data-do="dismiss" data-id="${esc(c.id)}" data-i="${k}" data-on="${!f.dismissed}" data-fk="dm-${esc(c.id)}-${k}">${f.dismissed ? 'Put back' : 'Not a problem'}</button>` : ''}</div><p>${esc(f.summary)}</p></div></li>`).join('')}</ul></div>` : ''}
-        ${rows.length ? `<details class="tk-fold"><summary><b>Diff</b>${plural(rows.length, 'file')}<span class="mono add">+${add}</span><span class="mono del">-${del}</span></summary><ul class="tk-diff">${rows.map((r) => `<li><button type="button" class="sx-link mono" data-do="open" data-file="${esc(r.file)}">${esc(r.file)}</button><span class="bar" style="--a:${Math.round((r.add / max) * 100)}%;--d:${Math.round((r.del / max) * 100)}%"><i class="a"></i><i class="d"></i></span><span class="mono add">+${r.add}</span><span class="mono del">-${r.del}</span></li>`).join('')}</ul></details>` : ''}
+        ${rows.length ? `<details class="tk-fold"><summary><b>Diff</b>${plural(rows.length, 'file')}${i > 0 ? ' so far' : ''}<span class="mono add">+${add}</span><span class="mono del">-${del}</span></summary><ul class="tk-diff">${rows.map((r) => `<li><button type="button" class="sx-link mono" data-do="open" data-file="${esc(r.file)}">${esc(r.file)}</button><span class="bar" style="--a:${Math.round((r.add / max) * 100)}%;--d:${Math.round((r.del / max) * 100)}%"><i class="a"></i><i class="d"></i></span><span class="mono add">+${r.add}</span><span class="mono del">-${r.del}</span></li>`).join('')}</ul></details>` : ''}
         ${ev.length ? `<details class="tk-fold"><summary><b>Evidence</b>${ev.some((e) => e.ok === false) ? `${plural(ev.filter((e) => e.ok === false).length, 'command')} failed` : ev.every((e) => e.ok) ? (ev.length === 1 ? `<code>${esc(cut(ev[0].command, 40))}</code> passed` : `all ${ev.length} commands passed`) : plural(ev.length, 'command')}</summary><div class="tk-ev">${ev.map((e) => `<details><summary><code>${esc(e.command)}</code><span class="k-chip ${e.ok === false ? 'bad' : e.ok ? 'ok' : ''}">${e.ok === false ? 'Failed' : e.ok ? 'Passed' : 'Not run'}</span></summary>${e.output ? `<pre>${esc(cut(e.output, 1500))}</pre>` : ''}</details>`).join('')}</div></details>` : ''}</article>`
     }
-    return `<section class="tk-sec you" id="tk-sec-review" aria-label="Review" tabindex="-1"><div class="tk-vc" role="status"><h2>${ic('warn', 20)}${esc(vd ? verdictText(vd) : 'Ready to review')}.</h2>
+    return `<section class="tk-sec you" id="tk-sec-review" aria-label="Review" tabindex="-1"><div class="tk-vc${vd && !vd.open && !vd.noCheck && !vd.failed ? ' ok' : ''}" role="status"><h2>${ic(vd && !vd.open && !vd.noCheck && !vd.failed ? 'check' : 'warn', 20)}${esc(vd ? verdictText(vd) : 'Ready to review')}.</h2>
       <div class="strip"><span><b>Tests</b>${esc(`${v.checks.passed} of ${v.checks.steps} passed`)}</span><span><b>Reviewer</b>${esc(reviewer)}</span><span><b>Not checked</b>${esc(vd?.noCheck ? plural(vd.noCheck, 'step') + ' without a check' : 'Nothing')}</span>${files ? `<span><b>Diff</b>${esc(plural(files, 'file'))}</span>` : ''}</div></div>
       ${cs.map(block).join('')}</section>`
   }
@@ -243,12 +253,14 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     paint()
     if (had) q<HTMLElement>('[data-do=sendback]')?.focus()
   }
+  let draftTimer = 0
   async function draft(): Promise<void> {
     const sb = S.sb
     if (!sb || !sb.note.trim() || sb.drafted === sb.note) return
-    sb.drafted = sb.note
-    const r = await ctx.act({ a: 'learnDraft', id: sb.step, note: sb.note }, { quiet: true })
-    if (S.sb !== sb || !r.ok || sb.learnDirty) return
+    const asked = sb.note
+    sb.drafted = asked
+    const r = await ctx.act({ a: 'learnDraft', id: sb.step, note: asked }, { quiet: true })
+    if (S.sb !== sb || !r.ok || sb.learnDirty || sb.drafted !== asked) return
     sb.learn = r.msg.trim()
     sb.learnOn = !!sb.learn
     if (!sb.learn) ctx.say('No line proposed for CLAUDE.md.')
@@ -276,7 +288,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   function doneHTML(): string {
     const t = T()!; const v = V()!
     const cs = cardsOf()
-    const rows = cs.flatMap((c) => filesOf(c))
+    const rows = [...new Map(cs.flatMap((c) => filesOf(c)).map((r) => [r.file, r])).values()] // a step's diff holds the steps before it: each file once, as the last step left it
     const mins = t.accepted && t.created ? age(t.created, t.accepted) : ''
     return `<section class="tk-sec done" id="tk-sec-review" aria-label="Merged"><h2>${ic('check', 22)}${esc(t.id)} is in main.</h2><p class="tk-lead">${esc(t.summary || taskTitle(t, id))}</p>
       <div class="tk-facts">${checkChip(v.check, v.checks)}<span class="k-chip">${esc(plural(rows.length || cs.reduce((n, c) => n + c.files.length, 0), 'file'))}, ${esc(plural(cs.length, 'step'))}</span><span class="k-chip">${mins ? esc(mins) + ', ' : ''}${esc(money(v.cost))}</span><span class="dim">Merged ${esc(clock(t.accepted))}</span></div>
@@ -541,11 +553,16 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   const onInput = (e: Event): void => {
     const t = e.target as HTMLInputElement
     if (!S.sb) return
-    if (t.matches('[data-fk=sb-note]')) { S.sb.note = t.value; S.sb.dirty = true } else if (t.matches('[data-fk=sb-learn]')) { S.sb.learn = t.value; S.sb.learnDirty = true }
+    if (t.matches('[data-fk=sb-note]')) {
+      S.sb.note = t.value; S.sb.dirty = true
+      window.clearTimeout(draftTimer) // a pause in typing starts the line: it must not wait for the field to lose focus
+      if (S.sb.learnOn && !S.sb.learnDirty) draftTimer = window.setTimeout(() => void draft(), 1500)
+    } else if (t.matches('[data-fk=sb-learn]')) { S.sb.learn = t.value; S.sb.learnDirty = true }
   }
   const onKeydown = (e: KeyboardEvent): void => {
     const t = e.target as HTMLElement
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && S.sb && t.closest('[data-panel=sendback]')) { e.preventDefault(); void sendBackGo(); return }
+    if (e.key === 'Escape' && S.sb && t.closest('[data-panel=sendback]')) { e.preventDefault(); closeSB(false); return } // in the note Esc asks, then drops; it does not just leave the field
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && t.dataset.doEnter) { e.preventDefault(); t.closest<HTMLElement>('.tk-other, .tk-addck')?.querySelector<HTMLElement>(`[data-do=${t.dataset.doEnter}]`)?.click(); return }
     if (typing(t)) return
     if (t.closest('.tk-rail')) { rove(e, q('.tk-rail')!, '.tk-rn'); return }
@@ -578,7 +595,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
         return arm(q(`[data-ask="${CSS.escape(perm.id)}"][data-ans="${ans}"]`), `Press Enter to ${ans === 'allow' ? 'allow once' : ans === 'always' ? 'always allow in this project' : 'deny'}. Esc cancels.`)
       }
       if (k === 'w') { openWallDrawer(ctx); return true }
-      if (kind === 'ask' && /^[1-9]$/.test(k)) { const b = q<HTMLElement>(`[data-fk=ans-${Number(k) - 1}]`); if (b) { b.focus(); ctx.say('Press Enter to send this answer.'); return true } return false }
+      if (kind === 'ask' && /^[1-9]$/.test(k)) { const b = q<HTMLElement>(`[data-fk=ans-${Number(k) - 1}]`); if (b) { b.click(); return true } return false }
       if (/^[1-9]$/.test(k)) { const s = q<HTMLElement>(`.tk-step[data-n="${k}"]`); if (s) { s.focus(); return true } return false }
       if (k === 'j' || k === 'k') {
         const items = [...el.querySelectorAll<HTMLElement>('.tk-step')]
@@ -613,6 +630,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       el.removeEventListener('change', onChange)
       el.removeEventListener('input', onInput)
       el.removeEventListener('keydown', onKeydown)
+      window.clearTimeout(draftTimer)
       disarm()
       th?.destroy(); th = null
       for (const e of hosts.values()) e.h?.destroy()

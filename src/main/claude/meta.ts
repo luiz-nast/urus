@@ -5,7 +5,7 @@ import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../
 import { EFFORTS, MODELS, PERM_MODES, type Effort, type Model, type PermMode } from '../../shared/claude'
 
 // Urus's own notes about a session. The conversation itself lives in the SDK's transcript.
-export interface SessionMeta { title?: string; archived?: boolean; created: number; active?: number; started: boolean; mode: PermMode; model: Model; effort: Effort }
+export interface SessionMeta { title?: string; archived?: boolean; created: number; active?: number; started: boolean; mode: PermMode; model: Model; effort: Effort; cost?: number /* dollars this chat has used, summed over its processes */ }
 type Meta = Record<string, SessionMeta>
 
 // Lenient read for display: missing or damaged reads as {}.
@@ -55,6 +55,7 @@ function cleanMeta(v: unknown): SessionMeta | null {
     ...(m.archived === true ? { archived: true } : {}),
     created: typeof m.created === 'number' ? m.created : 0,
     ...(typeof m.active === 'number' ? { active: m.active } : {}),
+    ...(typeof m.cost === 'number' && m.cost > 0 ? { cost: m.cost } : {}),
     started: m.started === true,
     mode: pick(PERM_MODES, m.mode, 'plan'),
     model: pick(MODELS, m.model, 'opus'),

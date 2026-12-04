@@ -24,6 +24,7 @@ export interface SnapInput {
   files: Record<string, string> // package.json, pyproject.toml ... for detectChecks
   claudeMd: string | null
   demo: DemoLive | null // test-only, see demo.ts
+  chatSpent?: number // dollars of chats today (Ask and task brains)
   now?: number
 }
 
@@ -37,6 +38,6 @@ export function buildSnap(i: SnapInput): BoardSnap {
     tasks: i.board.tasks, loop: loopNumbers(b), cards, molds: i.board.molds, suggestions: i.board.suggestions, asks, corrupt: i.corrupt,
     running: d?.running ?? i.running, queued: i.queued, cardCap: i.cardCap, parallel: i.parallel, reviewer: i.reviewer, autonomy: i.autonomy,
     views, needs, reviewing: d ? d.reviewing : i.reviewing, checks: detectChecks(i.files), claudeMd: claudeMdView(i.claudeMd, i.board.tasks),
-    commits: i.commits, trusted: i.trusted, spent: spentToday(b, i.now),
+    commits: i.commits, trusted: i.trusted, spent: spentToday(b, i.now, i.chatSpent),
   }
 }

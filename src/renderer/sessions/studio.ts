@@ -7,7 +7,7 @@ import type { LoopNumbers } from '../../shared/tasks'
 import { groupHTML, groupValue } from '../kit'
 import type { Ctx, ScreenHandle } from './ctx'
 import { floorHTML } from './floor'
-import { age, agentOf, esc, face, ic, kbd, money, plural, renderKeep, rove, tickTimers } from './parts'
+import { ago, age, agentOf, esc, face, ic, kbd, money, plural, renderKeep, rove, tickTimers } from './parts'
 
 const AUTONOMY: { value: Autonomy; label: string; hint: string; say: string }[] = [
   { value: 'ask', label: 'Ask before changes', hint: 'Claude asks before it edits or runs anything.', say: 'Autonomy is now: ask before changes.' },
@@ -69,7 +69,7 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
   function paintFloor(): void {
     const last = store.askRows()[0]
     // now: 0 keeps the markup the same from one second to the next (the clocks are set by tickTimers), so a redraw only happens on a real change
-    paint(floor, floorHTML(store.desks(), 'band', { last: last ? `Last chat ${age(last.modified)} ago` : '', now: 0 }))
+    paint(floor, floorHTML(store.desks(), 'band', { last: last ? `Last chat ${ago(last.modified)}` : '', now: 0 }))
     const keep = stops().find((x) => x === document.activeElement)
     setStop(keep ?? stops()[0])
     tickTimers(floor)

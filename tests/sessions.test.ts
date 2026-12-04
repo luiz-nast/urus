@@ -7,7 +7,7 @@ import { buildSnap } from '../src/main/board/snap'
 import { boardTools } from '../src/main/board/tools'
 import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board'
 import type { Item } from '../src/shared/chat'
-import { brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, spentToday, verdictOf } from '../src/shared/sessions'
+import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, spentToday, verdictOf } from '../src/shared/sessions'
 import { createTask, markConflict, setAsk, setSession, taskOfSession } from '../src/shared/tasks'
 
 const money = (n: number) => `$${n.toFixed(2)}`
@@ -118,6 +118,7 @@ describe('headline and spend', () => {
     b.cards[0].costUsd = 0.4; b.cards[0].updated = now - 3600_000
     b.cards[1].costUsd = 9; b.cards[1].updated = now - 3 * 86400_000
     expect(spentToday(b, now)).toBeCloseTo(0.4)
+    expect(spentToday(b, now, 0.11)).toBeCloseTo(0.51) // chats add to it
   })
 })
 
@@ -164,6 +165,8 @@ describe('send back and the brain', () => {
     const t = { id: 'T-5', title: 'Cache rates', brief: 'for an hour', mode: 'plan' as const }
     expect(brainOpening(t)).toContain('Task T-5: Cache rates')
     expect(brainOpening(t)).toContain('card_create')
+    expect(isBrainOpening(brainOpening(t))).toBe(true)
+    expect(isBrainOpening('Task T-5: how are you')).toBe(false)
     expect(brainOpening({ ...t, mode: 'interview' })).toContain('task_ask')
   })
 })

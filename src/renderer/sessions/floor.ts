@@ -5,7 +5,7 @@ import type { Desk } from '../../shared/sessions'
 import { av, esc, lamp } from '../kit'
 import type { Ctx } from './ctx'
 import { sicon } from './icons'
-import { NEED_LABEL, age, kbd, money, mmss, tickTimers } from './parts'
+import { NEED_LABEL, ago, age, kbd, money, mmss, tickTimers } from './parts'
 import { STAGE_LABEL } from '../../shared/tasks'
 
 export type FloorVariant = 'band' | 'mini' | 'strip'
@@ -70,7 +70,7 @@ export function mountFloor(el: HTMLElement, ctx: Ctx, o: { onWall(): void }): Fl
   let sig = ''
   const lastChat = (): string => {
     const r = ctx.store.askRows()[0]
-    return r ? `Last chat ${age(r.modified)} ago` : ''
+    return r ? `Last chat ${ago(r.modified)}` : ''
   }
   function idleOf(): Idle | undefined {
     const v = task ? ctx.store.view(task) : undefined

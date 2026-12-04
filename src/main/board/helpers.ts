@@ -112,6 +112,7 @@ export class BoardHelpers {
       const r = await this.oneShot(learnPrompt({ title: c.title, goal: c.goal, reason, summary: '' }), {
         cwd: this.d.dir, model: 'haiku', tools: [], maxTurns: 1, maxBudgetUsd: 0.1, canUseTool: async () => deny('No tools here.'),
       })
+      this.d.svc.mutate((b) => { find(b, id).costUsd += r.usd }) // the draft is paid by the step it is about
       return cleanLearnLine(r.text)
     } catch { return '' }
   }

@@ -13,6 +13,8 @@ export { esc, money, kbdHTML as kbd, sicon as ic }
 export const mmss = (ms: number): string => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 /** "11 min", "3 h" */
 export const age = (since: number, now = Date.now()): string => ageText(since, now)
+/** "11 min ago", or "just now" */
+export const ago = (since: number, now = Date.now()): string => { const a = age(since, now); return a === 'just now' ? a : `${a} ago` }
 /** "waiting 11 min" */
 export const waiting = (since: number, now = Date.now()): string => `waiting ${age(since, now)}`
 export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

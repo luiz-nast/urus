@@ -4,7 +4,7 @@ import type { Item } from '../../shared/chat'
 import { briefFromChat } from '../../shared/sessions'
 import type { Ctx, ScreenHandle } from './ctx'
 import type { Why } from './store'
-import { age, esc, face, ic, kbd, plural, renderKeep, rove, typing } from './parts'
+import { ago, esc, face, ic, kbd, plural, renderKeep, rove, typing } from './parts'
 import { mountThread } from './thread'
 
 const STARTERS = ['Where is login handled?', 'How is this project organised?', 'Which tests are slow or flaky?', 'Show me where the settings are read']
@@ -69,7 +69,7 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     const html = shown.length
       ? shown.map((r) => {
         const on = r.id === sid
-        const meta = r.badge === 'work' ? 'Answering' : r.badge === 'need' ? 'Needs you' : age(r.modified) === 'just now' ? 'just now' : `${age(r.modified)} ago`
+        const meta = r.badge === 'work' ? 'Answering' : r.badge === 'need' ? 'Needs you' : ago(r.modified)
         return `<button type="button" class="ak-row${r.badge === 'need' ? ' need' : ''}" data-chat="${esc(r.id)}" data-fk="chat:${esc(r.id)}" tabindex="${on || (!sid && r === shown[0]) ? 0 : -1}"${on ? ' aria-current="true"' : ''}><b>${esc(r.title || 'New chat')}</b><span>${meta}</span></button>`
       }).join('')
       : '<p class="ak-quiet">No chats yet.</p>'

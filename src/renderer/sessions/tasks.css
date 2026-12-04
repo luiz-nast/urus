@@ -95,7 +95,8 @@
   .sx-tr .c-st{display:none}
 }
 @media (max-width:1040px){
-  .sx-cols{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(240px,auto)}
+  .sx-cols{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;align-content:start}
+  .sx-wall{position:static;max-height:min(46cqh,320px)} /* one column: the wall sits above the list, not pinned over it */
   .sx-tr{grid-template-columns:24px minmax(0,1fr) 56px 92px}
   .sx-tr .c-dots,.sx-tr .c-ck{display:none}
 }

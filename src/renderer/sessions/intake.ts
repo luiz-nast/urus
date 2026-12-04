@@ -169,7 +169,7 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
   })
   el.addEventListener('click', (e) => {
     const t = e.target as HTMLElement
-    const m = t.closest<HTMLElement>('[data-mode]')
+    const m = t.closest<HTMLElement>('.in-mode')
     if (m) { pick(m.dataset.mode as TaskMode); if ((e as MouseEvent).detail > 0) q('.in-tx').focus(); return } // a mouse pick goes on to the text; a key pick stays on the card
     const u = t.closest<HTMLElement>('[data-use]')
     if (u) { pick(u.dataset.use as TaskMode); q('.in-tx').focus(); return }

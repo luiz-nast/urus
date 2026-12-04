@@ -15,6 +15,7 @@ class Fake implements QueryLike {
   modes: string[] = []
   models: (string | undefined)[] = []
   ends = false
+  release: (() => void) | null = null
   constructor(public prompt: AsyncIterable<SDKUserMessage>, public options: Options) {
     void this.consume()
   }
@@ -23,7 +24,11 @@ class Fake implements QueryLike {
     this.emit({ type: 'system', subtype: 'init', apiKeySource: 'none', model: 'haiku', permissionMode: this.options.permissionMode, cwd: this.options.cwd })
     for await (const u of this.prompt) {
       const text = String((u.message as { content: unknown }).content)
-      if (text === 'ASK') {
+      if (text === 'HOLD') await new Promise<void>((res) => { this.release = res })
+      else if (text === 'EXIT') {
+        const r = await this.options.canUseTool!('ExitPlanMode', { plan: 'x' }, { signal: new AbortController().signal, suggestions: undefined, toolUseID: 't2' } as never)
+        this.emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: r?.behavior }] } })
+      } else if (text === 'ASK') {
         const r = await this.options.canUseTool!('Bash', { command: 'echo hi' }, { signal: new AbortController().signal, suggestions: undefined, toolUseID: 't1' } as never)
         this.emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: r?.behavior }] } })
       } else this.emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'pong' }] } })
@@ -40,13 +45,13 @@ class Fake implements QueryLike {
       await new Promise<void>((r) => { this.waiter = r })
     }
   }
-  async interrupt() { this.interrupted++ }
+  async interrupt() { this.interrupted++; this.release?.() }
   close() { this.closed = true; this.waiter?.() }
   async setPermissionMode(m: string) { this.modes.push(m) }
   async setModel(m?: string) { this.models.push(m) }
 }
 
-function setup(over: { maxLive?: number; windowOpen?: boolean; trusted?: boolean } = {}) {
+function setup(over: { maxLive?: number; windowOpen?: boolean; trusted?: boolean; brain?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'urus-cm-'))
   const fakes: Fake[] = []
   const pushes: { slug: string; ch: string; payload: unknown }[] = []
@@ -55,6 +60,7 @@ function setup(over: { maxLive?: number; windowOpen?: boolean; trusted?: boolean
     query: ({ prompt, options }) => { const f = new Fake(prompt, options); fakes.push(f); return f },
     sdk, dirOf: () => dir, trusted: () => over.trusted ?? true, env: () => ({ X: '1' }), windowOpen: () => over.windowOpen ?? true,
     push: (slug, ch, payload) => pushes.push({ slug, ch, payload }), budget: () => 5, maxLive: over.maxLive, throttleMs: 0,
+    ...(over.brain ? { board: { server: () => ({}) as never, allowed: [], disallowed: () => [], prompt: '' } } : {}),
   })
   return { m, dir, fakes, pushes }
 }
@@ -249,4 +255,38 @@ test('the chat list time follows the last message, not creation', async () => {
   await new Promise((r) => setTimeout(r, 5))
   await m.send('p', id, 'hello')
   expect((await m.list('p'))[0].modified).toBeGreaterThan(before)
+})
+
+test('the brain thread never waits on ExitPlanMode: it is denied at once and no ask is queued', async () => {
+  const { m } = setup({ brain: true })
+  const id = m.create('p')
+  await m.send('p', id, 'EXIT')
+  await until(() => (m as unknown as { states: Map<string, { items: { k: string; text?: string }[] }> }).states.get(`p/${id}`)!.items.some((i) => i.k === 'text' && i.text === 'deny'))
+  expect(m.asks.count('p')).toBe(0)
+})
+
+test('an ordinary chat still asks for ExitPlanMode', async () => {
+  const { m } = setup()
+  const id = m.create('p')
+  await m.send('p', id, 'EXIT')
+  await until(() => m.asks.count('p') === 1)
+})
+
+test('send with interrupt stops a running turn first; a plain send is refused while it runs', async () => {
+  const { m, fakes } = setup()
+  const id = m.create('p')
+  await m.send('p', id, 'HOLD')
+  await until(() => (m as unknown as { states: Map<string, { running: boolean }> }).states.get(`p/${id}`)!.running)
+  await expect(m.send('p', id, 'again')).rejects.toThrow(/still replying/)
+  await m.send('p', id, 'answer', { interrupt: true })
+  expect(fakes[0].interrupted).toBe(1)
+})
+
+test('the cost of a chat is kept in its meta and counted in the project total, once per process total', async () => {
+  const { m } = setup()
+  const id = m.create('p')
+  await m.send('p', id, 'hi')
+  await until(() => m.spentSince('p', 0) > 0)
+  expect(m.spentSince('p', 0)).toBeCloseTo(0.01, 5)
+  expect(m.spentSince('p', Date.now() + 60_000)).toBe(0)
 })
