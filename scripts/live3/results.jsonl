@@ -1,0 +1,141 @@
+{"scn":"A","bug":"Intake sheet: any mouse click inside it except on a mode card throws and breaks it (Start now, Cancel, the text field, Use Quick, and a click on plain text of the first-run screen)","evidence":"pageerror TypeError reading go at paint/pick. intake.ts click handler: t.closest([data-mode]) also matches the app root div data-mode=normal (view.ts:142), so pick(\"normal\") sets mode=normal and paint() reads MODES.find(...).go of undefined; draft.mode keeps normal. states.ts first-run handler has the same closest. Shots A2-after-start (radios all unchecked, Start now did nothing) and A2b-firstrun-text-click.","at":1796404357383}
+{"scn":"A","name":"owner checkout clean at start","ok":true,"detail":"","at":1796404357634}
+{"scn":"A","name":"n opens the intake","ok":true,"detail":"","at":1796404358162}
+{"scn":"A","name":"quick shows the default proof command","ok":true,"detail":"proof=npm test line=This step is checked with the command found in this project.","at":1796404359792}
+{"scn":"A","name":"after Start now the view goes to the task","ok":true,"detail":"task:T-1","at":1796404361947}
+{"scn":"A","name":"quick task has exactly one step and no plan gate","ok":true,"detail":"cards=1 proposed=false","at":1796404406031}
+{"scn":"A","name":"step reached Review","ok":true,"detail":"review ","at":1796404406032}
+{"scn":"A","name":"branch urus/T-1 exists","ok":true,"detail":"+ urus/T-1","at":1796404406231}
+{"scn":"A","name":"worktree exists and is a different folder","ok":true,"detail":"C:\\Users\\LUIZ~1.NAS\\AppData\\Local\\Temp\\urus-live3-q6I5gO\\projects\\.urus\\worktrees\\tiny-app\\T-1","at":1796404406232}
+{"scn":"A","name":"owner checkout never had changes","ok":true,"detail":"sawDirty=false now=","at":1796404406435}
+{"scn":"A","name":"check ran by Urus with evidence","ok":true,"detail":"{\"command\":\"npm test\",\"output\":\"> tiny-app@1.0.0 test\\n> node --test\\n\\n✔ add (1.9236ms)\\n✔ double (0.4325ms)\\n✔ isEven (0.2778ms)\\nℹ tests 3\\nℹ suites 0\\nℹ pass 3\\nℹ fail 0\\nℹ cancelled 0\\nℹ skipped 0\\nℹ todo 0\\nℹ duration_ms 217.5693\",\"ok\":true,\"at\":1796404403016}","at":1796404406436}
+{"scn":"A","name":"Review shows What changed","ok":true,"detail":"","at":1796404406599}
+{"scn":"A","name":"Review shows Why","ok":true,"detail":"","at":1796404406600}
+{"scn":"A","name":"Review shows Evidence and Diff","ok":true,"detail":"","at":1796404406601}
+{"scn":"A","name":"first click only arms Accept","ok":true,"detail":"Press again to merge T-1","at":1796404407873}
+{"scn":"A","name":"task merged","ok":true,"detail":"merged","at":1796404412451}
+{"scn":"A","name":"isEven is in the base branch","ok":true,"detail":"function add(a, b) { return a + b }\nfunction double(n) { return n * 2 }\nfunction isEven(n) { return n % 2 === 0 }\nmodule.exports = { add, double, isEven }","at":1796404412640}
+{"scn":"A","name":"merge commit on main","ok":true,"detail":"ba6692f Merge urus/T-1: add a function isEven to src/math.js with a test\n23631ce C-1: add a function isEven to src/math.js with a test\n2cf85fa Initial commit","at":1796404412834}
+{"scn":"A","name":"worktree removed","ok":true,"detail":"C:\\Users\\LUIZ~1.NAS\\AppData\\Local\\Temp\\urus-live3-q6I5gO\\projects\\.urus\\worktrees\\tiny-app\\T-1","at":1796404412835}
+{"scn":"A","name":"owner tree clean after merge","ok":true,"detail":"","at":1796404413038}
+{"scn":"B","name":"Plan intake shows Make a plan","ok":true,"detail":"Make a plan\nCtrl Enter","at":1796404489656}
+{"scn":"B","name":"view goes to the new plan task","ok":true,"detail":"T-2","at":1796404492146}
+{"scn":"B","name":"plan has exactly 2 steps","ok":true,"detail":"cards=2","at":1796404538873}
+{"scn":"B","name":"plan has a summary","ok":true,"detail":"Add two utility functions: capitalize(s) to strings module and clamp(n, min, max) to math module, each with tests.","at":1796404538874}
+{"scn":"B","name":"plan shows risks","ok":true,"detail":"[\"Creating test/strings.test.js as a new file - pattern must match math.test.js exactly\",\"clamp implementation edge cases: ensure min <= max behavior is correct\"]","at":1796404538875}
+{"scn":"B","name":"every step has a check","ok":true,"detail":"node scripts/flaky.js && npm test || npm test","at":1796404538875}
+{"scn":"B","name":"check commands are visible in the plan","ok":true,"detail":"","at":1796404538876}
+{"scn":"B","name":"step 1 check is the flaky one as asked","ok":true,"detail":"node scripts/flaky.js && npm test","at":1796404538876}
+{"scn":"B","name":"plan shows a cost estimate","ok":true,"detail":"about $0.26","at":1796404538877}
+{"scn":"B","name":"primary Approve is in the action bar","ok":true,"detail":"Approve 2 steps\na","at":1796404538882}
+{"scn":"B","name":"approve makes the steps Ready/running","ok":true,"detail":"doing,ready","at":1796404540944}
+{"scn":"B","name":"back to tasks","ok":true,"detail":"tasks","at":1796404541817}
+{"scn":"B","name":"permission asks appeared on the Needs-you wall and were answered in place (Allow once)","ok":true,"detail":"asks answered=11","at":1796405305542}
+{"scn":"B","name":"both steps ran to Review","ok":true,"detail":"C-2:review:, C-3:review:","at":1796405305544}
+{"scn":"C","name":"step 1 check failed once, then passed (retry round)","ok":true,"detail":"ok:cd \"C:\\Users\\LUIZ~1.NAS\\AppData\\Local\\Temp\\urus-live3-q6I5gO\\projects\\.urus\\worktrees\\tiny-app\\T-2\" && node src/index.js | ok:cd \"C:\\Users\\LUIZ~1.NAS\\AppData\\Local\\Temp\\urus-live3-q6I5gO\\projects\\.urus\\worktrees\\tiny-app\\T-2\" && node scripts/typecheck.js | FAIL:node scripts/flaky.js && npm test | ok:node scripts/flaky.js && npm test final=true","at":1796405305545}
+{"scn":"C","name":"failure output is kept in the evidence trail","ok":true,"detail":"","at":1796405305547}
+{"scn":"C","name":"final check output passes","ok":true,"detail":"flaky check ok\n\n> tiny-app@1.0.0 test\n> node --test\n\n✔ add (1.9343ms)\n✔ double (0.4571ms)\n✔ isEven (0.2806ms)\n✔ shout (2.202ms)\n✔ capitalize (0.7103ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancell","at":1796405305547}
+{"scn":"C","name":"Review shows both evidence runs (Failed chip and Passed chip)","ok":true,"detail":"","at":1796405308507}
+{"scn":"B","name":"owner checkout still clean","ok":true,"detail":"","at":1796405308763}
+{"scn":"D","name":"task is in Review with step 2 reviewable","ok":true,"detail":"review","at":1796405359031}
+{"scn":"D","name":"send back #1: panel opens","ok":true,"detail":"","at":1796405360072}
+{"scn":"D","name":"first send back panel explains the builder carries on","ok":true,"detail":"First time for step 2: the builder carries on from where it stopped. Send the same step back a second time and it starts fresh, with a rewritten brief and both reasons.","at":1796405364091}
+{"scn":"D","name":"learned-line suggestion appears in the panel","ok":false,"detail":"","at":1796405425021}
+{"scn":"D","name":"the CLAUDE.md line switch is on by default","ok":false,"detail":"false","at":1796405425032}
+{"scn":"D","name":"send back #1: step goes back to work (not left in review)","ok":true,"detail":"doing sendBacks=1","at":1796405427860}
+{"scn":"D","name":"CLAUDE.md gains the learned line under \"## Learned in Urus\"","ok":false,"detail":"owner has=false worktree has=false line=","at":1796405428849}
+{"scn":"D","name":"the added line is the one that was suggested","ok":false,"detail":"","at":1796405428850}
+{"scn":"D","name":"step reran after send back #1 and reached Review","ok":true,"detail":"doing>needs>review -> review check=true cost=0.127201","at":1796405460874}
+{"scn":"D","name":"no restart notice after the first send back","ok":true,"detail":"","at":1796405462543}
+{"scn":"D","name":"send back #2: panel opens","ok":true,"detail":"","at":1796405463318}
+{"scn":"D","name":"second send back panel says it starts fresh","ok":true,"detail":"Second send back of step 2: it starts fresh, with a rewritten brief and both reasons.","at":1796405465953}
+{"scn":"D","name":"step reran after send back #2 and reached Review","ok":true,"detail":"doing>needs>review -> review sendBacks=2","at":1796405517205}
+{"scn":"D","name":"fresh-session restart notice is shown after the second send back","ok":true,"detail":"Restarted fresh. After the second send back the builder began this step again with a rewritten brief that holds both of your reasons.","at":1796405518870}
+{"scn":"D","name":"view marks step 2 as restarted","ok":true,"detail":"{\"id\":\"C-3\",\"title\":\"Add clamp(n, min, max) to src/math.js\",\"status\":\"review\",\"agent\":\"\",\"check\":\"passed\",\"command\":\"npm test\",\"now\":\"\",\"cost\":0.180536,\"started\":0,\"sendBacks\":2,\"restarted\":true,\"findings\":0}","at":1796405519071}
+{"scn":"D","name":"owner checkout tree after send backs","ok":true,"detail":"\"\"","at":1796405519383}
+{"scn":"D","name":"a pending learned-line suggestion exists after the send back (it was drafted while the panel was open)","ok":true,"detail":"[\"Test all functions in src/ with edge cases (NaN, boundaries, invalid inputs) and verify tests pass before claiming completion.\"]","at":1796405553363}
+{"scn":"D","bug":"Memory suggestion shows \"From T-2, just now ago.\"","evidence":"D5-memory screenshot, text: From T-2, just now ago.","at":1796405553367}
+{"scn":"D","name":"CLAUDE.md gains \"## Learned in Urus\" with the accepted line","ok":true,"detail":"## Learned in Urus\n\n- Test all functions in src/ with edge cases (NaN, boundaries, invalid inputs) and verify tests pass before claiming completion.\n","at":1796405555484}
+{"scn":"D","name":"suggestion leaves the pending list","ok":true,"detail":"","at":1796405555681}
+{"scn":"D","name":"Memory shows 1 learned line","ok":true,"detail":"1 learned","at":1796405555684}
+{"scn":"D","name":"part 3 ran","ok":false,"detail":"Waiting failed: 8000ms exceeded","at":1796405575717}
+{"scn":"D","name":"part 3 ran","ok":false,"detail":"Waiting failed: 8000ms exceeded","at":1796405598294}
+{"scn":"B","bug":"Tasks screen at the default window size (1000x700, content 984x661) with 3+ items on the wall: the task list is drawn over the Needs-you wall and the rows cannot be clicked","evidence":"X1-default-window-tasks-overlap.png: elementFromPoint at the center of row T-2 returned SECTION.sx-wall; a click on the row did nothing until the viewport was 1440x900.","at":1796405650656}
+{"scn":"D","name":"learned-line suggestion appears inside the send back panel for a clear lesson","ok":true,"detail":"after 15s: Before finishing any step that changes src/, run npm test and paste results confirming all tests pass.","at":1796405672399}
+{"scn":"D","name":"the CLAUDE.md switch is on when a line is proposed","ok":true,"detail":"true","at":1796405672404}
+{"scn":"D","name":"Esc twice drops the unsent note and closes the panel","ok":false,"detail":"","at":1796405673430}
+{"scn":"E","name":"task waits in Review with all steps in review","ok":true,"detail":"","at":1796405719121}
+{"scn":"E","name":"owner checkout is clean before Accept","ok":true,"detail":"","at":1796405719992}
+{"scn":"E","name":"Accept hit a merge conflict (task not merged)","ok":true,"detail":"open","at":1796405727713}
+{"scn":"E","name":"conflict lists the files","ok":true,"detail":"[\"src/math.js\"]","at":1796405727714}
+{"scn":"E","name":"owner checkout is mid-merge (MERGE_HEAD)","ok":true,"detail":"","at":1796405727997}
+{"scn":"E","name":"task view says the merge stopped on a conflict, names the file, has Abort merge","ok":true,"detail":"T-2 stopped on a merge conflict in src/math.js. Resolve it in your editor, or abort the merge.","at":1796405728000}
+{"scn":"E","name":"Needs you wall shows the merge conflict with the files","ok":true,"detail":"conflict | Merge conflict T-2 waiting just now Make two small additions. Step 1: add a function capitalize(s) to… Can not merge into main: src/math.js changed on both sides. Nothing was lost. Open in editor a Open task","at":1796405729929}
+{"scn":"E","name":"Abort merge clears the conflict on the task","ok":false,"detail":"conflict=\"The merge into main stopped on a conflict in src/math.js. Resolve it in your editor and commit, or abort the merge.\" state=open","at":1796405734237}
+{"scn":"E","name":"owner tree is clean again (no changes, no MERGE_HEAD)","ok":true,"detail":"status=\"M  src/index.js\\nUU src/math.js\\nM  src/strings.js\\nM  test/math.test.js\\nA  test/strings.test.js\"","at":1796405734516}
+{"scn":"E","name":"no merge in progress after Abort","ok":false,"detail":"merge=true head moved=false","at":1796405734760}
+{"scn":"E","name":"task is back in Review so the owner can retry","ok":false,"detail":"done,done","at":1796405735156}
+{"scn":"E","name":"Abort merge asks for confirmation first (dialog open)","ok":true,"detail":"","at":1796405746003}
+{"scn":"E","name":"Abort merge clears the conflict on the task","ok":true,"detail":"conflict=\"\" state=open","at":1796405749454}
+{"scn":"E","name":"owner tree clean and no merge in progress after Abort","ok":true,"detail":"merge=false status=\"\"","at":1796405749744}
+{"scn":"E","name":"main did not move","ok":true,"detail":"","at":1796405749838}
+{"scn":"E","name":"task is back in Review so the owner can retry","ok":false,"detail":"done,done","at":1796405750034}
+{"scn":"F","name":"Interview intake button reads Start interview","ok":true,"detail":"Start interview\nCtrl Enter","at":1796405779979}
+{"scn":"F","name":"view goes to the new interview task","ok":true,"detail":"T-3","at":1796405782428}
+{"scn":"F","name":"the question renders as 2 to 4 answer chips with number keys","ok":true,"detail":"[{\"text\":\"Console output (console.log)\",\"kbd\":\"1\",\"vis\":true},{\"text\":\"Function that returns a string\",\"kbd\":\"2\",\"vis\":true},{\"text\":\"HTTP endpoint (web API)\",\"kbd\":\"3\",\"vis\":true},{\"text\":\"Command-line interface (CLI command)\",\"kbd\":\"4\",\"vis\":true}]","at":1796405796489}
+{"scn":"F","name":"question text is shown","ok":true,"detail":"How should people interact with the greeting? Where should it appear?","at":1796405796493}
+{"scn":"F","name":"key 1 alone answers the question","ok":false,"detail":"focus={\"fk\":\"ans-0\",\"txt\":\"Console output (console.log)\"}","at":1796405797667}
+{"scn":"F","name":"key 1 focuses the first answer chip","ok":true,"detail":"{\"fk\":\"ans-0\",\"txt\":\"Console output (console.log)\"}","at":1796405797668}
+{"scn":"F","name":"the answer was sent (question gone or next one asked)","ok":false,"detail":"{\"text\":\"How should people interact with the greeting? Where should it appear?\",\"options\":[\"Console output (console.log)\",\"Function that returns a string\",\"HTTP endpoint (web API)\",\"Command-line interface (CLI command)\"],\"n\":1}","at":1796405799542}
+{"scn":"F","name":"Discard asks for confirmation","ok":true,"detail":"","at":1796405800455}
+{"scn":"F","name":"task is gone from the board after discard","ok":true,"detail":"","at":1796405803682}
+{"scn":"F","name":"no worktree or branch left for the task","ok":true,"detail":"+ urus/T-2","at":1796405803877}
+{"scn":"F","name":"back on the Tasks screen","ok":true,"detail":"tasks","at":1796405803882}
+{"scn":"F","name":"owner checkout clean","ok":true,"detail":"","at":1796405804084}
+{"scn":"F","name":"question is answerable as soon as it shows (brain turn already ended)","ok":false,"detail":"brain still replying 3.1s after the question appeared","at":1796405848718}
+{"scn":"F","name":"key 1 then Enter answers the question","ok":true,"detail":"null asked=1","at":1796405852233}
+{"scn":"F","name":"discarded: task gone, no branch or worktree","ok":true,"detail":"","at":1796405856398}
+{"scn":"G","name":"Ask tab opens","ok":true,"detail":"ask","at":1796405872655}
+{"scn":"G","name":"scenario ran to the end","ok":false,"detail":"Waiting failed: 8000ms exceeded","at":1796405880822}
+{"scn":"G","name":"Ask tab opens","ok":true,"detail":"ask","at":1796405892488}
+{"scn":"G","name":"scenario ran to the end","ok":false,"detail":"Waiting failed: 8000ms exceeded","at":1796405901509}
+{"scn":"G","name":"Ask tab opens","ok":true,"detail":"ask","at":1796405909527}
+{"scn":"G","name":"scenario ran to the end","ok":false,"detail":"timeout waiting for scout answer","at":1796406095083}
+{"scn":"G","name":"Scout asked permission to Read a file inside the project","ok":true,"detail":"step: Allow once y Always for this project l Deny n","at":1796406113299}
+{"scn":"G","name":"Scout answered the question about the code (mentions clamp or isEven)","ok":false,"detail":"","at":1796406121349}
+{"scn":"G","name":"the answer shows its cost","ok":true,"detail":"$0.03 so far 2 turns 201.5 s","at":1796406121352}
+{"scn":"G","name":"Make this a task is available after an answer","ok":true,"detail":"","at":1796406121355}
+{"scn":"G","name":"intake opens as \"Make this a task\" prefilled from the chat","ok":true,"detail":"{\"open\":true,\"h\":\"Make this a task\",\"from\":\"! Brought over from Ask A summary of your 1 question and what Scout found. Edit it freely. Plan is picked, so you approve before anything changes. src/math.js\",\"text\":\"Asked:\\n- Which functions does src/math.js export, and what does each one do? Answer in two short lines.\\n\\nWhat Claude found:\\nExports `add`, `double`, `isEven`, `half`. Each does basic a","at":1796406122500}
+{"scn":"G","name":"Plan is picked in the prefilled intake","ok":true,"detail":"plan","at":1796406122501}
+{"scn":"G","name":"Esc closes the intake without starting a task","ok":true,"detail":"","at":1796406123037}
+{"scn":"H","name":"the brain ExitPlanMode ask shows on the wall as a plain Question with no useful text","ok":true,"detail":"chat | Question waiting 27 min Claude wants to use ExitPlanMode Claude wants to use ExitPlanMode Answer a","at":1796406145177}
+{"scn":"H","bug":"The brain thread of a planned task ends its turn with an ExitPlanMode ask that lands on the wall as \"Question: Claude wants to use ExitPlanMode\" (no task id, no plan text) and keeps \"the brain: Waiting for you: an answer\" on the desk and in the footer for the rest of the session, even after the plan was approved","evidence":"H1-wall-with-exitplanmode.png, ask10 in boardGet().asks (tool ExitPlanMode, detail holds the plan)","at":1796406145179}
+{"scn":"I","name":"T-2 still has its worktree and branch before discard","ok":true,"detail":"C:\\Users\\LUIZ~1.NAS\\AppData\\Local\\Temp\\urus-live3-q6I5gO\\projects\\.urus\\worktrees\\tiny-app\\T-2","at":1796406177090}
+{"scn":"I","name":"discard removed the worktree folder","ok":true,"detail":"C:\\Users\\LUIZ~1.NAS\\AppData\\Local\\Temp\\urus-live3-q6I5gO\\projects\\.urus\\worktrees\\tiny-app\\T-2","at":1796406181778}
+{"scn":"I","name":"discard removed branch urus/T-2","ok":true,"detail":"* main","at":1796406181992}
+{"scn":"I","name":"task is gone from the board and the screen is Tasks","ok":true,"detail":"tasks","at":1796406182203}
+{"scn":"I","name":"owner checkout clean, main untouched by the discarded work","ok":true,"detail":"","at":1796406182529}
+{"scn":"L","name":"project root has no 8.3 short names","ok":true,"detail":"C:\\Users\\luiz.nast\\AppData\\Local\\Temp\\urus-live3-WxvgPR\\projects\\tiny-app","at":1796406241612}
+{"scn":"L","name":"autonomy \"edits\": Edit/Write need no question inside the worktree (long path)","ok":true,"detail":"asks seen: [\"Bash:npm test 2>&1\"]","at":1796406279437}
+{"scn":"L","name":"step reached Review","ok":true,"detail":"review","at":1796406279821}
+{"scn":"L","name":"ran","ok":false,"detail":"Waiting failed: 8000ms exceeded","at":1796406288953}
+{"scn":"L","name":"project root has no 8.3 short names","ok":true,"detail":"C:\\Users\\luiz.nast\\AppData\\Local\\Temp\\urus-live3-WxvgPR\\projects\\tiny-app","at":1796406300336}
+{"scn":"L","name":"autonomy \"edits\": Edit/Write need no question inside the worktree (long path)","ok":true,"detail":"asks seen: []","at":1796406300764}
+{"scn":"L","name":"step reached Review","ok":true,"detail":"review","at":1796406301147}
+{"scn":"L","name":"Ask (read-only) reads a file inside the project without a permission question (long path)","ok":true,"detail":"asks=0","at":1796406318467}
+{"scn":"B","bug":"[high] Tasks screen at the default window size (1000x700, content 984x661) with 2+ wall items: the task list is drawn over the Needs-you wall and the rows cannot be clicked","evidence":"X1-default-window-tasks-overlap.png, X3-default-size-tasks.png; elementFromPoint at the center of row T-2 returned SECTION.sx-wall; a click did nothing until the viewport was 1440x900","at":1796406389453}
+{"scn":"H","bug":"[medium] The brain thread of a planned task ends with an ExitPlanMode ask that lands on the wall as \"Question: Claude wants to use ExitPlanMode\" (no task id, no text). Its Answer button opens the Ask tab on an unrelated chat, so it cannot be answered; \"the brain: Waiting for you: an answer\" stays on the desk and footer all session, even after the plan was approved and merged work started","evidence":"H1-wall-with-exitplanmode.png, H2-exitplanmode-answer.png (screen=ask), ask10 tool ExitPlanMode in boardGet().asks","at":1796406389454}
+{"scn":"F","bug":"[medium] Interview: the question card shows answer chips as soon as task_ask fires, but the brain turn is still running for about 3 s, and an answer in that window is refused with the toast \"Claude is still replying. Wait, or press Stop.\" The question stays; no queue","evidence":"F4-after-answer.png (toast), f2.out: question visible 3.1 s before the brain stopped","at":1796406389455}
+{"scn":"F","bug":"[low] Interview: key 1 only focuses the first chip and says \"Press Enter to send this answer\"; the spec says key 1 answers. Two keystrokes are needed","evidence":"f.out: after key 1 focus=ans-0, ask still pending; key 1 then Enter answered","at":1796406389456}
+{"scn":"F","bug":"[medium] Discarding an interview task leaves its brain thread alive and visible: the brain kept running after the discard (asked a 2nd question, $0.06 so far) and both threads show up in the Ask chats list as \"Task T-3/T-4: ...\" with the internal brain prompt as the first message; the Ask tab opens on one of them","evidence":"G-FAILED.png, g.out chat list, T-4 thread tail \"Waiting for your answer on function parameters\"","at":1796406389456}
+{"scn":"F","bug":"[medium] Cost is under-reported: \"Spent $0.64 of $3.00\" (top bar, Studio, Tasks headline) and the task header chip count steps only. Brain plan thread, interview threads ($0.05, $0.06) and Ask ($0.03) show their cost only in their own thread footer; a task in shaping shows $0.00; the plan-stage brain cost is not shown anywhere once the task leaves Shaping; sessions.json stores no cost","evidence":"F4-after-answer.png (header $0.00 vs footer $0.05 so far), h.out board.spent 0.6435 = sum of card costs","at":1796406389457}
+{"scn":"B","bug":"[low] Review of a 2-step task: step 2 shows the cumulative diff (5 files, includes step 1 files) and the strip says \"Diff 8 files\" (3 + 5 counted twice; real 5 distinct files)","evidence":"B8-review-both.png; board.json C-3.diff lists src/index.js, src/strings.js, test/strings.test.js again","at":1796406389458}
+{"scn":"C","bug":"[low] Evidence list repeats the last check run twice (same command and output): the final check is in card.evidence and is appended again from card.check; header says \"1 command failed\" and the list shows 5 rows for 4 runs","evidence":"C1-evidence-trail.png","at":1796406389458}
+{"scn":"D","bug":"[low] Text glitch \"just now ago\": Memory suggestion \"From T-2, just now ago.\" and the scout desk \"Last chat just now ago\" (Tasks and Studio)","evidence":"D5a-memory-suggestion.png, J1-studio.png","at":1796406389459}
+{"scn":"A","bug":"[low] Review: What changed and Why render the worker raw markdown (backticks, **Checks:**, ---, bullet dashes); two task risks are joined with a space and no separator (\"...math.test.js exactly clamp implementation edge cases...\"); a warning triangle sits on the green headline \"Every check passed.\"; Why often holds test results instead of a reason (model behaviour)","evidence":"A6-review-evidence-open.png, B8-review-both.png","at":1796406389459}
+{"scn":"D","bug":"[low] Send back panel: Esc in the note field only blurs it (nothing visible), the 2nd Esc shows \"Your note is not sent. Press Esc again to drop it.\", the 3rd drops it: three presses to leave a typed note","evidence":"dbg run: esc1 panel true, esc2 toast, esc3 panel closed","at":1796406389460}
+{"scn":"D","bug":"[low] The learned-line suggestion in the send back panel needs the note field to blur and then about 15 s (a haiku call); sending before it lands drops the line from the panel (Learn off) and it arrives later as a pending suggestion in Memory instead. For a vague first note the panel says \"No line proposed\" with the switch off","evidence":"D1b-learned-line.png, D3b-second-panel-learn.png (\"Writing a line from your note\" at send time), D7-panel-learn-line.png (line after 15 s)","at":1796406389460}
+{"scn":"B","bug":"[low] Wall shows two near-identical Review notes for one 2-step task (one per step: same title, same \"Every check passed\", no step label) and the Stage rail says \"Learned: 1 line offered\" after the line was already added","evidence":"F-FAILED / D7-FAILED.png wall list","at":1796406389461}
+{"scn":"F","bug":"[low] The brain opening prompt (internal instructions about task_ask and card_create) is shown as the owner message bubble in \"Talk to the brain\", and tool rows show raw names (ToolSearch, mcp__urus_board__task_ask)","evidence":"F3-question-chips.png, F4-after-answer.png thread","at":1796406389461}
+{"scn":"L","bug":"[info] Main process log only has the Node warning CLAUDE_SDK_CAN_USE_TOOL_SHADOWED (canUseTool never invoked for mcp__urus_board__* because bare allowedTools entries auto-approve) once per brain thread; no other main errors","evidence":"app-run1.log","at":1796406389462}
+{"scn":"L","bug":"[info] Test-environment artifact, not a product bug: under an 8.3 short temp path (C:\\Users\\LUIZ~1.NAS\\...) autonomy \"edits\" still asked for every Edit/Write and Ask asked for Read inside the project (11 asks for a 2-step task). On a long path (a2.mjs run) Edit/Write/Read need no question, only Bash asks","evidence":"a2.out, A3-ask-1.png vs L1-quick-long-path.png","at":1796406389462}
