@@ -192,6 +192,7 @@ export class View implements EditorHost, NavHost {
         <span class="sp"></span>
         <span class="mcpchip" hidden>MCP</span>
         <span class="hints st-edb"></span>
+        <span class="hints st-dbh">${kbdHTML('Ctrl-Enter')}<span class="hint-t">Run</span>${kbdHTML('p')}<span class="hint-t">Profile column</span>${kbdHTML('/')}<span class="hint-t">Filter tables</span></span>
         <span class="pos st-ed">1:1</span>
         <button class="st-help" id="st-help" aria-label="Shortcuts">${kbdHTML('?')} Shortcuts</button>
       </footer>
@@ -206,7 +207,7 @@ export class View implements EditorHost, NavHost {
       q('#go-home').onclick = () => void window.urus.homeOpen()
       this.sessions = new SessionsView(q('#v-home'), window.urus, project)
     }
-    q('#open-settings').onclick = () => void openClaudeSettings(window.urus, project !== null, () => { void this.sessions?.activate() })
+    q('#open-settings').onclick = () => void openClaudeSettings(window.urus, project !== null, () => { void this.sessions?.activate() }, { get: () => this.getTheme(), set: (t) => this.setTheme(t) })
     this.themeBtn = q('#themebtn')
     this.treeEl = q('#tree'); this.tipEl = q('#tip'); this.projName = q('.proj .pn')
     this.railBtns = { tree: q('#r-tree'), netrw: q('#r-netrw'), pick: q('#r-pick') }
@@ -228,7 +229,7 @@ export class View implements EditorHost, NavHost {
     this.wireSearchPrompt()
     this.netrwEl.after(this.nprompt)
     this.tree = new Tree(q('.tree .list'), window.urus, (p) => { void this.app.openFile(p) }, () => this.view.focus())
-    this.railBtns.tree.onclick = () => this.toggleTree()
+    this.railBtns.tree.onclick = () => { if (this.app.store.active?.kind === 'netrw') this.showTree(); else this.toggleTree() }
     this.railBtns.netrw.onclick = this.segBtns.netrw.onclick = () => { void this.app.openNetrw() }
     this.railBtns.pick.onclick = () => this.openPicker()
     this.segBtns.tree.onclick = () => this.showTree()
@@ -260,7 +261,7 @@ export class View implements EditorHost, NavHost {
         this.toggleTerminal()
       }
     })
-    this.db = new DbView(this.dbView, window.urus, { mode: (k, l) => this.setMode(k, l), cmd: (o) => this.setCmd(o), toast })
+    this.db = new DbView(this.dbView, window.urus, { mode: (k, l) => this.setMode(k, l), cmd: (o) => this.setCmd(o), toast, status: (h) => { if (this.viewName === 'db') this.root.querySelector<HTMLElement>('#st-slot')!.innerHTML = h } })
     this.empty = document.createElement('div')
     this.empty.className = 'empty'
     this.empty.innerHTML = '<b>Nothing open</b><span>Press : then e to open a file</span>'
@@ -354,7 +355,7 @@ export class View implements EditorHost, NavHost {
 
   toggleTree(): void {
     this.treeEl.hidden = !this.treeEl.hidden
-    this.railBtns.tree.setAttribute('aria-pressed', String(!this.treeEl.hidden))
+    this.railBtns.tree.setAttribute('aria-pressed', String(!this.treeEl.hidden && this.app.store.active?.kind !== 'netrw'))
   }
 
   private showTree(): void {
@@ -494,6 +495,13 @@ export class View implements EditorHost, NavHost {
       netrw: () => { this.setView('editor'); void this.app.openNetrw() },
     })
     document.addEventListener('keydown', (e) => this.onKey(e))
+    // "?" is search in the editors; say once where the shortcut sheet is
+    let qHint = false
+    document.addEventListener('keydown', (e) => {
+      if (qHint || e.key !== '?' || this.vimMode !== 'normal' || this.cmdOpen || this.viewName === 'home' || !(e.target as HTMLElement).closest('.cm-editor')) return
+      qHint = true
+      toast('Press F1', ' for shortcuts')
+    })
     this.stageEl.addEventListener('keydown', (e) => this.whichKey(e), true)
     this.stageEl.addEventListener('focusout', () => this.hideWhichKey())
   }
@@ -574,6 +582,7 @@ export class View implements EditorHost, NavHost {
     this.navTabs.editor.tabIndex = v === 'editor' ? 0 : -1
     this.navTabs.db.tabIndex = v === 'db' ? 0 : -1
     if (v === 'home') void this.paintCounts()
+    if (v === 'db') this.db.paintStatus()
   }
 
   // Projects: counts and what is running; a project window: how many things wait on the chip
@@ -733,15 +742,15 @@ export class View implements EditorHost, NavHost {
   }
 
   private renderNetrw(t: Tab): void {
-    const bar = '" ' + '= '.repeat(19)
     const ban = document.createElement('div')
     ban.className = 'ban'
-    ban.textContent = [bar, '" Netrw Directory Listing', '"   ' + t.dir, '"   Sorted by      name', '"   Quick Help: j k move   Enter open   - up   : command', bar].join('\n')
+    ban.title = t.dir
+    ban.textContent = `" netrw  ${displayPath(t.dir, { project: this.app.workspace })}   j k move   Enter open   - up   : command`
     const rows = t.entries.map((e, i) => {
       const r = document.createElement('div')
       r.className = 'ent' + (e.isDir ? ' dir' : '') + (i === t.sel ? ' on' : '')
       r.dataset.ne = String(i)
-      r.innerHTML = e.isDir ? `<span class="fi dir">${icon('folder')}</span>` : `<span class="fi" style="--c:${colorOf(e.name)}"></span>`
+      r.innerHTML = e.isDir ? `<span class="fi dir">${icon('folder')}</span>` : `<span class="fi" style="--c:${colorOf(e.name)}">${icon('file')}</span>`
       const nm = document.createElement('span')
       nm.className = 'nm'
       nm.textContent = e.isDir && e.name !== '../' ? e.name + '/' : e.name
@@ -791,6 +800,8 @@ export class View implements EditorHost, NavHost {
     if (netrw) this.renderNetrw(active)
     if (active?.kind === 'file') this.lastFileId = active.id
     this.tree.setCurrent(active?.kind === 'file' ? active.path : null)
+    this.editorView.classList.toggle('netrwmode', netrw) // the listing is the folder view; the tree panel would show it twice
+    this.railBtns.tree.setAttribute('aria-pressed', String(!netrw && !this.treeEl.hidden))
     this.railBtns.netrw.setAttribute('aria-pressed', String(netrw))
     this.segBtns.netrw.setAttribute('aria-pressed', String(netrw))
     this.segBtns.tree.setAttribute('aria-pressed', String(!netrw))

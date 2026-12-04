@@ -88,6 +88,8 @@ screen('claude-settings', async ({ app, theme }) => {
   await shot(p, 'claude-settings-budgets', theme, 'Claude settings: Budgets tab')
   await click(p, '#ds-t-mcp'); await settle(p, 200)
   await shot(p, 'claude-settings-mcp', theme, 'Claude settings: Other apps tab')
+  await click(p, '#ds-t-look'); await settle(p, 200)
+  await shot(p, 'claude-settings-look', theme, 'Claude settings: Appearance tab')
   await press(p, 'Escape')
 })
 screen('editor', async ({ app, theme }) => {
@@ -160,10 +162,21 @@ screen('databases', async ({ app, theme }) => {
   await type(p, 'Demo warehouse')
   await click(p, '[data-ty="duckdb"]'); await click(p, '#f-file'); await type(p, app.duckFile)
   await click(p, '#f-save'); await waitFor(p, '[data-tb]', 15000)
+  await click(p, '#db-new'); await waitFor(p, '#f-name') // a second card that stays offline
+  await type(p, 'Local scratch')
+  await click(p, '[data-ty="duckdb"]'); await click(p, '#f-file'); await type(p, app.duckFile.replace('demo.duckdb', 'scratch.duckdb'))
+  await click(p, '#f-save'); await settle(p, 300)
+  await click(p, '.conn:first-child .nm'); await waitFor(p, '[data-tb]', 15000)
   await click(p, '[data-tb]', 'orders'); await settle(p, 200)
   await click(p, '.sqled .cm-content'); await press(p, 'Escape')
   for (const k of ['g', 'g', 'd', 'G', 'i']) await press(p, k) // drop the generated SELECT, then insert
-  await type(p, "select c.country, count(*) as orders, round(sum(o.total), 2) as revenue, histogram(o.status) as by_status, [1, 2, 3] as l, {'a': 1, 'b': 'x'} as s from orders o join customers c on c.id = o.customer_id group by 1 order by revenue desc")
+  await type(p, "select c.country, count(*) as orders,
+round(sum(o.total), 2) as revenue,
+histogram(o.status) as by_status,
+histogram(floor(o.total / 50) * 50) as spend,
+[1, 2, 3] as l, {'a': 1, 'b': 'x'} as s
+from orders o join customers c on c.id = o.customer_id
+group by 1 order by revenue desc")
   await chord(p, 'Control', 'Enter')
   await waitFor(p, '#gridsc td', 15000)
   await press(p, 'Escape'); await press(p, '0') // scroll the long query back to its start

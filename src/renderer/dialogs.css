@@ -1,5 +1,5 @@
 /* Settings dialog (claudesettings.ts) on the kit overlay */
-.ds{display:flex;min-height:300px;margin:-14px -18px}
+.ds{display:flex;min-height:380px;margin:-14px -18px}
 .ds-tabs{display:flex;flex-direction:column;gap:2px;width:150px;padding:12px;border-right:1px solid var(--line);flex:none}
 .ds-tabs button{text-align:left;padding:8px 12px;border-radius:var(--r-md);color:var(--text-2);font-weight:550}
 .ds-tabs button:hover{background:var(--hover);color:var(--text)}
@@ -19,7 +19,7 @@
 .ds-card{flex:1;display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--s1);cursor:pointer}
 .ds-card:hover{border-color:var(--line-ctl)}
 .ds-card:has(:checked){border-color:var(--apricot);background:var(--s2)}
-.ds-card:has(:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.ds-card:has(:focus-visible),.ds-card:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .ds-card>span{display:flex;flex-direction:column;gap:4px}
 .ds-card input{margin-top:3px;accent-color:var(--apricot)}
 .ds-chk{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:var(--t-sm)}
@@ -33,3 +33,5 @@
 .ds-err:empty{display:none}
 .k-df .ds-err{margin-right:auto}
 @media (prefers-reduced-motion:reduce){.ds-card{transition:none}}
+
+.ds-mcpbody{display:flex;flex-direction:column;gap:14px}.ds-mcpbody.off{opacity:.55}.ds-test{align-items:center}.ds-unit .ds-in{width:140px}
