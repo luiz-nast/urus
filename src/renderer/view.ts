@@ -1,9 +1,15 @@
 import { basicSetup, EditorView } from 'codemirror'
 import { EditorState, Prec, type Extension } from '@codemirror/state'
+import { ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { getCM, vim } from '@replit/codemirror-vim'
 import { tabName, type App, type EditorHost } from './app'
 import { icon } from './icons'
-import { tip } from './kit'
+import { tip, kbdHTML } from './kit'
+import { buildCommands, keyName, matchKey, paletteRows, WHICH_KEYS, type Cmd, type Ctx, type Extra } from './commands'
+import { openPalette } from './palette'
+import { openHelp } from './help'
+import { rankFiles } from '../shared/fuzzy'
+import { joinPath } from '../shared/paths'
 import { displayPath } from '../shared/format'
 import { openPicker } from './picker'
 import { colorOf, Tree } from './tree'
@@ -25,13 +31,48 @@ import { clampFont, FONT_DEFAULT, lineHeight, nextFont, termFont } from '../shar
 
 type Hint = [string, string, boolean?] // key, text, highlighted
 const HINTS: Record<ModeKey, Hint[]> = {
-  normal: [['i', 'insert'], ['v', 'visual'], [':', 'command'], ['Ctrl-O', 'open']],
+  normal: [['i', 'insert'], ['v', 'visual'], [':', 'command'], ['Ctrl O', 'open']],
   insert: [['Esc', 'normal']],
-  visual: [['Ctrl-J', '', true], ['Y', 'copy'], ['Esc', 'cancel']],
-  vline: [['Ctrl-J', '', true], ['Y', 'copy'], ['Esc', 'cancel']],
+  visual: [['Ctrl J', '', true], ['Y', 'copy'], ['Esc', 'cancel']],
+  vline: [['Ctrl J', '', true], ['Y', 'copy'], ['Esc', 'cancel']],
   replace: [['Esc', 'normal']],
   command: [['Enter', 'run'], ['Esc', 'cancel']],
 }
+
+const MARK = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="ub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--apricot)"/><stop offset="1" style="stop-color:var(--rose)"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ub)"/><path d="M5 21l2-5 5-3h8l4 3 3 1v4h-3a3 3 0 0 0-6 0h-6a3 3 0 0 0-6 0Z" style="fill:var(--on-accent)"/><circle cx="10" cy="21" r="2.4" style="fill:var(--apricot)"/><circle cx="23" cy="21" r="2.4" style="fill:var(--apricot)"/></svg>'
+
+// "~" on every row below the last line, like Vim; drawn outside the document so it never scrolls or selects
+const tildes = ViewPlugin.fromClass(class {
+  el = document.createElement('div')
+  constructor(private v: EditorView) {
+    this.el.className = 'cm-tildes'
+    this.el.setAttribute('aria-hidden', 'true')
+    v.dom.append(this.el)
+    v.scrollDOM.addEventListener('scroll', this.onScroll)
+    this.measure()
+  }
+  onScroll = (): void => this.measure()
+  update(u: ViewUpdate): void { if (u.docChanged || u.geometryChanged || u.viewportChanged) this.measure() }
+  measure(): void {
+    const v = this.v
+    v.requestMeasure({
+      read: () => {
+        const end = v.coordsAtPos(v.state.doc.length)
+        const box = v.dom.getBoundingClientRect()
+        const g = v.dom.querySelector<HTMLElement>('.cm-gutters')
+        return { end, box, w: g?.offsetWidth ?? 0, lh: v.defaultLineHeight }
+      },
+      write: ({ end, box, w, lh }) => {
+        const room = end ? box.bottom - end.bottom : 0
+        const n = Math.max(0, Math.floor(room / lh))
+        this.el.style.cssText = `top:${end ? end.bottom - box.top : 0}px;width:${w}px;line-height:${lh}px`
+        const text = n ? '~\n'.repeat(n) : ''
+        if (this.el.textContent !== text) this.el.textContent = text
+      },
+    })
+  }
+  destroy(): void { this.v.scrollDOM.removeEventListener('scroll', this.onScroll); this.el.remove() }
+})
 
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1)
 const THEME_KEY = 'urus-theme'
@@ -64,10 +105,19 @@ export class View implements EditorHost, NavHost {
   private homeEl: HTMLElement
   private home: HomeView | null = null
   private sessions: SessionsView | null = null
-  private homeStat: HTMLElement
+  private pendEl: HTMLElement
+  private pjEl: HTMLElement
+  private cmds: Cmd[] = []
+  private chord = ''
+  private chordT: ReturnType<typeof setTimeout> | undefined
+  private wkEl: HTMLElement | null = null
+  private wkT: ReturnType<typeof setTimeout> | undefined
+  private files: string[] | null = null
+  private closePalette: (() => void) | null = null
+  private theme: Theme = 'dark'
   private viewName: 'home' | 'editor' | 'db' = 'home'
   private project: string | null
-  private themeBtns: Record<Theme, HTMLElement>
+  private themeBtn: HTMLElement
   private empty: HTMLElement
   private treeEl: HTMLElement
   private tree: Tree
@@ -93,19 +143,17 @@ export class View implements EditorHost, NavHost {
     if (project) { root.dataset.project = project; root.style.setProperty('--pc', spineColor(project)) }
     root.innerHTML = `
       <header class="top">
-        <div class="brand"><span class="mark" aria-hidden="true"></span>Urus</div>
-        ${project ? `<button class="gohome" id="go-home" title="Back to the home window (Alt-H)" aria-label="Home, Alt-H">${icon('home', 16)}Home<kbd>Alt-H</kbd></button><div class="pchip" title="Project window"><span class="spn"></span><span class="nm"></span></div>` : ''}
-        <div class="seg" role="tablist" aria-label="Workspace">
+        <button class="brand" id="brand" aria-label="${project ? 'Urus, Sessions' : 'Urus, Projects'}">${MARK}Urus</button>
+        ${project ? `<button class="tb-home" id="go-home" ${tip('Back to the home window', 'Alt H')} aria-label="Home, Alt H">${icon('home', 16)}Home <kbd>Alt H</kbd></button><button class="tb-chip" id="pchip" ${tip('Project')} aria-label="${project}"><span class="spn"></span><span class="nm"></span><span class="count" hidden></span></button>` : ''}
+        <div class="vtabs" role="tablist" aria-label="Views">
           <button role="tab" id="nav-home" aria-selected="true">${icon(project ? 'chat' : 'board')}${project ? 'Sessions' : 'Projects'}</button>
-          <button role="tab" id="nav-editor" aria-selected="false">${icon('code')}Editor</button>
-          <button role="tab" id="nav-db" aria-selected="false">${icon('db')}Databases</button>
+          <button role="tab" id="nav-editor" aria-selected="false" tabindex="-1">${icon('code')}Editor</button>
+          <button role="tab" id="nav-db" aria-selected="false" tabindex="-1">${icon('db')}Databases</button>
         </div>
-        <div class="grow"></div>
-        <button class="gearbtn" id="open-settings" ${tip('Settings')} aria-label="Settings">${icon('gear', 18)}</button>
-        <div class="seg themeseg" role="group" aria-label="Theme">
-          <button id="th-dark" aria-pressed="true" title="Dark theme (:set background=dark)">${icon('moon')}Dark</button>
-          <button id="th-light" aria-pressed="false" title="Light theme (:set background=light)">${icon('sun')}Light</button>
-        </div>
+        <span class="push"></span>
+        <button class="srch" id="open-palette" ${tip('Commands and files', 'Ctrl K')} aria-label="Search or run, Ctrl K">${icon('search', 16)}<span class="grow">Search or run</span><kbd>Ctrl K</kbd></button>
+        <button class="ibtn" id="open-settings" ${tip('Settings')} aria-label="Settings">${icon('gear', 18)}</button>
+        <button class="ibtn" id="themebtn" ${tip('Switch theme', ':set bg=light')} aria-label="Switch theme" aria-pressed="false">${icon('moon', 18)}</button>
       </header>
       ${project
         ? '<main class="ss-view" id="v-home"></main>'
@@ -135,33 +183,36 @@ export class View implements EditorHost, NavHost {
       <main class="db-view" id="v-db" hidden>
         
       </main>
-      <footer class="status">
-        <span class="homestat mono"></span>
-        <div class="pillwrap"><div class="pill"><span class="gl"></span><span class="lb" role="status">Normal</span></div></div>
-        <div class="path"></div>
+      <footer class="status" aria-label="Status">
+        <span class="modepill st-edb"><i class="gl"></i><span class="lb" role="status">Normal</span></span>
+        <span class="pend mono st-edb" aria-hidden="true"></span>
+        <div class="path st-ed"></div>
+        <span class="st-pj" role="status"></span>
+        <span class="st-slot" id="st-slot"></span>
         <span class="sp"></span>
         <span class="mcpchip" hidden>MCP</span>
-        <span class="hints" style="display:flex;gap:4px"></span>
-        <span class="pos">1:1</span>
+        <span class="hints st-edb"></span>
+        <span class="pos st-ed">1:1</span>
+        <button class="st-help" id="st-help" aria-label="Shortcuts">${kbdHTML('?')} Shortcuts</button>
       </footer>
       <div class="cmd"><span class="msg" role="status"></span></div>`
     const q = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!
     this.tabsEl = q('.tabs'); this.stageEl = q('.stage'); this.pathEl = q('.path'); this.posEl = q('.pos')
-    this.hintsEl = q('.hints'); this.pillLb = q('.pill .lb'); this.msgEl = q('.cmd .msg')
-    this.editorView = q('#v-editor'); this.dbView = q('#v-db'); this.homeEl = q('#v-home'); this.homeStat = q('.homestat')
+    this.hintsEl = q('.hints'); this.pillLb = q('.modepill .lb'); this.msgEl = q('.cmd .msg')
+    this.editorView = q('#v-editor'); this.dbView = q('#v-db'); this.homeEl = q('#v-home'); this.pendEl = q('.pend'); this.pjEl = q('.st-pj')
     this.navTabs = { home: q('#nav-home'), editor: q('#nav-editor'), db: q('#nav-db') }
     if (project) {
-      q('.pchip .nm').textContent = project
+      q('#pchip .nm').textContent = project
       q('#go-home').onclick = () => void window.urus.homeOpen()
       this.sessions = new SessionsView(q('#v-home'), window.urus, project)
     }
     q('#open-settings').onclick = () => void openClaudeSettings(window.urus, project !== null, () => { void this.sessions?.activate() })
-    this.themeBtns = { dark: q('#th-dark'), light: q('#th-light') }
+    this.themeBtn = q('#themebtn')
     this.treeEl = q('#tree'); this.tipEl = q('#tip'); this.projName = q('.proj .pn')
     this.railBtns = { tree: q('#r-tree'), netrw: q('#r-netrw'), pick: q('#r-pick') }
     this.segBtns = { tree: q('#sg-tree'), netrw: q('#sg-netrw') }
     this.term = new TermPanel(window.urus, { focusEditor: () => this.view.focus(), changed: () => { q('#r-term').setAttribute('aria-pressed', String(this.term.isOpen)); this.paintMode() } })
-    this.term.onRun(() => { if (this.vimMode === 'visual' || this.vimMode === 'vline') this.runSelection(); else toast('Select lines first: ', 'V then Ctrl-J') })
+    this.term.onRun(() => { if (this.vimMode === 'visual' || this.vimMode === 'vline') this.runSelection(); else toast('Select lines first: ', 'V then Ctrl J') })
     q('.work').append(this.term.splitEl, this.term.el)
     q('#r-term').onclick = () => { if (this.term.isOpen) { this.term.close(); this.view.focus() } else this.term.open(true) }
     this.netrwEl = document.createElement('div')
@@ -217,8 +268,7 @@ export class View implements EditorHost, NavHost {
     this.navTabs.home.onclick = () => this.setView('home')
     this.navTabs.editor.onclick = () => this.setView('editor')
     this.navTabs.db.onclick = () => this.setView('db')
-    this.themeBtns.dark.onclick = () => this.setTheme('dark')
-    this.themeBtns.light.onclick = () => this.setTheme('light')
+    this.themeBtn.onclick = () => this.setTheme(this.theme === 'dark' ? 'light' : 'dark')
     let saved: Theme = 'dark'
     try { if (localStorage.getItem(THEME_KEY) === 'light') saved = 'light' } catch { /* storage unavailable */ }
     this.setTheme(saved)
@@ -230,6 +280,12 @@ export class View implements EditorHost, NavHost {
     window.urus.onFontZoom((step) => this.setFont(nextFont(this.font, step)))
     try { this.setFont(clampFont(Number(localStorage.getItem(FONT_KEY) ?? FONT_DEFAULT))) } catch { this.setFont(FONT_DEFAULT) }
     this.paintMode()
+    this.initCommands()
+    for (const b of Object.values(this.navTabs)) b.onkeydown = (e) => this.tabKeys(e)
+    q('#brand').onclick = () => this.setView('home')
+    q('#open-palette').onclick = () => this.openPalette()
+    if (project) q('#pchip').onclick = () => this.setView('home')
+    window.urus.onStripChange(() => { if (this.viewName === 'home') void this.paintCounts() })
     if (!project) this.home = new HomeView(this.homeEl, window.urus)
     this.setView('home')
   }
@@ -289,8 +345,9 @@ export class View implements EditorHost, NavHost {
     document.documentElement.dataset.theme = t
     try { localStorage.setItem(THEME_KEY, t) } catch { /* storage unavailable */ }
     this.term?.applyTheme()
-    this.themeBtns.dark.setAttribute('aria-pressed', String(t === 'dark'))
-    this.themeBtns.light.setAttribute('aria-pressed', String(t === 'light'))
+    this.theme = t
+    this.themeBtn.setAttribute('aria-pressed', String(t === 'light'))
+    this.themeBtn.innerHTML = icon(t === 'dark' ? 'moon' : 'sun', 18)
   }
 
   getTheme(): Theme { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark' }
@@ -395,20 +452,13 @@ export class View implements EditorHost, NavHost {
   showEditor(): void { this.setView('editor') }
 
   setProjectName(name: string): void {
-    this.root.querySelector('.pchip .nm')!.textContent = name
-  }
-
-  // folders show as ~ paths; the full path is the tooltip
-  private setHomeStat(label: string, path: string): void {
-    this.homeStat.textContent = label + (path ? displayPath(path) : '')
-    this.homeStat.title = path
+    this.root.querySelector('#pchip .nm')!.textContent = name
   }
 
   setWorkspace(root: string): void {
     this.app.workspace = root
     this.projName.textContent = baseName(root.replace(/[\\/]+$/, '')) || root
     this.projName.title = root
-    if (this.project) this.setHomeStat('Project folder: ', root)
     void this.tree.setRoot(root)
   }
 
@@ -424,11 +474,127 @@ export class View implements EditorHost, NavHost {
     if (v === 'editor') { this.setMode(...this.edMode); this.view.requestMeasure(); if (this.app) this.view.focus() }
     else if (v === 'db') void this.db.activate()
     else if (this.sessions) void this.sessions.activate()
-    else void this.home?.activate().then(() => { this.setHomeStat('Projects folder: ', this.home?.root ?? '') })
-    if (v === 'home' && this.project) this.setHomeStat('Project folder: ', this.app?.workspace ?? '')
+    else void this.home?.activate()
+    this.paintStatus()
   }
 
-  private baseExt(): Extension[] { return [vim(), basicSetup, urusTheme, flashExt] }
+  // ---- the command layer: one registry for keys, the ? sheet and the palette ----
+  private ctx(): Ctx { return { view: this.viewName, project: this.project !== null } }
+
+  private initCommands(): void {
+    this.cmds = buildCommands({
+      go: (v) => this.setView(v),
+      home: () => { void window.urus.homeOpen() },
+      palette: () => this.openPalette(),
+      help: () => this.openHelp(),
+      settings: () => this.root.querySelector<HTMLElement>('#open-settings')!.click(),
+      theme: () => this.setTheme(this.theme === 'dark' ? 'light' : 'dark'),
+      picker: () => this.openPicker(),
+      terminal: () => this.toggleTerminal(),
+      netrw: () => { this.setView('editor'); void this.app.openNetrw() },
+    })
+    document.addEventListener('keydown', (e) => this.onKey(e))
+    this.stageEl.addEventListener('keydown', (e) => this.whichKey(e), true)
+    this.stageEl.addEventListener('focusout', () => this.hideWhichKey())
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.isComposing) return
+    const name = keyName(e)
+    if (!name) return
+    const t = e.target as HTMLElement
+    const mod = e.ctrlKey || e.altKey || e.metaKey
+    if (document.querySelector('.k-scrim, .scrim, .hm-scrim')) return
+    if (t.closest('input, textarea, select, [contenteditable=true], .cm-editor, .xterm') && !mod && name !== 'F1') return
+    if (t.closest('.xterm') && name !== 'F1') return // the shell keeps its own Ctrl keys
+    if (e.key === 'Escape') { this.chord = ''; return }
+    const m = matchKey(this.cmds, this.ctx(), this.chord, name)
+    clearTimeout(this.chordT)
+    if (m.kind === 'run') { e.preventDefault(); this.chord = ''; m.cmd.run!(name); return }
+    if (m.kind === 'pending') { e.preventDefault(); this.chord = name; this.chordT = setTimeout(() => { this.chord = '' }, 900); return }
+    this.chord = ''
+  }
+
+  openHelp(): void { openHelp(this.cmds, this.ctx()) }
+
+  private async loadFiles(): Promise<void> {
+    if (this.files || !this.app?.workspace) return
+    const r = await window.urus.listFiles(this.app.workspace).catch(() => null)
+    this.files = r?.kind === 'ok' ? r.files : []
+  }
+
+  openPalette(): void {
+    if (this.closePalette) return
+    void this.loadFiles()
+    const extras = (q: string): Extra[] => {
+      if (!q.trim() || !this.files) return []
+      return rankFiles(q, this.files, 6).map((f) => ({
+        id: 'file:' + f.path, label: f.path, sec: 'Open', chip: 'File',
+        run: () => { this.setView('editor'); void this.app.openFile(joinPath(this.app.workspace, f.path.replace(/\//g, '\\'))) },
+      }))
+    }
+    this.closePalette = openPalette((q) => paletteRows(this.cmds, extras(q), this.ctx(), q), () => { this.closePalette = null })
+  }
+
+  // ---- which-key: after g or z in Normal mode, a short pause shows what can follow ----
+  private whichKey(e: KeyboardEvent): void {
+    if (this.wkEl || this.wkT) { this.hideWhichKey(); return }
+    if (e.ctrlKey || e.altKey || e.metaKey || this.vimMode !== 'normal' || this.cmdOpen) return
+    const w = WHICH_KEYS[e.key]
+    if (!w || this.app?.store.active?.kind !== 'file') return
+    this.pendEl.textContent = e.key
+    this.wkT = setTimeout(() => {
+      this.wkT = undefined
+      const el = document.createElement('div')
+      el.className = 'whichkey'
+      el.setAttribute('role', 'status')
+      el.innerHTML = `<h4>${w.t}</h4><div class="g3">${w.items.map((i) => `<div>${kbdHTML(...i[0].split(' '))}${i[1]}</div>`).join('')}</div>`
+      this.wkEl = el
+      this.root.querySelector('.work')!.append(el)
+    }, 350)
+  }
+
+  private hideWhichKey(): void {
+    clearTimeout(this.wkT)
+    this.wkT = undefined
+    this.wkEl?.remove()
+    this.wkEl = null
+    this.pendEl.textContent = ''
+  }
+
+  // the status bar changes per view; the CSS shows the parts that belong to it
+  private paintStatus(): void {
+    const v = this.viewName
+    const help = this.root.querySelector<HTMLElement>('#st-help')!
+    help.innerHTML = `${kbdHTML(v === 'home' ? '?' : 'F1')} Shortcuts`
+    help.setAttribute('aria-label', `Shortcuts, ${v === 'home' ? '?' : 'F1'}`)
+    help.onclick = () => this.openHelp()
+    this.root.querySelector<HTMLElement>('#st-slot')!.replaceChildren()
+    this.navTabs.home.tabIndex = v === 'home' ? 0 : -1
+    this.navTabs.editor.tabIndex = v === 'editor' ? 0 : -1
+    this.navTabs.db.tabIndex = v === 'db' ? 0 : -1
+    if (v === 'home') void this.paintCounts()
+  }
+
+  // Projects: counts and what is running; a project window: how many things wait on the chip
+  private async paintCounts(): Promise<void> {
+    const strip = await window.urus.projectsStrip().catch(() => null)
+    if (!strip) return
+    if (this.project) {
+      const n = strip.needs.filter((r) => r.slug === this.project).length
+      const chip = this.root.querySelector<HTMLElement>('#pchip .count')!
+      chip.hidden = n === 0
+      chip.textContent = String(n)
+      this.root.querySelector('#pchip')!.setAttribute('aria-label', `${this.project}, ${n ? `${n} need you` : 'nothing needs you'}`)
+      return
+    }
+    const st = await window.urus.projectsState().catch(() => null)
+    const spent = [...strip.needs, ...strip.working].reduce((a, r) => a + r.cost, 0)
+    const bit = (n: number, one: string, many = one) => `<span class="it">${n} ${n === 1 ? one : many}</span>`
+    this.pjEl.innerHTML = `${st ? bit(st.projects.length, 'project', 'projects') : ''}${strip.needs.length ? `<span class="it need">${icon('bell', 14)}${strip.needs.length} need${strip.needs.length === 1 ? 's' : ''} you</span>` : ''}${bit(strip.working.length, 'agent working', 'agents working')}<span class="it" title="Cost so far of the work running now">Running now <b class="tab">${spent < 0.005 ? '<$0.01' : '$' + spent.toFixed(2)}</b></span>`
+  }
+
+  private baseExt(): Extension[] { return [vim(), basicSetup, urusTheme, flashExt, tildes] }
 
   // netrw tab: empty read-only doc. List keys run before Vim; ":" "/" and "gt" still reach it.
   private netrwExt(): Extension[] {
@@ -451,6 +617,7 @@ export class View implements EditorHost, NavHost {
       })),
       ...this.baseExt(),
       EditorState.readOnly.of(true),
+      EditorView.editorAttributes.of({ class: 'strip' }), // CodeMirror rewrites the class list on focus changes, so a toggled class would be lost
     ]
   }
 
@@ -511,6 +678,17 @@ export class View implements EditorHost, NavHost {
       this.setMode(m.key, m.label)
       this.render()
     })
+  }
+
+  // arrow keys move along the view tabs and open the one they land on
+  private tabKeys(e: KeyboardEvent): void {
+    const order = ['home', 'editor', 'db'] as const
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!d) return
+    e.preventDefault()
+    const to = order[(order.indexOf(this.viewName) + d + 3) % 3]
+    this.setView(to)
+    this.navTabs[to].focus()
   }
 
   private setMode(key: ModeKey, label: string): void {
@@ -608,7 +786,6 @@ export class View implements EditorHost, NavHost {
     this.tabsEl.append(plus)
 
     const netrw = active?.kind === 'netrw'
-    this.view.dom.classList.toggle('strip', netrw)
     this.netrwEl.hidden = !netrw
     if (!netrw) this.nprompt.hidden = true
     if (netrw) this.renderNetrw(active)
@@ -621,15 +798,19 @@ export class View implements EditorHost, NavHost {
     if (active) {
       const head = this.view.state.selection.main.head
       const line = this.view.state.doc.lineAt(head)
-      this.posEl.textContent = netrw ? `${active.sel + 1}` : `${line.number}:${head - line.from + 1}`
+      this.posEl.textContent = netrw ? `Entry ${active.sel + 1}` : `Ln ${line.number}, Col ${head - line.from + 1}`
       this.pathEl.replaceChildren()
-      const nm = document.createElement('b')
-      nm.className = 'nm'
       const shown = (p: string): string => displayPath(p, { project: this.app.workspace })
-      nm.textContent = netrw ? `netrw / ${shown(active.dir)}` : active.path ? shown(active.path) : '[No Name]'
-      nm.title = netrw ? active.dir : active.path ?? ''
-      this.pathEl.append(nm)
-      if (active.dirty) this.pathEl.insertAdjacentHTML('beforeend', '<span class="mod" title="Unsaved changes"></span><span class="unsaved">unsaved</span>')
+      const full = netrw ? active.dir : active.path ?? ''
+      const cut = (p: string): string[] => p.split(/[\\/]/)
+      const segs = (netrw ? ['netrw', ...cut(shown(active.dir))] : active.path ? cut(shown(active.path)) : ['[No Name]']).filter(Boolean)
+      const nav = document.createElement('span')
+      nav.className = 'crumb'
+      nav.title = full
+      nav.innerHTML = segs.map((x, i) => `${i ? '<span class="sep" aria-hidden="true">/</span>' : ''}<span${i === segs.length - 1 ? ' class="nm"' : ''}></span>`).join('')
+      nav.querySelectorAll('span:not(.sep)').forEach((el, i) => { el.textContent = segs[i] })
+      this.pathEl.append(nav)
+      if (active.dirty) this.pathEl.insertAdjacentHTML('beforeend', '<span class="mod" title="Unsaved changes"></span><span class="unsaved">Unsaved</span>')
       this.view.dom.hidden = false
       this.empty.remove()
     } else {

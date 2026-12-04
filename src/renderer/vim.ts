@@ -9,6 +9,7 @@ export interface NavHost {
   toggleTree(): void
   openPicker(): void
   openTerminal(): void
+  openHelp(): void
   toggleTerminal(): void
   inSql(cm: any): boolean // the Vim instance is the Databases SQL editor
   runSelection(): boolean // sends the selected lines; false when nothing was sendable
@@ -44,6 +45,8 @@ export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
   ex('Explore', 'Ex', (arg) => app.explore(arg))
   ex('Lexplore', 'Lex', () => nav.toggleTree())
   ex('terminal', 'term', () => nav.openTerminal())
+  ex('help', 'h', () => nav.openHelp(), true)
+  ex('keys', 'keys', () => nav.openHelp(), true)
   // replaces the library's :set; shortcut: other options go straight to Vim.setOption (name, noname, name=val)
   ex('set', 'se', (arg) => {
     const r = parseSet(arg)

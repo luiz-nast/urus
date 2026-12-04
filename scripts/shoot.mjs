@@ -43,7 +43,7 @@ const type = (page, text) => page.keyboard.type(text, { delay: 8 })
 const press = (page, k) => page.keyboard.press(k)
 const chord = async (page, mod, k) => { await page.keyboard.down(mod); await page.keyboard.press(k); await page.keyboard.up(mod) }
 const settle = (page, ms = 250) => page.evaluate((m) => new Promise((r) => setTimeout(r, m)), ms)
-async function setTheme(page, t) { await click(page, t === 'light' ? '#th-light' : '#th-dark'); await settle(page, 150) }
+async function setTheme(page, t) { const cur = await page.evaluate(() => document.documentElement.dataset.theme); if (cur !== t) await click(page, '#themebtn'); await settle(page, 150) }
 
 async function shot(page, name, theme, shows) {
   await settle(page, 200)
@@ -104,7 +104,7 @@ screen('editor-visual', async ({ app, theme }) => {
   const p = app.home
   await press(p, 'g'); await press(p, 'g'); for (let i = 0; i < 5; i++) await press(p, 'j')
   await press(p, 'V'); for (let i = 0; i < 5; i++) await press(p, 'j')
-  await p.waitForFunction(() => document.querySelector('.pill .lb')?.textContent.toLowerCase().includes('visual'), { timeout: 4000 })
+  await p.waitForFunction(() => document.querySelector('.modepill .lb')?.textContent.toLowerCase().includes('visual'), { timeout: 4000 })
   await shot(p, 'editor-visual', theme, 'Visual line mode with 6 lines selected; status pill in Visual colour')
   await press(p, 'Escape')
 })
@@ -130,6 +130,28 @@ screen('picker', async ({ app, theme }) => {
   await shot(p, 'picker', theme, 'Go-to-file picker (Ctrl-O) with query "ord" and file preview')
   await press(p, 'Escape')
 })
+screen('editor-whichkey', async ({ app, theme }) => {
+  const p = app.home
+  await click(p, '.cm-content'); await press(p, 'Escape'); await press(p, 'g')
+  await waitFor(p, '.whichkey')
+  await shot(p, 'editor-whichkey', theme, 'Which-key popover after g in Normal mode, key hints in the status bar')
+  await press(p, 'Escape')
+})
+screen('palette', async ({ app, theme }) => {
+  const p = app.home
+  await click(p, '.cm-content'); await press(p, 'Escape')
+  await chord(p, 'Control', 'k'); await waitFor(p, '.pal input')
+  await shot(p, 'palette', theme, 'Command palette (Ctrl-K) in the Editor, empty query: what applies here')
+  await type(p, 'go'); await settle(p, 200)
+  await shot(p, 'palette-query', theme, 'Palette with query "go": matches first, then rows that do not apply with the reason')
+  await press(p, 'Escape')
+})
+screen('help', async ({ app, theme }) => {
+  const p = app.home
+  await press(p, 'F1'); await waitFor(p, '.hp-gs')
+  await shot(p, 'help', theme, 'Shortcut sheet (F1) in the Editor: this view first, then everywhere')
+  await press(p, 'Escape')
+})
 screen('databases', async ({ app, theme }) => {
   const p = app.home
   await click(p, '#nav-db'); await waitFor(p, '#db-new')
@@ -145,6 +167,9 @@ screen('databases', async ({ app, theme }) => {
   await waitFor(p, '#gridsc td', 15000)
   await press(p, 'Escape'); await press(p, '0') // scroll the long query back to its start
   await shot(p, 'databases', theme, 'Databases: DuckDB connection, schema tree, SQL editor and a result grid with list, struct and histogram cells')
+  await p.focus('th[data-sort="2"]'); await press(p, 'p'); await waitFor(p, '#prof .stats')
+  await shot(p, 'databases-profile', theme, 'Databases with the column profile panel open on revenue (press p on a header)')
+  await press(p, 'Escape')
 })
 
 // House kit (the kit sheet opens through a window event; see src/renderer/kitdemo.ts) ----
