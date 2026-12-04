@@ -3,3 +3,7 @@ out/
 dist/
 .superpowers/
 .shots/
+.tmpux/
+.tmpjudge/
+docs/design/**/shots/
+docs/design/round-3/team-c/review/

@@ -1,0 +1,28 @@
+
+> urus@0.1.0 build
+> electron-vite build
+
+[36mvite v8.4.0 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 34 modules transformed.
+rendering chunks...
+out/main/index.js  145.61 kB
+
+[32m✓ built in 73ms[39m
+[36mvite v8.4.0 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+out/preload/index.js  5.60 kB
+
+[32m✓ built in 16ms[39m
+[36mvite v8.4.0 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 73 modules transformed.
+rendering chunks...
+out/renderer/index.html                     0.49 kB
+out/renderer/assets/index-WWMh0_3J.css     81.16 kB
+out/renderer/assets/index-qdT89oxM.js   2,101.25 kB
+
+[32m✓ built in 242ms[39m
+closed
