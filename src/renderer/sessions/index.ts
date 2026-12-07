@@ -196,7 +196,11 @@ export class SessionsView {
     chip.setAttribute('aria-label', `${n} need you`)
     const snap = s.snap
     const budget = s.settings?.projectBudget ?? s.settings?.budgetDefault ?? 0
-    this.q('#sx-spend').innerHTML = snap
+    const u = snap?.usage
+    const age = u ? Date.now() - u.at : 0
+    this.q('#sx-spend').innerHTML = u
+      ? `<span title="Read from the Claude app. Cost in dollars today: ${esc(money(snap!.spent))}">Week ${Math.round(u.week)}% used${u.session !== null ? ` · 5 h ${Math.round(u.session)}%` : ''}${age > 3_600_000 ? ` <span class="dim">(${age > 86_400_000 ? `${Math.floor(age / 86_400_000)} d` : `${Math.floor(age / 3_600_000)} h`} ago)</span>` : ''}</span><span class="k-meter${u.week > 80 ? ' warm' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(u.week)}" aria-label="Share of the weekly Claude plan the account has used"><i style="width:${Math.min(100, Math.round(u.week))}%"></i></span>`
+      : snap
       ? `<span>Spent ${esc(money(snap.spent))}${budget ? ` of ${esc(money(budget))}` : ' today'}</span>${budget ? `<span class="k-meter${snap.spent / budget > 0.8 ? ' warm' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${snap.spent.toFixed(2)}" aria-label="Spent today against the project budget"><i style="width:${Math.min(100, Math.round((snap.spent / budget) * 100))}%"></i></span>` : ''}`
       : ''
     this.paintTrust()

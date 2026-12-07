@@ -308,6 +308,9 @@ export class SessionManager {
     this.asks.denyWhere((a) => a.slug === slug, 'The project window was closed. Ask again from an open window.')
   }
 
+  // The project is going away: its Claude processes must end, they keep its folder open.
+  closeProject(slug: string): void { for (const l of [...this.live.values()]) if (l.slug === slug) this.closeLive(l) }
+
   closeAll(): void { for (const l of [...this.live.values()]) this.closeLive(l) }
 
   // ---- permission asks ----

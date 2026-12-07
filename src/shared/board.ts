@@ -457,7 +457,10 @@ export interface BoardSnap {
   commits: boolean // false: the project has no commit yet, the first run asks for one
   trusted: boolean
   spent: number // dollars spent today
+  usage: PlanUsage | null // how much of the Claude plan the account has used; null when the Claude app left no reading
 }
+/** Percent of the plan used, as the Claude desktop app last wrote it. */
+export interface PlanUsage { week: number; session: number | null; at: number }
 export type BoardAct =
   | { a: 'approve'; ids: string[] }
   | { a: 'discard'; task?: string } // the plan nobody approved: one task's, or every task's

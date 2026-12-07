@@ -32,6 +32,7 @@ import { detectChecks, defaultCheck } from '../shared/checks'
 import { answerAsk, approvePlan, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, setCheck, setSession, taskOfSession } from '../shared/tasks'
 import { brainOpening, findingLines, midnight } from '../shared/sessions'
 import { buildSnap } from './board/snap'
+import { readPlanUsage } from './claude/usage'
 import { readDemo } from './board/demo'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
 import { approve, find as findCard, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
@@ -201,9 +202,14 @@ if (!app.requestSingleInstanceLock({ paths })) {
   ipcMain.handle('projectDelete', async (_e, slug: unknown) => {
     if (!validSlug(slug)) return { kind: 'error', message: 'Invalid project name' }
     if (registry.projectSlugs().includes(slug)) return { kind: 'error', message: 'Close the window of this project first, then delete it.' }
-    const r = await projects.deleteProject(slug, (p) => shell.trashItem(p))
-    if (r.kind === 'ok') dropProject(slug)
-    return r
+    // an idle Claude process or the runner of this project keeps its folder open, and Windows then refuses to move it
+    claude.closeProject(slug)
+    dropProject(slug)
+    return projects.deleteProject(slug, async (p) => {
+      for (let i = 0; ; i++) {
+        try { return await shell.trashItem(p) } catch (e) { if (i === 5) throw e; await new Promise((r) => setTimeout(r, 500)) } // the process needs a moment to let go
+      }
+    })
   })
   ipcMain.handle('projectOpen', (_e, slug: unknown) => {
     if (!validSlug(slug)) return false
@@ -353,7 +359,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
       cardCap: readCardBudget(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
       commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
-      chatSpent: claude.spentSince(slug, midnight()), files: st.files, claudeMd: st.md, demo: app.isPackaged ? null : readDemo(dir), // the demo overlay is a screenshot tool: never in a packaged build
+      chatSpent: claude.spentSince(slug, midnight()), usage: readPlanUsage(), files: st.files, claudeMd: st.md, demo: app.isPackaged ? null : readDemo(dir), // the demo overlay is a screenshot tool: never in a packaged build
     })
   }
   // pushes are debounced: a worker's tool use can fire many changes a second

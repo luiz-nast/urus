@@ -1,7 +1,7 @@
 // What main sends a project window: the board plus everything the Sessions screens need, derived in one place.
 // Pure: the caller reads files and git and passes the results in.
 import { loopNumbers } from '../../shared/tasks'
-import type { AskDto, Board, BoardSnap } from '../../shared/board'
+import type { AskDto, Board, BoardSnap, PlanUsage } from '../../shared/board'
 import { detectChecks } from '../../shared/checks'
 import type { Autonomy, ReviewPolicy } from '../../shared/review'
 import { buildViews, claudeMdView, spentToday } from '../../shared/sessions'
@@ -25,6 +25,7 @@ export interface SnapInput {
   claudeMd: string | null
   demo: DemoLive | null // test-only, see demo.ts
   chatSpent?: number // dollars of chats today (Ask and task brains)
+  usage?: PlanUsage | null
   now?: number
 }
 
@@ -38,6 +39,6 @@ export function buildSnap(i: SnapInput): BoardSnap {
     tasks: i.board.tasks, loop: loopNumbers(b), cards, molds: i.board.molds, suggestions: i.board.suggestions, asks, corrupt: i.corrupt,
     running: d?.running ?? i.running, queued: i.queued, cardCap: i.cardCap, parallel: i.parallel, reviewer: i.reviewer, autonomy: i.autonomy,
     views, needs, reviewing: d ? d.reviewing : i.reviewing, checks: detectChecks(i.files), claudeMd: claudeMdView(i.claudeMd, i.board.tasks),
-    commits: i.commits, trusted: i.trusted, spent: spentToday(b, i.now, i.chatSpent),
+    commits: i.commits, trusted: i.trusted, spent: spentToday(b, i.now, i.chatSpent), usage: i.usage ?? null,
   }
 }

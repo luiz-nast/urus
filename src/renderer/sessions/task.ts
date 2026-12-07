@@ -29,6 +29,8 @@ interface SB { step: string; note: string; dirty: boolean; learnOn: boolean; lea
 export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   const el = ctx.el
   const store = ctx.store
+  let stopped = false // the shaping section shows "the brain stopped"
+  const noCommit = (c: { reason?: string }): boolean => /no git commit yet/.test(c.reason ?? '')
   const S = {
     off: new Set<string>(), // plan steps the owner unticked
     peek: new Set<string>(), // step ids whose Peek is open
@@ -139,8 +141,18 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
         <div class="pf">${c.check ? `<span class="pl">Passes when</span><span class="pw">${esc(passText(c.check.command))}</span><code>${esc(c.check.command)}</code>` : `${checkChip('none')}<span>No check, you are the test suite.</span><button type="button" class="k-btn sm" data-do="addcheck" data-id="${esc(c.id)}" data-fk="ac-${esc(c.id)}" aria-expanded="${S.addCheck === c.id}">Add a check</button>`}</div>
         ${S.addCheck === c.id ? chooser(c) : ''}</div></li>`).join('')}</ol></section>`
   }
+  // the brain is not replying and left no plan and no question: it stopped (login expired, an error, or it only talked)
+  function brainStop(): string | null {
+    const s = store.threads.get(T()?.sessionId ?? '')
+    if (!s || s.state.running || !s.state.items.some((it) => it.k !== 'user')) return null
+    const it = [...s.state.items].reverse().find((x) => (x.k === 'text' || x.k === 'notice' || (x.k === 'result' && !x.ok)) && x.text)
+    return it && 'text' in it ? it.text : ''
+  }
   function shapingHTML(): string {
     const v = V()!
+    const why = brainStop()
+    stopped = why !== null
+    if (why !== null) return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plan"><div class="hd">${face('brain', 'idle', 30, false)}<h2>The brain stopped without a plan</h2></div>${why ? `<p class="why err">${esc(cut(why, 300))}</p>` : ''}<p class="dim">${/authenticat|OAuth|log ?in/i.test(why) ? 'Your Claude login expired. Run claude in a terminal and sign in again, then try again.' : 'Try again, or tell it below what you want.'}</p><div class="acts"><button type="button" class="k-btn pri" data-do="replan" data-fk="replan">Try again</button></div></section>`
     return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plan"><div class="hd">${face('brain', 'working', 30, false)}<h2>The brain is writing a plan</h2></div><p class="dim">${esc(v.now || 'It reads your project. Nothing in it changes yet.')}</p></section>`
   }
   function planSumHTML(): string {
@@ -178,7 +190,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
         ${ask ? permHTML(c, ask) : ''}
         <div class="acts">${c.status !== 'ready' && c.status !== 'inbox' ? `<button type="button" class="k-btn sm" data-do="peek" data-id="${esc(c.id)}" data-fk="pk-${esc(c.id)}" aria-expanded="${isOpen}">${ic('eye', 14)}Peek${doing ? kbd('p') : ''}</button>` : ''}
           ${doing ? `<button type="button" class="k-btn sm ghost" data-do="stop" data-id="${esc(c.id)}" data-fk="st-${esc(c.id)}">${ic('stop', 14)}Stop${kbd('s')}</button><span class="dim">Stopping ends this try. You can retry the step after.</span><span class="tk-hint" role="status" hidden></span>` : ''}
-          ${c.status === 'failed' || c.status === 'blocked' ? `<button type="button" class="k-btn sm" data-do="retry" data-id="${esc(c.id)}" data-fk="rt-${esc(c.id)}">Retry this step</button>` : ''}</div>
+          ${c.status === 'failed' || c.status === 'blocked' ? `<button type="button" class="k-btn sm${noCommit(c) ? ' pri' : ''}" data-do="${noCommit(c) ? 'initgit' : 'retry'}" data-id="${esc(c.id)}" data-fk="rt-${esc(c.id)}">${noCommit(c) ? 'Make the first commit and retry' : 'Retry this step'}</button>` : ''}</div>
         ${isOpen ? peekHTML(c) : ''}</div></li>`
   }
   function stepsHTML(): string {
@@ -509,6 +521,8 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       case 'peek': if (S.peek.has(d.id!)) S.peek.delete(d.id!); else S.peek.add(d.id!); paint(); break
       case 'stop': void ctx.act({ a: 'stop', id: d.id! }); break
       case 'retry': void ctx.act({ a: 'retry', id: d.id! }); break
+      case 'initgit': void ctx.act({ a: 'initGit' }).then(() => ctx.act({ a: 'retry', id: d.id! })); break
+      case 'replan': void store.send(T()!.sessionId, 'Try again: read the code, then write the plan.'); break
       case 'ask': void store.answer(d.ask!, d.ans as 'allow' | 'always' | 'deny'); break
       case 'open': ctx.openFile(d.file!, d.line && d.line !== '0' ? Number(d.line) : undefined); break
       case 'accept': if (b.dataset.armed !== '1') arm(b, `${reviewState().all ? 'Merging into main cannot be undone here.' : 'Accepts this step now.'} Press again to go on, Esc cancels.`, mergeLabel()); else { disarm(); void acceptAll() } break
@@ -577,7 +591,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
 
   return {
     update(why, tid) {
-      if (why === 'thread') { th?.update(tid); return }
+      if (why === 'thread') { th?.update(tid); if (kindOf() === 'shaping' && (brainStop() !== null) !== stopped) paint(); return }
       if (why === 'molds' || why === 'settings') return
       paint()
       const st = store.sel.step
