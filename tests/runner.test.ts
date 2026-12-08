@@ -81,7 +81,7 @@ test('a permission request moves the card to Needs you and back to Doing once an
   h.asks[0].res({ behavior: 'allow' })
   await h.idle()
   expect(h.svc.board.cards[0].status).toBe('review')
-  expect(h.svc.board.cards[0].history.map((x) => x.status)).toEqual(['inbox', 'ready', 'doing', 'needs', 'doing', 'review'])
+  expect(h.svc.board.cards[0].history.filter((x) => x.from !== 'brain').map((x) => x.status)).toEqual(['inbox', 'ready', 'doing', 'needs', 'doing', 'review'])
 })
 
 test('read-only tools inside the project never ask; outside it, they do', async () => {
@@ -114,7 +114,7 @@ test('two asks at once keep the card in Needs you until both are answered', asyn
   expect(h.svc.board.cards[0].status).toBe('needs')
   h.asks[1].res({ behavior: 'allow' })
   await h.idle()
-  expect(h.svc.board.cards[0].history.map((x) => x.status)).toEqual(['inbox', 'ready', 'doing', 'needs', 'needs', 'doing', 'review'])
+  expect(h.svc.board.cards[0].history.filter((x) => x.from !== 'brain').map((x) => x.status)).toEqual(['inbox', 'ready', 'doing', 'needs', 'needs', 'doing', 'review'])
 })
 
 test('budget exhaustion and a missing agent fail the card with a reason', async () => {
@@ -254,4 +254,20 @@ test('the worker is asked for What changed and Why, the runner stores both, and 
   expect(h.calls[0].prompt).toContain('What changed')
   expect(h.svc.board.cards[0]).toMatchObject({ status: 'review', changed: 'The button is blue.', why: 'The brand asks for it.' })
   expect(reviewed).toEqual(['C-1:review'])
+})
+
+test('a fresh start writes the brain recado, a resume does not, and the prompt carries the handover', async () => {
+  const h = harness({ 'C-1': [result({ result: 'Did the first slice' })], 'C-2': [result()] })
+  h.add('First'); h.add('Second')
+  h.svc.mutate((b) => { b.tasks[0].summary = 'The plan of everything' })
+  h.runner.kick()
+  await h.idle()
+  const says = (i: number) => h.svc.board.cards[i].history.filter((e) => e.from === 'brain' && e.to === 'builder')
+  expect(says(0)).toHaveLength(1)
+  expect(says(0)[0].note).toBe('Fatia 1: First.')
+  h.svc.mutate((b) => { sendBack(b, 'C-1', 'again') })
+  h.runner.kick()
+  await h.idle()
+  expect(says(0)).toHaveLength(1)
+  expect(h.calls.find((c) => c.prompt.includes('C-2'))?.prompt).toMatch(/The plan of everything[\s\S]*"First"/)
 })

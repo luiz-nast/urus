@@ -247,7 +247,7 @@ function seedRecipe(projectsRoot) {
     return {
       id, title, goal: title, acceptance: [], status, agent: 'builder', model: '', dependsOn: [], files: [], evidence: [], costUsd: o.cost ?? 0.1, createdBy: 'orchestrator', taskId: `T-${taskN}`,
       check: o.check === undefined ? chk(status === 'done' || status === 'review' ? true : null) : o.check, sendBacks: [], proposed: o.proposed ?? false, now: o.now ?? '', reason: '', summary: '', changed: '', why: '', findings: [], notes: [],
-      sendBack: '', diff: o.diff ?? '', started: 0, history: [{ at: at(60), status: 'inbox', note: 'Proposed by the brain' }], created: at(60), updated: at(10),
+      sendBack: '', diff: o.diff ?? '', started: 0, history: o.history ?? [{ at: at(60), status: 'inbox', note: 'Proposed by the brain' }], created: at(60), updated: at(10),
     }
   }
   const tasks = []
@@ -256,7 +256,7 @@ function seedRecipe(projectsRoot) {
   const add = (t, cs) => { tasks.push(t); cards.push(...cs); if (t.worktree) demo.worktrees.push(t.id) }
   const doing = (c, now) => { demo.cards[c.id] = { status: 'doing', now, started: at(2), costUsd: 0.12, reason: '' } }
   // T-21 Busca por ingrediente: slice 2 of 3 running
-  const c21 = [card(21, 'Buscar por um ingrediente', 'done'), card(21, 'Buscar com 2 ingredientes', 'ready', { diff: ' src/search/Chips.tsx     | 27 ++++++++++++++++++++++++---\n src/search/useSearch.ts  | 47 ++++++++++++++++++++++++++++++++++-------\n src/search/search.test.ts | 18 ++++++++++++++++\n 3 files changed, 82 insertions(+), 10 deletions(-)' }), card(21, 'Mostrar sugestão se a lista vier vazia', 'ready', { check: null })]
+  const c21 = [card(21, 'Buscar por um ingrediente', 'done', { history: [{ at: at(50), status: 'inbox', note: 'Proposed by the brain' }, { at: at(49), status: 'inbox', note: 'Fatia 1: Buscar por um ingrediente.', from: 'brain', to: 'builder' }, { at: at(30), status: 'review', note: 'Terminei: o campo de busca filtra a lista pelo ingrediente.', from: 'builder', to: 'reviewer' }, { at: at(28), status: 'review', note: 'Li a diff. Nada a apontar.', from: 'reviewer', to: 'builder' }, { at: at(27), status: 'done', note: 'Accepted' }] }), card(21, 'Buscar com 2 ingredientes', 'ready', { history: [{ at: at(50), status: 'inbox', note: 'Proposed by the brain' }, { at: at(3), status: 'doing', note: 'Worker started' }, { at: at(3), status: 'doing', note: 'Fatia 2: Buscar com 2 ingredientes. Os chips combinam em E.', from: 'brain', to: 'builder' }], diff: ' src/search/Chips.tsx     | 27 ++++++++++++++++++++++++---\n src/search/useSearch.ts  | 47 ++++++++++++++++++++++++++++++++++-------\n src/search/search.test.ts | 18 ++++++++++++++++\n 3 files changed, 82 insertions(+), 10 deletions(-)' }), card(21, 'Mostrar sugestão se a lista vier vazia', 'ready', { check: null })]
   add(task(21, 'Busca por ingrediente', { wt: true, updated: at(1) }), c21)
   doing(c21[1], 'O builder escreve a busca com 2 ingredientes.')
   demo.running = c21[1].id

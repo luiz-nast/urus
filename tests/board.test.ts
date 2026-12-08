@@ -164,6 +164,22 @@ describe('events to card state', () => {
   })
 })
 
+describe('recados (say)', () => {
+  test('say, review and findings leave recados in the history, and they survive a save', () => {
+    const b = emptyBoard()
+    addCard(b, { title: 'a', goal: 'a' }, 'orchestrator'); approve(b, ['C-1'])
+    applyEvent(b, 'C-1', { t: 'start' })
+    applyEvent(b, 'C-1', { t: 'say', from: 'brain', to: 'builder', text: 'Fatia 1: a.' })
+    applyEvent(b, 'C-1', { t: 'review', evidence: [], summary: 'Mudei a busca.\nDetalhe.' })
+    applyEvent(b, 'C-1', { t: 'findings', findings: [{ file: 'x.ts', line: 1, summary: 'Falta teste', severity: 'medium' }], usd: 0 })
+    applyEvent(b, 'C-1', { t: 'findings', findings: [], usd: 0 })
+    const says = b.cards[0].history.filter((h) => h.from).map((h) => `${h.from}>${h.to}: ${h.note}`)
+    expect(says).toEqual(['brain>builder: Fatia 1: a.', 'builder>reviewer: Terminei: Mudei a busca. Detalhe.', 'reviewer>builder: Um ponto: Falta teste', 'reviewer>builder: Li a diff. Nada a apontar.'])
+    const r = parseBoard(JSON.stringify(b))
+    expect(r.ok && r.board.cards[0].history.filter((h) => h.from).length).toBe(4)
+  })
+})
+
 describe('schema check and strip', () => {
   test('parseBoard accepts what it wrote and refuses anything else', () => {
     const b = two()

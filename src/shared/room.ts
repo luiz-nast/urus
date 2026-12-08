@@ -24,8 +24,9 @@ const TAG: Record<Pip, string> = { ok: 'feita', run: 'agora', todo: 'depois' }
 const FUTURE: [string, Pip][] = [['Ler o código', 'run'], ['Plano em fatias', 'todo'], ['Primeira fatia', 'todo']]
 
 /** What a history entry of a slice says to the room. English notes of the board are not shown: the status says it. */
-export function msgOf(c: Pick<Card, 'title'>, e: { at: number; status: string; note: string }, n: number): Omit<Msg, 'hl'> | null {
+export function msgOf(c: Pick<Card, 'title'>, e: { at: number; status: string; note: string; from?: Speaker; to?: Speaker }, n: number): Omit<Msg, 'hl'> | null {
   const m = (from: Speaker, to: Speaker | 'all', text: string): Omit<Msg, 'hl'> => ({ at: e.at, from, to, text })
+  if (e.from && e.to) return m(e.from, e.to, e.note) // a real recado
   switch (e.status) {
     case 'inbox': return /by you/.test(e.note) ? m('you', 'brain', c.title) : m('brain', 'builder', `Fatia ${n}: ${c.title}.`)
     case 'ready': return m('brain', 'builder', `Fatia ${n} liberada: ${c.title}.`)
@@ -59,10 +60,10 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const shaping = v.stage === 'shaping'
   const mine = v.steps.map((st) => s.cards.find((c) => c.id === st.id)).filter((c): c is Card => !!c)
   const mural = mine
-    .flatMap((c, i) => c.history.map((e, k) => ({ m: msgOf(c, e, i + 1), at: e.at, k: i * 1000 + k })))
+    .flatMap((c, i) => c.history.filter((e) => e.from || !['inbox', 'ready', 'doing'].includes(e.status) || /by you/.test(e.note) || !c.history.some((h) => h.from === 'brain')).map((e, k) => ({ m: msgOf(c, e, i + 1), at: e.at, k: i * 1000 + k })))
     .filter((x): x is { m: Omit<Msg, 'hl'>; at: number; k: number } => !!x.m)
     .sort((a, b) => b.at - a.at || b.k - a.k)
-    .slice(0, 5)
+    .slice(0, 4)
     .map((x, i) => ({ ...x.m, hl: i === 0 }))
   if (!mural.length && t.brief) mural.push({ at: t.created, from: 'you', to: 'brain', text: oneLine(t.brief), hl: true }) // still planning: the brief is the first thing said
 
@@ -130,7 +131,7 @@ export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
     : [{ text: cur >= 0 ? `fatia ${cur + 1} de ${r.pips.length}` : seat.line }, ...(model ? [{ text: model }] : []), ...(working && v.running && card?.started ? [{ text: 'de trabalho', since: card.started }] : []), ...(card?.costUsd ? [{ text: money(card.costUsd) }] : [])]
   const last = r.mural.find((m) => m.from === agent || m.to === agent) ?? null
   const files = card && agent !== 'brain' ? statFiles(card.diff).map((f) => ({ ...f, note: working ? 'editando' : 'editado' })) : agent === 'brain' ? [{ path: 'plano da sala', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'fatia') : 'ainda não' }, { path: 'pronto quando', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'linha') : 'ainda não' }] : []
-  const log = agent === 'builder' && card ? card.history.filter((e) => LOG[e.status]).map((e) => ({ at: e.at, text: LOG[e.status] })) : r.mural.filter((m) => m.from === agent).reverse().map((m) => ({ at: m.at, text: m.text }))
+  const log = agent === 'builder' && card ? card.history.filter((e) => LOG[e.status] && (!e.from || e.from === 'builder')).map((e) => ({ at: e.at, text: LOG[e.status] })) : r.mural.filter((m) => m.from === agent).reverse().map((m) => ({ at: m.at, text: m.text }))
   const stuck = v.needs.some((n) => n.kind === 'permission')
   return {
     id, title: r.title, branch: r.branch, agent, name: seat.name, state: seat.state, line: seat.line,

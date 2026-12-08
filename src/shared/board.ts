@@ -5,7 +5,7 @@ import { toolSummary } from './chat'
 import type { NeedItem, LoopNumbers, Stage } from './tasks'
 import type { DetectedCheck } from './checks'
 import type { ClaudeMdView, TaskView } from './sessions'
-import { parseFindings, parseExplain, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
+import { parseFindings, parseExplain, SEVERITIES, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
 
 export const STATUSES = ['inbox', 'ready', 'doing', 'needs', 'review', 'done', 'blocked', 'failed'] as const
 export type Status = (typeof STATUSES)[number]
@@ -14,7 +14,10 @@ export const STATUS_LABEL: Record<Status, string> = { inbox: 'Inbox', ready: 'Re
 export interface Evidence { command: string; output: string; ok: boolean; at: number }
 // The pass/fail command of a step. Urus runs it after the worker stops; ok is null until it has run.
 export interface Check { command: string; output: string; ok: boolean | null; at: number }
-export interface Entry { at: number; status: Status; note: string }
+// a history entry with from/to is a recado (say): the note is what was said, between two seats of the room
+export const SAY_WHO = ['brain', 'builder', 'reviewer', 'you'] as const
+export type SayWho = (typeof SAY_WHO)[number]
+export interface Entry { at: number; status: Status; note: string; from?: SayWho; to?: SayWho }
 export interface Card {
   id: string
   title: string
@@ -108,6 +111,7 @@ export const canMove = (from: Status, to: Status): boolean => MOVES[from].includ
 export class BoardError extends Error {}
 const now = () => Date.now()
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+const oneLineOf = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 export function find(b: Board, id: string): Card {
   const c = b.cards.find((x) => x.id === id)
@@ -215,6 +219,7 @@ export type BoardEvent =
   | { t: 'diff'; text: string }
   | { t: 'check'; ok: boolean; output: string } // Urus ran the step's check
   | { t: 'findings'; findings: Finding[]; usd: number } // the reviewer finished; its cost adds to the card's
+  | { t: 'say'; from: SayWho; to: SayWho; text: string } // a hand-over between two seats of the room, kept in the history
 
 export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Card {
   const c = find(b, id)
@@ -237,13 +242,20 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
     case 'file': if (!c.files.includes(e.path) && c.files.length < 200) c.files.push(e.path); break
     case 'cost': c.costUsd = Math.max(c.costUsd, Math.round(e.usd * 1e6) / 1e6); break
     case 'review':
-      if (c.status === 'doing') { put(c, 'review', 'Agent finished, evidence attached', at); if (e.evidence.length) c.evidence = e.evidence.slice(-5); c.summary = cut(e.summary, 4000); Object.assign(c, parseExplain(e.summary)); c.now = ''; c.started = 0 }
+      if (c.status === 'doing') { put(c, 'review', 'Agent finished, evidence attached', at); if (e.evidence.length) c.evidence = e.evidence.slice(-5); c.summary = cut(e.summary, 4000); Object.assign(c, parseExplain(e.summary)); c.now = ''; c.started = 0; Object.assign(c.history[c.history.length - 1], { from: 'builder', to: 'reviewer', note: `Terminei${oneLineOf(c.changed || e.summary) ? ': ' + cut(oneLineOf(c.changed || e.summary), 280) : '.'}` }) } // the status entry is also the builder's recado
       break
     case 'fail':
       if (c.status === 'doing' || c.status === 'needs') { put(c, 'failed', e.reason, at); c.reason = cut(e.reason, 500); c.now = ''; c.started = 0 }
       break
     case 'diff': c.diff = cut(e.text, 4000); break
-    case 'findings': if (c.status === 'review') { c.findings = e.findings.slice(0, 8); c.costUsd = Math.round((c.costUsd + e.usd) * 1e6) / 1e6 } break
+    case 'findings':
+      if (c.status === 'review') {
+        c.findings = e.findings.slice(0, 8); c.costUsd = Math.round((c.costUsd + e.usd) * 1e6) / 1e6
+        const n = e.findings.length
+        c.history.push({ at, status: 'review', note: n ? `${n === 1 ? 'Um ponto' : `${n} pontos`}: ${cut(oneLineOf([...e.findings].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity))[0].summary), 160)}` : 'Li a diff. Nada a apontar.', from: 'reviewer', to: 'builder' })
+      }
+      break
+    case 'say': c.history.push({ at, status: c.status, note: cut(e.text, 300), from: e.from, to: e.to }); break
     case 'check': if (c.check) c.check = { ...c.check, ok: e.ok, output: cut(e.output.trim(), 800), at }; break
   }
   c.updated = at
@@ -390,7 +402,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       costUsd: num(raw.costUsd), createdBy: raw.createdBy === 'human' ? 'human' : 'orchestrator', taskId: isStr(raw.taskId) ? raw.taskId : '', check: checkOf(raw.check), sendBacks: strs(raw.sendBacks), proposed: raw.proposed === true,
       now: isStr(raw.now) ? raw.now : '', reason: isStr(raw.reason) ? raw.reason : '', summary: isStr(raw.summary) ? raw.summary : '', changed: isStr(raw.changed) ? raw.changed : '', why: isStr(raw.why) ? raw.why : '', findings: parseFindings(JSON.stringify(raw.findings ?? []), true) ?? [], notes: strs(raw.notes),
       sendBack: isStr(raw.sendBack) ? raw.sendBack : '', diff: isStr(raw.diff) ? raw.diff : '', started: num(raw.started),
-      history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '' })) : [],
+      history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '', ...(SAY_WHO.includes(h.from as SayWho) && SAY_WHO.includes(h.to as SayWho) ? { from: h.from as SayWho, to: h.to as SayWho } : {}) })) : [],
       created: num(raw.created), updated: num(raw.updated),
     })
   }

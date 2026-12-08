@@ -130,6 +130,11 @@ export class ProjectRunner {
     }
   }
 
+  // What a slice in a new process knows besides its own card: the plan of the room and where the last finished slice stopped
+  private handover(card: Card): Handover {
+    const prev = this.d.svc.board.cards.filter((c) => c.taskId === card.taskId && c.id !== card.id && (c.status === 'done' || c.status === 'review') && c.summary).sort((a, b) => b.updated - a.updated)[0]
+    return { plan: this.task(card.taskId)?.summary ?? '', prev: prev ? { title: prev.title, text: prev.changed || prev.summary } : null }
+  }
   private card(id: string): Card | undefined { return this.d.svc.board.cards.find((c) => c.id === id) }
   private task(id: string): Task | undefined { return this.d.svc.board.tasks.find((t) => t.id === id) }
 
@@ -168,6 +173,7 @@ export class ProjectRunner {
       this.ev(id, { t: 'fail', reason: `The budget for this card ($${cap}) is used up.` })
       return
     }
+    if (!resuming) this.ev(id, { t: 'say', from: 'brain', to: 'builder', text: sayText(card, this.d.svc.board.cards.filter((c) => c.taskId === card.taskId).indexOf(card) + 1) }) // before 'start', so the mural reads it first
     this.ev(id, { t: 'start' })
     const run: Run = { id, taskId: card.taskId, q: null, ac: new AbortController(), stopped: false }
     this.runs.set(id, run)
@@ -175,7 +181,7 @@ export class ProjectRunner {
     try {
       const cwd = await this.workdir(card)
       const t = this.task(card.taskId)
-      const prompt = fresh ? freshPrompt(t, card) : resuming ? sendBackPrompt(card.sendBack) : cardPrompt(card)
+      const prompt = fresh ? freshPrompt(t, card) : resuming ? sendBackPrompt(card.sendBack) : cardPrompt(card, this.handover(card))
       await this.rounds(id, run, { cwd, prompt, resumeId, cap })
     } catch (e) {
       this.ev(id, { t: 'fail', reason: run.stopped ? 'Stopped by you.' : errText(e) })
@@ -328,9 +334,16 @@ export function insideProject(cwd: string, input: Record<string, unknown>): bool
   })
 }
 
-export function cardPrompt(c: Card): string {
+export function sayText(c: Pick<Card, 'title' | 'goal'>, n: number): string {
+  const one = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/\.$/, '')
+  const t = one(c.title), g = one(c.goal)
+  return `Fatia ${n}: ${t}.${g && g !== t ? ` ${g}` : ''}`.slice(0, 280)
+}
+export interface Handover { plan: string; prev: { title: string; text: string } | null }
+export function cardPrompt(c: Card, h?: Handover): string {
+  const ctx = `${h?.plan ? `The plan of the room:\n${tail(h.plan, 1500)}\n\n` : ''}${h?.prev ? `The slice before this one ("${h.prev.title}") ended with:\n${tail(h.prev.text, 1000)}\n\n` : ''}`
   const acc = c.acceptance.length ? `\n\nDone when:\n${c.acceptance.map((a) => `- ${a}`).join('\n')}` : ''
-  return `You are working on card ${c.id}: ${c.title}\n\nGoal: ${c.goal}${acc}\n\nWork only on this card, inside this project folder. When you finish, run the checks that prove it (tests, build or the command that shows it works) and end with a short summary of what you did and what the checks showed. ${EXPLAIN_ASK}`
+  return `${ctx}You are working on card ${c.id}: ${c.title}\n\nGoal: ${c.goal}${acc}\n\nWork only on this card, inside this project folder. When you finish, run the checks that prove it (tests, build or the command that shows it works) and end with a short summary of what you did and what the checks showed. ${EXPLAIN_ASK}`
 }
 
 // the step restarts with a new worker: brief, step and both reasons, since it no longer remembers

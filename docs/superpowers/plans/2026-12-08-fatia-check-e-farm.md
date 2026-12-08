@@ -134,6 +134,7 @@ Data: 2026-12-08. Leia inteiro antes de mexer em código.
 
 ## Ainda em aberto (perguntar ao Luiz quando chegar lá)
 
+- **B7 adiado**: recado cérebro→Luiz (a pergunta, Task.ask) precisa de lugar no nível da sala que o buildRoom leia; nenhum passo B8 a B15 o pega ainda. Decidir o passo (B9 é a Review, não a pergunta).
 - **B14**: ele tem plano do ChatGPT para o Codex, ou o Codex fica de fora?
 - **B9**: a porta fechada fica no andar até o fim do dia e depois só na Vitrine. Serve?
 - Depois de cada feature aceita, o cérebro oferece uma fatia opcional de arrumação? (Kent Beck propõe isso.)
