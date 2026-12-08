@@ -9,7 +9,7 @@ import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board
 import type { Item } from '../src/shared/chat'
 import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
 import { buildAndar, nextText } from '../src/shared/andar'
-import { buildRoom, msgOf } from '../src/shared/room'
+import { buildMesa, buildRoom, msgOf, statFiles } from '../src/shared/room'
 import { createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
 
 const money = (n: number) => `$${n.toFixed(2)}`
@@ -337,5 +337,56 @@ describe('a Sala', () => {
   test('a history entry becomes one pt-BR line; the board notes in English are not shown', () => {
     expect(msgOf({ title: 'Chips' }, { at: 1, status: 'doing', note: 'Started' }, 2)).toMatchObject({ from: 'builder', to: 'brain', text: 'Começo a fatia 2.' })
     expect(msgOf({ title: 'Chips' }, { at: 1, status: 'inbox', note: 'Created by you' }, 1)).toMatchObject({ from: 'you', to: 'brain', text: 'Chips' })
+  })
+  test('a Mesa: the builder reads the slice that runs, its files come from the diff stat; a desk the room does not have is null', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Busca', brief: 'b', mode: 'plan' })
+    const c = addCard(b, { title: 'Chips', goal: 'g', taskId: t.id, check: 'npm test' }, 'orchestrator')
+    c.proposed = false; c.status = 'doing'; c.started = 1000; c.diff = ' src/a.ts | 12 ++++++---\n 1 file changed, 6 insertions(+), 3 deletions(-)'
+    t.state = 'open'
+    const m = buildMesa(snapOf(b), t.id, 'builder')!
+    expect(m.files).toEqual([{ path: 'src/a.ts', add: 6, del: 3, note: 'editando' }])
+    expect(m.chips[0].text).toBe('fatia 1 de 1')
+    expect(m.cardId).toBe(c.id)
+    expect(m.canStop && !m.canNote).toBe(true)
+    expect(buildMesa(snapOf(b), t.id, 'reviewer')).not.toBeNull()
+    expect(buildMesa(snapOf(b), 'T-404', 'builder')).toBeNull()
+  })
+  test('the Mesa wall shows the line of the slice that runs; the brain note is off while it replies', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Busca', brief: 'b', mode: 'plan' })
+    const c1 = addCard(b, { title: 'Um', goal: 'g', taskId: t.id, check: 'npm test' }, 'orchestrator')
+    const c2 = addCard(b, { title: 'Dois', goal: 'g', taskId: t.id, check: 'npm test' }, 'orchestrator')
+    for (const c of [c1, c2]) c.proposed = false
+    c1.status = 'done'; c2.status = 'doing'; c2.started = 1000; t.state = 'open'
+    expect(buildMesa(snapOf(b), t.id, 'builder')!.req?.text).toBe('Dois')
+  })
+  test('the brain Mesa counts the lines the brain wrote, not the placeholders; the note needs a session', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Busca', brief: 'b', mode: 'plan' })
+    t.state = 'shaping'; t.sessionId = 's1'
+    const w = buildMesa(snapOf(b), t.id, 'brain')!
+    expect(w.state).toBe('working')
+    expect(w.canNote).toBe(true) // the seat says working because no plan came yet; the Mesa turns the note off only while the thread runs
+    expect(w.files[0].note).toBe('ainda não')
+    expect(w.files[1].note).toBe('ainda não')
+    t.ask = { text: 'Quem lê?', options: ['a', 'b'], n: 1, pick: 0 }
+    const q = buildMesa(snapOf(b), t.id, 'brain')!
+    expect(q.state).toBe('waiting')
+    expect(q.canNote).toBe(true)
+    t.sessionId = ''
+    expect(buildMesa(snapOf(b), t.id, 'brain')!.canNote).toBe(false)
+  })
+  test('Stop goes to the slice that works even when a needs slice comes before it', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Busca', brief: 'b', mode: 'plan' })
+    const c1 = addCard(b, { title: 'Um', goal: 'g', taskId: t.id, check: 'npm test' }, 'orchestrator')
+    const c2 = addCard(b, { title: 'Dois', goal: 'g', taskId: t.id, check: 'npm test' }, 'orchestrator')
+    for (const c of [c1, c2]) c.proposed = false
+    c1.status = 'needs'; c2.status = 'doing'; c2.started = 1000; t.state = 'open'
+    expect(buildMesa(snapOf(b), t.id, 'builder')!.cardId).toBe(c2.id)
+  })
+  test('statFiles drops the summary line', () => {
+    expect(statFiles(' a.ts | 3 +++\n b.ts | 1 -\n 2 files changed')).toMatchObject([{ path: 'a.ts', add: 3, del: 0 }, { path: 'b.ts', add: 0, del: 1 }])
   })
 })

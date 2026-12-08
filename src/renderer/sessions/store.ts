@@ -23,6 +23,7 @@ export interface Selection {
   filter: string // the "/" text filter of the task list
   focus: string // task id of the row that had focus; the Tasks screen puts focus back there after Esc from a task
   step: string // card id the Task view should open on ('' = the current stage)
+  agent: string | null // set with a task: the Mesa of that desk (brain, builder, reviewer) opens inside the Sala
 }
 // what changed: screens redraw only what they show
 export type Why = 'board' | 'rows' | 'thread' | 'route' | 'molds' | 'settings'
@@ -37,7 +38,7 @@ export class SessionsStore {
   molds: MoldDto[] = []
   settings: ClaudeSettingsDto | null = null
   threads = new Map<string, SessionSnap>() // the threads that were opened: brain threads of tasks and Ask chats
-  sel: Selection = { tab: 'tasks', task: null, list: 'list', chip: 'all', filter: '', focus: '', step: '' }
+  sel: Selection = { tab: 'tasks', task: null, list: 'list', chip: 'all', filter: '', focus: '', step: '', agent: null }
   loaded = false // the first board answer is in
   failed: string | null = null // main could not give the board
   live: (msg: string) => void = () => {} // index.ts points this at the aria-live region
@@ -83,6 +84,7 @@ export class SessionsStore {
     const was = this.sel
     this.sel = { ...was, ...patch }
     if (patch.tab && patch.tab !== 'tasks') this.sel.task = null // only Tasks has a Task view
+    if (patch.agent === undefined && (patch.task !== undefined || patch.tab)) this.sel.agent = null // a Mesa lives inside one Sala: leaving or changing it closes the desk
     if (patch.task !== undefined && patch.task !== null) { this.sel.tab = 'tasks'; this.sel.focus = patch.task }
     this.emit('route')
   }

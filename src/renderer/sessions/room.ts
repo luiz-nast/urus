@@ -10,6 +10,7 @@ import { PIP } from './andar'
 import { clock } from './parts'
 
 const NAV = new Set(['h', 'l', 'ArrowLeft', 'ArrowRight'])
+let lastDesk = { id: '', a: '' } // the desk of the Mesa we just left, with its room: the Sala puts focus back on it
 const WORD: Record<Pip, string> = { ok: 'feito', run: 'rodando', todo: 'ainda não' }
 // the three marks of the board, pixel squares with a glyph inside so colour is never alone
 const TK: Record<Pip, string> = {
@@ -17,7 +18,7 @@ const TK: Record<Pip, string> = {
   run: '<rect width="12" height="12" fill="var(--bd-run)"/><rect x="4" y="3" width="2" height="6" fill="#fff"/><rect x="6" y="4" width="2" height="4" fill="#fff"/><rect x="8" y="5" width="1" height="2" fill="#fff"/>',
   todo: '<rect x="1" y="1" width="10" height="10" fill="none" stroke="var(--bd-todo)" stroke-width="2"/>',
 }
-const tk = (p: Pip): string => `<svg class="rm-tk" viewBox="0 0 12 12" role="img" aria-label="${WORD[p]}">${TK[p]}</svg>`
+export const tk = (p: Pip): string => `<svg class="rm-tk" viewBox="0 0 12 12" role="img" aria-label="${WORD[p]}">${TK[p]}</svg>`
 
 function who(s: Speaker, size = 20): string {
   return s === 'you' ? '<span class="rm-you" aria-hidden="true">V</span>' : av(s, 'idle', size, { label: false })
@@ -74,7 +75,7 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
     const t = e.target as HTMLElement
     if (t.closest('[data-do=back]')) { ctx.go({ task: null }); return }
     const d = t.closest<HTMLElement>('.rm-desk')
-    if (d) ctx.toast({ text: 'A mesa abre no próximo passo. Por enquanto a sala conta o que ela faz.' })
+    if (d) { lastDesk = { id, a: d.dataset.a ?? '' }; ctx.go({ task: id, agent: lastDesk.a }) }
   }
   const keydown = (e: KeyboardEvent): void => {
     const d = (e.target as HTMLElement).closest<HTMLElement>('.rm-desk')
@@ -98,7 +99,7 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
       if (n >= 1 && n <= all.length) { all[n - 1].focus(); return true }
       return false
     },
-    focus() { (desks().find((d) => d.querySelector('[data-s=working]')) ?? desks()[0])?.focus({ preventScroll: true }) },
+    focus() { (desks().find((d) => lastDesk.id === id && d.dataset.a === lastDesk.a) ?? desks().find((d) => d.querySelector('[data-s=working]')) ?? desks()[0])?.focus({ preventScroll: true }); lastDesk = { id: '', a: '' } },
     destroy() { el.removeEventListener('click', click); el.removeEventListener('keydown', keydown); el.replaceChildren() },
   }
 }

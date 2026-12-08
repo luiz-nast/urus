@@ -88,7 +88,7 @@ function seedAtlas(projectsRoot) {
   const T = 'npm test'
 
   const task = (n, title, o = {}) => ({
-    id: `T-${n}`, title, brief: o.brief ?? title, mode: o.mode ?? 'plan', state: o.state ?? 'open', sessionId: '',
+    id: `T-${n}`, title, brief: o.brief ?? title, mode: o.mode ?? 'plan', state: o.state ?? 'open', sessionId: o.sessionId ?? '',
     branch: o.wt ? `urus/T-${n}` : '', worktree: o.wt ? wt(`T-${n}`) : '', base: o.wt ? 'main' : '', summary: o.summary ?? '', risks: o.risks ?? [], learned: o.learned ?? [],
     conflict: o.conflict ?? '', conflictFiles: o.conflictFiles ?? [], ask: o.ask ?? null, asked: o.asked ?? 0, deep: o.deep ?? false, assumptions: o.assumptions ?? [], created: o.created ?? at(60), updated: o.updated ?? at(10), accepted: o.accepted ?? 0,
   })
@@ -180,7 +180,7 @@ function seedAtlas(projectsRoot) {
   demo.worktrees.push('T-7')
   // T-13 ready, T-18 shaping (queued)
   add(task(13, 'Rename the session cookie to urus_sid', { created: at(60), updated: at(9) }), [card(13, 'Rename the cookie', 'ready', {}), card(13, 'Accept the old name for a week', 'ready', {})])
-  add(task(18, 'Add rate limits to the public API', { state: 'shaping', created: at(15), updated: at(15) }), [])
+  add(task(18, 'Add rate limits to the public API', { state: 'shaping', sessionId: 'brain-18', created: at(15), updated: at(15) }), [])
   // T-8 merged with a learned line, T-10 parked
   add(task(8, 'Add a health check route', { state: 'merged', created: at(DAY / MIN * 2), updated: at(300), accepted: at(300), learned: ['Run npm run typecheck before you say a step is done.'] }), [
     card(8, 'Add GET /health', 'done', { check: chk(T, true), cost: 0.18, files: ['src/routes/health.ts'] }),
@@ -253,7 +253,7 @@ function seedRecipe(projectsRoot) {
   const add = (t, cs) => { tasks.push(t); cards.push(...cs); if (t.worktree) demo.worktrees.push(t.id) }
   const doing = (c, now) => { demo.cards[c.id] = { status: 'doing', now, started: at(2), costUsd: 0.12, reason: '' } }
   // T-21 Busca por ingrediente: slice 2 of 3 running
-  const c21 = [card(21, 'Buscar por um ingrediente', 'done'), card(21, 'Buscar com 2 ingredientes', 'ready'), card(21, 'Mostrar sugestão se a lista vier vazia', 'ready', { check: null })]
+  const c21 = [card(21, 'Buscar por um ingrediente', 'done'), card(21, 'Buscar com 2 ingredientes', 'ready', { diff: ' src/search/Chips.tsx     | 27 ++++++++++++++++++++++++---\n src/search/useSearch.ts  | 47 ++++++++++++++++++++++++++++++++++-------\n src/search/search.test.ts | 18 ++++++++++++++++\n 3 files changed, 82 insertions(+), 10 deletions(-)' }), card(21, 'Mostrar sugestão se a lista vier vazia', 'ready', { check: null })]
   add(task(21, 'Busca por ingrediente', { wt: true, updated: at(1) }), c21)
   doing(c21[1], 'O builder escreve a busca com 2 ingredientes.')
   demo.running = c21[1].id
@@ -331,6 +331,20 @@ const roomScene = (name, proj, id, shows) => screen(name, async ({ app, theme })
 })
 roomScene('sala', recipe, 'T-21', 'Sala: Busca por ingrediente, slice 2 of 3 running, the board, the TV without signal, the mural, four desks')
 roomScene('sala-login', atlas, 'T-18', 'Sala: a room whose brain is still reading the code (no slices yet)')
+screen('sala-foco', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'tasks', task: 'T-18' }, 'room:T-18')
+  await press(p, 'l'); await settle(p, 200) // from the page body: lands on a desk, the focus ring shows
+  await shot(p, 'sala-foco', theme, 'Sala: keyboard focus on a desk (l from the page body)')
+})
+const mesaScene = (name, proj, id, agent, shows) => screen(name, async ({ app, theme }) => {
+  const p = await proj(app)
+  await go(p, { tab: 'tasks', task: id, agent }, `mesa:${id}:${agent}`)
+  await waitFor(p, '.ms-stage')
+  await shot(p, name, theme, shows)
+})
+mesaScene('mesa', recipe, 'T-21', 'builder', 'Mesa: the builder of Busca por ingrediente, what it does now, E agora?, files, log, Mandar recado')
+mesaScene('mesa-brain', atlas, 'T-18', 'brain', 'Mesa: the brain that still reads the code, no lines yet (ainda não); its turn is not running, so Mandar recado is enabled, apricot')
 screen('tasks', async ({ app, theme }) => {
   const p = await atlas(app)
   await tasksTab(p)
@@ -442,9 +456,19 @@ screen('keys', async ({ app }) => {
   const d1 = await p.evaluate(() => document.activeElement?.dataset?.i)
   await press(p, 'l'); await settle(p, 150)
   check((await p.evaluate(() => document.activeElement?.dataset?.i)) !== d1, 'l should move to the next desk')
+  await press(p, 'Enter'); await settle(p, 400) // Enter on a desk opens its Mesa; i lands in the note field; Esc goes back to the Sala with focus on that desk
+  check(/^mesa:T-14:/.test(await screenKey(p)), `Enter on a desk should open the Mesa, got ${await screenKey(p)}`)
+  const ag = (await screenKey(p)).split(':')[2]
+  await blur(p)
+  await press(p, 'Escape'); await settle(p, 400)
+  check((await screenKey(p)) === 'room:T-14', 'Esc in the Mesa should go back to the Sala')
+  check((await p.evaluate(() => document.activeElement?.dataset?.a)) === ag, 'the Sala should put focus back on the desk of the Mesa')
   await press(p, 'Escape'); await settle(p, 400)
   check((await screenKey(p)) === 'tasks', 'Esc in the Sala should go back to the Andar')
   await blur(p)
+  await go(p, { tab: 'tasks', task: 'T-18', agent: 'brain' }, 'mesa:T-18:brain'); await blur(p) // i from the page body focuses the note field of a Mesa that takes notes
+  await press(p, 'i'); await settle(p, 150)
+  check((await p.evaluate(() => document.activeElement?.className ?? '')).includes('ms-in'), 'i from the body should focus the note field of the Mesa')
   await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
   await press(p, 'a'); await settle(p, 250)
   const ar = await active(p)

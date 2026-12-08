@@ -3,6 +3,7 @@
 import type { BoardSnap, Card } from './board'
 import { nowOf, NAME, oneLine, pipsOf, readyText, seatsOf, type AndarRoom, type Pip, type Seat, type Who } from './andar'
 import { ROOM_LABEL } from './sessions'
+import { money } from './format'
 
 export type Speaker = Who | 'you'
 export interface Msg { at: number; from: Speaker; to: Speaker | 'all'; text: string; hl: boolean }
@@ -76,4 +77,76 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
     mural, balloon: mural.find((m) => m.from !== m.to && seated.has(m.from) && seated.has(m.to)) ?? null,
     now: room.now, next: nextOf(room, shaping, t.mode === 'quick'),
   }
+}
+
+// ---- the Mesa: one desk of the room, close up ----
+export interface MesaView {
+  id: string; title: string; branch: string; agent: Who; name: string; state: Seat['state']; line: string
+  say: string // the speech balloon of the stage
+  req: { text: string; st: Pip } | null // the first "Pronto quando" line, on the wall of the stage
+  now: string; chips: { text: string; since?: number }[]; next: string
+  to: string // "Entrega pra:"
+  last: Msg | null // the last message that came from or went to this desk
+  files: { path: string; add: number; del: number; note: string }[]
+  log: { at: number; text: string }[] // oldest first; the brain thread adds its own lines in the renderer
+  stat: string[] // the diff stat of the slice, as git printed it
+  cardId: string // the slice this desk works on, '' without one
+  canStop: boolean; canNote: boolean
+}
+
+const LOG: Record<string, string> = { inbox: 'recebeu a fatia', ready: 'fatia liberada', doing: 'começou a fatia', needs: 'espera você', review: 'terminou, pronta pra ler', done: 'fatia aceita', failed: 'o check falhou', blocked: 'parou' }
+const TO: Record<Who, string> = { brain: 'o builder', builder: 'o revisor', reviewer: 'o builder, se achar algo, ou você' }
+const IDLE: Record<Who, string> = { brain: 'Terminou o plano da sala', builder: 'Espera a vez', reviewer: 'Espera a fatia fechar' }
+const SAY: Record<Who, string> = { brain: 'Lendo o código em silêncio.', builder: 'Espero a minha vez.', reviewer: 'Espero a fatia fechar.' }
+
+/** "src/a.ts | 12 ++++---" lines of a git diff stat as file rows; the summary line is dropped. */
+export function statFiles(stat: string): MesaView['files'] {
+  const out: MesaView['files'] = []
+  for (const l of stat.split(/\r?\n/)) {
+    const m = /^\s*(\S.*?)\s+\|\s+(\d+)\s*([+-]*)/.exec(l)
+    if (m) out.push({ path: m[1], add: (m[3].match(/\+/g) ?? []).length, del: (m[3].match(/-/g) ?? []).length, note: '' })
+  }
+  return out
+}
+
+export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'>, id: string, agent: Who): MesaView | null {
+  const r = buildRoom(s, id)
+  const t = s.tasks.find((x) => x.id === id)
+  const v = s.views[id]
+  const seat = r?.seats.find((x) => x.agent === agent)
+  if (!r || !t || !v || !seat) return null
+  const cards = v.steps.map((st) => s.cards.find((c) => c.id === st.id)) // same index as the pips: a missing card stays a hole
+  const doing = cards.findIndex((c) => c?.status === 'doing') // a 'needs' slice also has a run pip: the one that works wins
+  const cur = doing >= 0 ? doing : r.pips.indexOf('run')
+  const card = (cur >= 0 ? cards[cur] : undefined) ?? [...cards].reverse().find((c) => c?.diff)
+  const shaping = v.stage === 'shaping'
+  const working = seat.state === 'working'
+  const now = agent === 'brain' ? (shaping ? 'Lê o código e monta o plano da sala' : IDLE.brain)
+    : agent === 'builder' ? (working ? nowOf(t, v) : seat.state === 'waiting' ? 'Espera a sua licença' : seat.state === 'done' ? seat.line[0].toUpperCase() + seat.line.slice(1) : shaping ? 'Espera o plano' : IDLE.builder)
+    : working ? 'Lendo a diff da fatia' : seat.state === 'done' ? `Leu a diff: ${seat.line}` : IDLE.reviewer
+  const model = agent === 'builder' && card?.model ? card.model[0].toUpperCase() + card.model.slice(1) : ''
+  const chips: MesaView['chips'] = agent === 'brain' ? [{ text: shaping ? 'planejando' : `planejou ${plural(r.lines.length, 'fatia')}` }]
+    : agent === 'reviewer' ? [{ text: 'só lê o diff' }]
+    : [{ text: cur >= 0 ? `fatia ${cur + 1} de ${r.pips.length}` : seat.line }, ...(model ? [{ text: model }] : []), ...(working && v.running && card?.started ? [{ text: 'de trabalho', since: card.started }] : []), ...(card?.costUsd ? [{ text: money(card.costUsd) }] : [])]
+  const last = r.mural.find((m) => m.from === agent || m.to === agent) ?? null
+  const files = card && agent !== 'brain' ? statFiles(card.diff).map((f) => ({ ...f, note: working ? 'editando' : 'editado' })) : agent === 'brain' ? [{ path: 'plano da sala', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'fatia') : 'ainda não' }, { path: 'pronto quando', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'linha') : 'ainda não' }] : []
+  const log = agent === 'builder' && card ? card.history.filter((e) => LOG[e.status]).map((e) => ({ at: e.at, text: LOG[e.status] })) : r.mural.filter((m) => m.from === agent).reverse().map((m) => ({ at: m.at, text: m.text }))
+  const stuck = v.needs.some((n) => n.kind === 'permission')
+  return {
+    id, title: r.title, branch: r.branch, agent, name: seat.name, state: seat.state, line: seat.line,
+    say: last && last.from === agent ? last.text : working || seat.state === 'waiting' ? oneLine(now).replace(/[.!?]?$/, '.') : SAY[agent],
+    req: r.lines[cur] ?? r.lines[0] ?? null, now, chips, next: agent === 'builder' && stuck ? 'O builder espera a sua licença pra rodar um comando. Abra a sala dele pra ver qual.' : agentNext(agent, r, shaping), to: TO[agent], last, files, log,
+    stat: card && agent !== 'brain' ? card.diff.split(/\r?\n/).filter(Boolean) : [],
+    cardId: agent === 'builder' && v.running ? card?.id ?? '' : '',
+    canStop: (agent === 'builder' && v.running && !!card) || (agent === 'brain' && shaping && working && !!t.sessionId),
+    canNote: agent === 'brain' && shaping && !!t.sessionId, // the Mesa turns it off while the thread of the brain runs: the manager refuses a note then
+  }
+}
+
+const plural = (n: number, one: string): string => `${n} ${n === 1 ? one : one + 's'}`
+function agentNext(agent: Who, r: RoomView, shaping: boolean): string {
+  const cur = r.pips.indexOf('run')
+  if (agent === 'brain') return shaping ? 'Quando o cérebro terminar o plano, o builder começa a fatia 1. Você não precisa fazer nada.' : 'O plano já foi pro builder. O cérebro volta só se o builder tiver dúvida.'
+  if (agent === 'builder') return shaping ? 'O builder espera o plano. Você não precisa fazer nada.' : cur >= 0 ? `Quando o check da fatia ${cur + 1} passar, o builder passa a fatia pro revisor. Você não precisa fazer nada.` : 'O builder segue sozinho. Você não precisa fazer nada.'
+  return cur >= 0 ? `Quando o check da fatia ${cur + 1} passar, o revisor lê o diff e diz se achou algo.` : 'O revisor lê o diff quando a fatia fechar.'
 }
