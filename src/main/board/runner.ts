@@ -34,6 +34,7 @@ export interface RunnerDeps {
   parallel?(): number // tasks that may run at once, 1 to 3
   autonomy?(): Autonomy // ask (default): every change asks. edits: file edits need no question. Hard denies hold in both.
   review?(cardId: string): Promise<unknown> // the optional reviewer, started once a step reaches Review; it never blocks the runner
+  shots?(cardId: string): Promise<unknown> // the photo of a green step that touches a screen; it never blocks the runner
   retryMs?: number
 }
 
@@ -227,6 +228,8 @@ export class ProjectRunner {
       await this.diff(id, o.cwd)
       this.ev(id, { t: 'review', evidence: [...review.evidence.slice(-2), ...proof], summary: review.summary })
       if (this.card(id)?.status === 'review') void Promise.resolve(this.d.review?.(id)).catch(() => {})
+      // no check at all also photographs (failed stays null): the card is in review and the photo is only evidence
+      if (!failed && this.card(id)?.status === 'review') void Promise.resolve(this.d.shots?.(id)).catch(() => {})
       return
     }
   }

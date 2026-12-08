@@ -98,6 +98,7 @@ export interface UrusApi {
   onClaudeSessions(cb: (rows: SessionRow[]) => void): void
   // Agents and Kanban (P3). Every call carries the window's project slug; main resolves everything under that project.
   boardGet(slug: string): Promise<ClaudeResult<BoardSnap>>
+  shotGet(slug: string, task: string, file: string): Promise<ClaudeResult<string | null>> // a photo of the room as a data URL
   boardAct(slug: string, act: BoardAct): Promise<ClaudeResult<string>> // the string says where the card went, for the toast
   moldsList(slug: string): Promise<ClaudeResult<MoldDto[]>>
   moldSave(slug: string, input: { name: string; description: string; model: string; tools: string[]; prompt: string }, create: boolean): Promise<ClaudeResult<string>>

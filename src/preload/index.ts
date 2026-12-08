@@ -57,6 +57,7 @@ const api: UrusApi = {
   onClaudeUpdate: (cb) => void ipcRenderer.on('claude-update', (_e, snap) => cb(snap)),
   onClaudeSessions: (cb) => void ipcRenderer.on('claude-sessions', (_e, rows) => cb(rows)),
   boardGet: (slug) => ipcRenderer.invoke('boardGet', slug),
+  shotGet: (slug, task, file) => ipcRenderer.invoke('shotGet', slug, task, file),
   boardAct: (slug, act) => ipcRenderer.invoke('boardAct', slug, act),
   moldsList: (slug) => ipcRenderer.invoke('moldsList', slug),
   moldSave: (slug, input, create) => ipcRenderer.invoke('moldSave', slug, input, create),

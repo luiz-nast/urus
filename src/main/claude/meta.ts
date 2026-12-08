@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PREVIEW_URL } from '../../shared/board'
 import { clampParallel } from '../../shared/worktree'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../../shared/review'
 import { EFFORTS, MODELS, PERM_MODES, type Effort, type Model, type PermMode } from '../../shared/claude'
@@ -133,6 +134,12 @@ export const readReviewer = (dir: string): ReviewPolicy => REVIEW_POLICIES.find(
 export const writeReviewer = (dir: string, v: ReviewPolicy): void => patchProject(dir, (j) => { if (v === 'off') delete j.reviewer; else j.reviewer = v })
 export const readAutonomy = (dir: string): Autonomy => AUTONOMY.find((p) => p === (read(projectJson(dir)) as { autonomy?: unknown }).autonomy) ?? 'ask'
 export const writeAutonomy = (dir: string, v: Autonomy): void => patchProject(dir, (j) => { if (v === 'ask') delete j.autonomy; else j.autonomy = v })
+
+// project.json "preview": { command, url } starts the app for the photos of a room; the owner wrote it, so it needs no extra yes
+export function readPreviewCommand(dir: string): { command: string; url: string } | null {
+  const p = (read(projectJson(dir)) as { preview?: { command?: unknown; url?: unknown } }).preview
+  return p && typeof p.command === 'string' && p.command.trim() && typeof p.url === 'string' && PREVIEW_URL.test(p.url) ? { command: p.command.trim().slice(0, 300), url: p.url } : null
+}
 
 // molds the brain may not pull (the file stays; only the toggle is stored)
 export function readMoldsOff(dir: string): string[] {

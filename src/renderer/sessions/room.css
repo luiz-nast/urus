@@ -27,6 +27,12 @@
 .rm-tvw{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0}
 .rm-tv{width:100%;max-width:330px;aspect-ratio:16/10;display:grid;place-items:center;background:var(--rm-tv);border:6px solid var(--an-plate);outline:2px solid var(--an-edge);box-shadow:0 3px 0 var(--an-edge2);color:#c9cdf5;font-size:14px;
   background-image:repeating-linear-gradient(0deg,transparent 0 3px,color-mix(in srgb,#fff 5%,transparent) 3px 4px)}
+.rm-tv.has{display:block;padding:0;overflow:hidden;background-image:none}
+.rm-tv img{display:block;width:100%;height:100%;object-fit:cover;object-position:top;image-rendering:auto}
+.rm-tvw.ask .rm-tv{max-width:270px}
+.rm-pv{display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-width:330px;padding:6px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--s1);color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left}
+.rm-pv:hover{background:var(--s3)}
+.rm-pv code{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:var(--text-2)}
 .rm-tvw p{margin:0;padding:0 10px;font-size:13px;color:var(--text);background:var(--an-plate);border:2px solid var(--an-edge)}
 .rm-mural{display:flex;flex-direction:column;gap:5px;min-width:0;overflow:auto;padding:8px 12px 10px;background:var(--cork);border:4px solid var(--frame-2);box-shadow:0 4px 0 var(--an-edge2),inset 0 0 0 3px var(--cork-2);color:#2a2443}
 .rm-mural h2{font-size:15px;font-weight:700}

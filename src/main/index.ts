@@ -17,7 +17,7 @@ import { validSlug, type CreateInput, type LayoutOp } from '../shared/projects'
 import { ClaudeSettings } from './claude/settings'
 import { SessionManager } from './claude/manager'
 import { settingSourcesFor } from './claude/trust'
-import { readAutonomy, readBudget, readCardBudget, readMoldsOff, readParallel, readReviewer, SessionMetaStore, writeAutonomy, writeBudget, writeCardBudget, writeMoldsOff, writeParallel, writeReviewer } from './claude/meta'
+import { readAutonomy, readBudget, readCardBudget, readMoldsOff, readParallel, readPreviewCommand, readReviewer, SessionMetaStore, writeAutonomy, writeBudget, writeCardBudget, writeMoldsOff, writeParallel, writeReviewer } from './claude/meta'
 import { BoardService, boardFile } from './board/service'
 import { ProjectRunner } from './board/runner'
 import { RepoGit } from './board/git'
@@ -25,18 +25,19 @@ import { TaskLifecycle } from './board/lifecycle'
 import { BoardHelpers } from './board/helpers'
 import { autoApprove } from './board/autoapprove'
 import { runCheck } from './board/checkrun'
+import { SHOT_DIR, takeShots, touchesScreen } from './board/shots'
 import { BOARD_ALLOWED, buildBoardServer } from './board/mcp'
 import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
-import { answerAsk, approvePlan, askMore, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
+import { answerAsk, approvePlan, approvePreview, askMore, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
 import { brainOpening, findingLines, midnight } from '../shared/sessions'
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
 import { readDemo } from './board/demo'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
-import { approve, find as findCard, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
+import { approve, find as findCard, SHOT_FILE, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
 import { MAX_PARALLEL } from '../shared/worktree'
 import { validMoldName } from '../shared/molds'
 import { readFileSync } from 'node:fs'
@@ -308,6 +309,23 @@ if (!app.requestSingleInstanceLock({ paths })) {
     // an untracked new file has no diff yet: say so instead of showing nothing
     run(['diff', '--stat', '--', ...files], (d) => (d ? resolve(d) : run(['status', '--short', '--', ...files], (s) => resolve(s.split('\n').map((l) => l.replace(/^\?\? /, 'new file ')).join('\n')))))
   })
+  // The photo of a green slice that touches a screen. The preview is a shell command: project.json (the owner's own file) or one the owner approved; never one the brain wrote alone.
+  const shotQueue = new Map<string, Promise<unknown>>() // one app at a time per project: they share a port
+  const shootCard = (slug: string, id: string): Promise<unknown> => {
+    const run = async () => {
+      if (!projects.isTrusted(slug)) return
+      const svc = boardOf(slug)
+      const c = svc.board.cards.find((x) => x.id === id)
+      const t = svc.board.tasks.find((x) => x.id === c?.taskId)
+      const preview = readPreviewCommand(dirOf(slug)) ?? (t?.preview?.ok ? t.preview : null)
+      if (!c || !t || !preview || !touchesScreen(c.files) || !t.worktree || !existsSync(gitOf(slug).worktreePath(t.id))) return
+      const shots = await takeShots({ preview, base: dirOf(slug), worktree: gitOf(slug).worktreePath(t.id), card: c.id })
+      if (shots) svc.event(c.id, { t: 'shots', shots })
+    }
+    const next = (shotQueue.get(slug) ?? Promise.resolve()).then(run, run).catch(() => {})
+    shotQueue.set(slug, next)
+    return next
+  }
   const runnerOf = (slug: string): ProjectRunner => {
     let r = runners.get(slug)
     if (!r) {
@@ -327,6 +345,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         parallel: () => readParallel(dir),
         autonomy: () => autonomyOf(slug),
         review: (id) => helpersOf(slug).review(id),
+        shots: (id) => shootCard(slug, id),
         session: { get: (c) => meta.cardSession(c), set: (c, id) => meta.setCardSession(c, id) },
         canStart: () => claude.hasSlot(),
         onWorkers: (n) => { workers += n },
@@ -503,6 +522,11 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const cardId = (v: unknown): string => { if (typeof v !== 'string' || !CARD_ID.test(v)) throw new Error('Invalid card'); return v }
   const taskId = (v: unknown): string => { if (typeof v !== 'string' || !/^T-\d+$/.test(v)) throw new Error('Invalid task'); return v }
   const suggestionId = (v: unknown): string => { if (typeof v !== 'string' || !/^S-\d+$/.test(v)) throw new Error('Invalid suggestion'); return v }
+  // a photo of a room, read from its worktree; the file name must be one Urus wrote (see SHOT_FILE)
+  boardIpc('shotGet', async (slug, task, file) => {
+    if (typeof file !== 'string' || !SHOT_FILE.test(file)) return null
+    try { return 'data:image/png;base64,' + readFileSync(join(gitOf(slug).worktreePath(taskId(task)), SHOT_DIR, file)).toString('base64') } catch { return null }
+  })
   boardIpc('boardGet', async (slug) => { await refreshCommits(slug); return snapOf(slug) })
   boardIpc('boardAct', async (slug, act) => {
     const a = (act && typeof act === 'object' ? act : {}) as Partial<BoardAct> & Record<string, unknown>
@@ -618,6 +642,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         return `Plan approved. ${n} step${n === 1 ? '' : 's'} Ready.`
       }
       case 'setcheck': { const id = cardId(a.id); if (typeof a.command !== 'string') throw new Error('Invalid request'); svc.mutate((b) => setCheck(b, id, a.command as string)); return `Check of ${id} saved.` }
+      case 'previewOk': { const id = taskId(a.task); svc.mutate((b) => { approvePreview(b, id, typeof a.command === 'string' ? a.command : '') }); return `${id}: o Urus pode subir o app pra tirar foto.` }
       case 'park': { const id = taskId(a.task); svc.mutate((b) => parkTask(b, id, a.on === true)); return a.on === true ? `${id} is parked.` : `${id} is back.` }
       case 'acceptTask': {
         const id = taskId(a.task)

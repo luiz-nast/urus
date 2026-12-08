@@ -1,5 +1,5 @@
 // Runs a step's check command the way the owner would in a terminal. Urus runs it, not the worker.
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 
 export interface CheckRun { ok: boolean; output: string; timedOut: boolean }
 export const CHECK_TIMEOUT_MS = 5 * 60_000
@@ -22,6 +22,13 @@ export function judgeCount(run: CheckRun, base: number): { run: CheckRun; count:
   return { run: { ...run, ok: false, output: `${run.output}\n[Urus: ${count} tests passed, the room had ${base}. Tests may not disappear. Put back the ones you removed. If removing them is the job, the owner can change the check.]`.trim() }, count }
 }
 
+// Stops a process and everything it started.
+export function killTree(p: ChildProcess): void {
+  if (p.pid === undefined) return
+  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {})
+  else { try { process.kill(-p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } } // the whole group, not just the sh wrapper
+}
+
 export function runCheck(command: string, cwd: string, o: { timeoutMs?: number; cap?: number; signal?: AbortSignal } = {}): Promise<CheckRun> {
   const cap = o.cap ?? CHECK_OUTPUT_CAP
   return new Promise((res) => {
@@ -33,10 +40,7 @@ export function runCheck(command: string, cwd: string, o: { timeoutMs?: number; 
     // CI=1 keeps watch modes and prompts away
     const p = spawn(command, { cwd, shell: true, windowsHide: true, detached: process.platform !== 'win32', env: { ...process.env, CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' } })
     const kill = () => {
-      if (p.pid !== undefined) {
-        if (process.platform === 'win32') spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {})
-        else { try { process.kill(-p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } } // the whole group, not just the sh wrapper
-      }
+      killTree(p)
       // a child that escaped the kill can hold the pipes open for ever: do not wait for 'close'
       setTimeout(() => finish(), 3000).unref?.()
     }

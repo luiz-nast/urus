@@ -14,6 +14,8 @@ export interface RoomView {
   lines: { text: string; st: Pip }[] // "Pronto quando": one line per slice until the real lines come with the plan
   pips: Pip[]; ready: string
   seats: Seat[]; slices: RoomSlice[]
+  tv: { file: string; cap: string; at: number } | null // the last photo of the room and its caption; null before the first photo
+  previewAsk: string // the command the brain wrote to start the app, waiting for the owner's yes; '' when there is none
   mural: Msg[] // newest first
   balloon: Msg | null // the newest message between two seated agents
   now: string; next: string
@@ -41,13 +43,14 @@ export function msgOf(c: Pick<Card, 'title'>, e: { at: number; status: string; n
 
 export const speakerName = (s: Speaker | 'all'): string => (s === 'you' ? 'você' : s === 'all' ? 'todos' : NAME[s])
 
-function nextOf(room: AndarRoom, shaping: boolean, quick: boolean): string {
+function nextOf(room: AndarRoom, shaping: boolean, quick: boolean, ask = false): string {
   if (room.room !== 'working') return room.you ? 'A sala espera por você.' : 'A sala segue sozinha.'
   const cur = room.pips.indexOf('run')
   const who = room.seats.some((s) => s.agent === 'reviewer') ? 'o revisor lê' : 'a sala segue'
-  if (shaping) return 'Quando o cérebro terminar o plano, o builder começa a fatia 1. Você não precisa fazer nada.'
-  if (cur >= 0) return `Quando o check ${quick ? 'passar' : `da fatia ${cur + 1} passar`}, ${who}. Você não precisa fazer nada.`
-  return 'A sala segue sozinha. Você não precisa fazer nada.'
+  const tail = ask ? 'Só o botão da foto espera o seu sim, e a sala segue sem ele.' : 'Você não precisa fazer nada.'
+  if (shaping) return `Quando o cérebro terminar o plano, o builder começa a fatia 1. ${tail}`
+  if (cur >= 0) return `Quando o check ${quick ? 'passar' : `da fatia ${cur + 1} passar`}, ${who}. ${tail}`
+  return `A sala segue sozinha. ${tail}`
 }
 
 export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'>, id: string): RoomView | null {
@@ -68,6 +71,7 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   if (!mural.length && t.brief) mural.push({ at: t.created, from: 'you', to: 'brain', text: oneLine(t.brief), hl: true }) // still planning: the brief is the first thing said
 
   const seated = new Set<string>(seats.map((x) => x.agent))
+  const shot = mine.map((c, i) => ({ c, i })).reverse().find((x) => x.c.shots)
   const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: ROOM_LABEL[v.room], seats, pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready' }
   return {
     id, title: t.title, branch: room.branch, label: room.label, room: v.room,
@@ -75,8 +79,9 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
     lines: v.steps.map((st, i) => ({ text: st.title, st: pips[i] })), pips, ready: room.ready,
     seats,
     slices: v.steps.length ? v.steps.map((st, i) => ({ n: i + 1, title: st.title, st: pips[i], tag: TAG[pips[i]] })) : FUTURE.map(([title, st], i) => ({ n: i + 1, title, st, tag: TAG[st] })),
+    tv: shot?.c.shots ? { file: shot.c.shots.after, cap: `Última foto, da fatia ${shot.i + 1}`, at: shot.c.shots.at } : null, previewAsk: t.preview && !t.preview.ok ? t.preview.command : '',
     mural, balloon: mural.find((m) => m.from !== m.to && seated.has(m.from) && seated.has(m.to)) ?? null,
-    now: room.now, next: nextOf(room, shaping, t.mode === 'quick'),
+    now: room.now, next: nextOf(room, shaping, t.mode === 'quick', !!t.preview && !t.preview.ok),
   }
 }
 

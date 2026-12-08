@@ -131,12 +131,24 @@ export function discardTask(b: Board, taskId: string): Task {
 }
 
 // the fields the brain may set on its own task
-export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[]; assumptions?: string[] }, at = Date.now()): Task {
+export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[]; assumptions?: string[]; preview?: { command: string; url: string } }, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} is closed`)
   if (f.summary !== undefined) t.summary = cut(f.summary.trim(), 1000)
   if (f.risks !== undefined) t.risks = f.risks.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
   if (f.assumptions !== undefined) t.assumptions = f.assumptions.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
+  // a command the brain wrote waits for the owner's yes; the same command that was already approved stays approved
+  if (f.preview) t.preview = { command: f.preview.command, url: f.preview.url, ok: t.preview?.ok === true && t.preview.command === f.preview.command }
+  t.updated = at
+  return t
+}
+
+// the owner lets Urus run the preview command of the room
+export function approvePreview(b: Board, taskId: string, command: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  if (!t.preview) throw new BoardError(`${t.id} has no preview`)
+  if (t.preview.command !== command) throw new BoardError(`${t.id}: the command changed, look at the new one first`) // the yes is for the command the owner saw
+  t.preview.ok = true
   t.updated = at
   return t
 }

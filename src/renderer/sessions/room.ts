@@ -10,6 +10,8 @@ import { PIP } from './andar'
 import { clock } from './parts'
 
 const NAV = new Set(['h', 'l', 'ArrowLeft', 'ArrowRight'])
+const MISS = '#miss' // the file could not be read: do not ask again
+const shots = new Map<string, string>() // data URLs of the photos already read, by room and file
 let lastDesk = { id: '', a: '' } // the desk of the Mesa we just left, with its room: the Sala puts focus back on it
 const WORD: Record<Pip, string> = { ok: 'feito', run: 'rodando', todo: 'ainda não' }
 // the three marks of the board, pixel squares with a glyph inside so colour is never alone
@@ -31,7 +33,7 @@ function desk(s: Seat, i: number): string {
 }
 
 /** Pure markup of the room scene. */
-export function roomHTML(r: RoomView): string {
+export function roomHTML(r: RoomView, shotSrc = '', missed = false): string {
   const n = r.seats.length
   const done = r.pips.filter((p) => p === 'ok').length
   const pg = r.pips.map((p) => `<i data-s="${p}" role="img" title="${WORD[p]}" aria-label="${WORD[p]}">${PIP[p][0]}</i>`).join('')
@@ -43,7 +45,7 @@ export function roomHTML(r: RoomView): string {
   return `<div class="rm-crumb"><button type="button" class="rm-back" data-do="back" aria-label="Voltar ao Andar"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1L3 6l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Andar</button><h1>${esc(r.title)}</h1><code>${esc(r.branch)}</code><span class="an-pill" data-k="${r.room}">${esc(r.label)}</span>${r.sub ? `<span class="rm-sub">${esc(r.sub)}</span>` : ''}<span class="rm-hint">Clique numa mesa pra ver o que ela faz</span></div>
   <div class="rm-box"><div class="rm-wall">
     <section class="rm-wb" aria-label="Pronto quando"><h2>Pronto quando</h2>${lines}${r.pips.length ? `<div class="rm-wbp"><span class="an-pg">${pg}</span><span>${done} de ${r.pips.length} linhas prontas</span></div>` : ''}<p>Quem confere cada linha é o check, rodado pelo Urus.</p></section>
-    <div class="rm-tvw"><div class="rm-tv" role="img" aria-label="TV sem sinal: ainda não tem foto"><span>sem sinal</span></div><p>Ainda não tem foto</p></div>
+    <div class="rm-tvw${r.previewAsk ? ' ask' : ''}">${r.tv && shotSrc ? `<div class="rm-tv has"><img src="${shotSrc}" alt="Foto da tela da sala"></div>` : `<div class="rm-tv" role="img" aria-label="TV sem foto ainda"><span>${r.tv && !missed ? 'abrindo a foto' : 'sem foto ainda'}</span></div>`}<p>${r.tv ? esc(r.tv.cap) : 'Ainda não tem foto'}</p>${r.previewAsk ? `<button type="button" class="rm-pv" data-do="preview" data-cmd="${esc(r.previewAsk)}" aria-label="Deixar o Urus subir o app pra tirar foto, com o comando ${esc(r.previewAsk)}">Deixar o Urus subir o app pra foto<code>${esc(r.previewAsk)}</code></button>` : ''}</div>
     <section class="rm-mural" aria-label="Mural: a conversa da sala"><h2>Mural: a conversa da sala</h2>${r.mural.length ? r.mural.map(msg).join('') : '<p class="rm-none">Ainda ninguém falou nesta sala.</p>'}</section>
   </div>
   <div class="rm-flr"><div class="rm-desks" style="grid-template-columns:repeat(${n},1fr)">${b && link ? `<div class="rm-link" aria-hidden="true" ${link}></div><div class="rm-bal" aria-hidden="true" ${link}><p>${esc(b.text)}</p></div>` : ''}${r.seats.map(desk).join('')}</div>
@@ -62,7 +64,10 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
     if (!r) return
     const sid = ctx.store.task(id)?.sessionId
     if (sid && s.views[id]?.stage === 'shaping' && !ctx.store.threads.has(sid)) void ctx.store.openThread(sid) // a brain that stopped without a plan moves the room back to the Task view (index.ts)
-    const html = roomHTML(r)
+    const key = r.tv ? `${id}/${r.tv.file}/${r.tv.at}` : ''
+    if (key && !shots.has(key)) { shots.set(key, ''); void ctx.store.api.shotGet(ctx.store.slug, id, r.tv!.file).then((x) => { if (x.kind === 'ok' && x.value) { shots.set(key, x.value) } else shots.set(key, MISS); sig = ''; paint() }).catch(() => { shots.set(key, MISS); sig = ''; paint() }) }
+    const got = shots.get(key) ?? ''
+    const html = roomHTML(r, got === MISS ? '' : got, got === MISS)
     if (html === sig) return
     const had = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.rm-desk')?.dataset.i
     const back = document.activeElement?.classList.contains('rm-back') && el.contains(document.activeElement)
@@ -74,6 +79,7 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
   const click = (e: Event): void => {
     const t = e.target as HTMLElement
     if (t.closest('[data-do=back]')) { ctx.go({ task: null }); return }
+    if (t.closest('[data-do=preview]')) { void ctx.store.act({ a: 'previewOk', task: id, command: t.closest<HTMLElement>('[data-do=preview]')!.dataset.cmd ?? '' }); return }
     const d = t.closest<HTMLElement>('.rm-desk')
     if (d) { lastDesk = { id, a: d.dataset.a ?? '' }; ctx.go({ task: id, agent: lastDesk.a }) }
   }

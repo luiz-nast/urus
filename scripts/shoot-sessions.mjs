@@ -14,6 +14,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { launch, VIEWPORT } from './lib/urus-app.mjs'
 
 const args = process.argv.slice(2)
@@ -229,6 +230,20 @@ The orders and sessions API for Atlas. Fastify, Postgres, zod.
 }
 
 
+// A flat-colour PNG of rectangles [x, y, w, h, '#rrggbb']: a stand-in for the photo of a screen, so no real browser is needed.
+function png(w, h, rects) {
+  const px = Buffer.alloc(w * h * 3)
+  const paint = (x0, y0, rw, rh, hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); for (let y = y0; y < Math.min(h, y0 + rh); y++) for (let x = x0; x < Math.min(w, x0 + rw); x++) px.set(c, (y * w + x) * 3) }
+  for (const r of rects) paint(...r)
+  const raw = Buffer.alloc((w * 3 + 1) * h)
+  for (let y = 0; y < h; y++) px.copy(raw, y * (w * 3 + 1) + 1, y * w * 3, (y + 1) * w * 3)
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+  const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]); const o = Buffer.alloc(4); o.writeUInt32BE(crc(b)); const l = Buffer.alloc(4); l.writeUInt32BE(d.length); return Buffer.concat([l, b, o]) }
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+
 // ---- seed: recipe-box, the demo floor of docs/design/escritorio/brief.md (five rooms, three closed today) ----
 // It lives in the folder "pixel-garden" (never opened, so it has no state of its own) and only the name in its project.json becomes "recipe-box" (the folder stays).
 function seedRecipe(projectsRoot) {
@@ -258,6 +273,13 @@ function seedRecipe(projectsRoot) {
   // T-21 Busca por ingrediente: slice 2 of 3 running
   const c21 = [card(21, 'Buscar por um ingrediente', 'done', { history: [{ at: at(50), status: 'inbox', note: 'Proposed by the brain' }, { at: at(49), status: 'inbox', note: 'Fatia 1: Buscar por um ingrediente.', from: 'brain', to: 'builder' }, { at: at(30), status: 'review', note: 'Terminei: o campo de busca filtra a lista pelo ingrediente.', from: 'builder', to: 'reviewer' }, { at: at(28), status: 'review', note: 'Li a diff. Nada a apontar.', from: 'reviewer', to: 'builder' }, { at: at(27), status: 'done', note: 'Accepted' }] }), card(21, 'Buscar com 2 ingredientes', 'ready', { history: [{ at: at(50), status: 'inbox', note: 'Proposed by the brain' }, { at: at(3), status: 'doing', note: 'Worker started' }, { at: at(3), status: 'doing', note: 'Fatia 2: Buscar com 2 ingredientes. Os chips combinam em E.', from: 'brain', to: 'builder' }], diff: ' src/search/Chips.tsx     | 27 ++++++++++++++++++++++++---\n src/search/useSearch.ts  | 47 ++++++++++++++++++++++++++++++++++-------\n src/search/search.test.ts | 18 ++++++++++++++++\n 3 files changed, 82 insertions(+), 10 deletions(-)' }), card(21, 'Mostrar sugestão se a lista vier vazia', 'ready', { check: null })]
   add(task(21, 'Busca por ingrediente', { wt: true, updated: at(1) }), c21)
+  // the photos of slice 1: "antes" on the base, "depois" with the search field
+  const shotDir = join(wt('T-21'), '.urus', 'shots')
+  mkdirSync(shotDir, { recursive: true })
+  const page = [[0, 0, 640, 400, '#f4efe6'], [0, 0, 640, 44, '#2a2443'], [24, 14, 120, 16, '#f4efe6']]
+  writeFileSync(join(shotDir, 'before.png'), png(640, 400, [...page, [24, 70, 592, 90, '#ffffff'], [24, 176, 592, 90, '#ffffff'], [24, 282, 592, 90, '#ffffff']]))
+  writeFileSync(join(shotDir, `${c21[0].id}-after.png`), png(640, 400, [...page, [24, 64, 592, 40, '#ffffff'], [32, 76, 220, 16, '#8d6a48'], [24, 120, 592, 70, '#ffffff'], [24, 204, 592, 70, '#ffffff'], [24, 288, 592, 70, '#e6dccb']]))
+  c21[0].shots = { before: 'before.png', after: `${c21[0].id}-after.png`, at: at(30) }
   doing(c21[1], 'O builder escreve a busca com 2 ingredientes.')
   demo.running = c21[1].id
   // T-22 Login com Google: the brain asks question 2 of 3
@@ -268,6 +290,7 @@ function seedRecipe(projectsRoot) {
   // T-17 Lista de compras: running (the Lapidar lap and the Luiz lens come with B12)
   const c17 = [card(17, 'Adicionar item na lista', 'done'), card(17, 'Agrupar por corredor', 'done'), card(17, 'Desfazer ao riscar item', 'ready')]
   add(task(17, 'Lista de compras', { wt: true, updated: at(3) }), c17)
+  tasks[tasks.length - 1].preview = { command: 'npm run dev', url: 'http://localhost:5173/', ok: false } // the brain wrote it: the Sala asks the owner
   doing(c17[2], 'A lente do Luiz achou 3 pontos. O builder arruma.')
   // T-23 Corrigir acento no título: a quick task running its check
   const c23 = [card(23, 'Corrigir o acento no título', 'ready')]
@@ -337,9 +360,16 @@ const roomScene = (name, proj, id, shows) => screen(name, async ({ app, theme })
   const p = await proj(app)
   await go(p, { tab: 'tasks', task: id }, `room:${id}`)
   await waitFor(p, '.rm-desk')
+  if (id === 'T-21') await waitFor(p, '.rm-tv img') // the photo is read after the room is drawn
   await shot(p, name, theme, shows)
 })
-roomScene('sala', recipe, 'T-21', 'Sala: Busca por ingrediente, slice 2 of 3 running, the board, the TV without signal, the mural, four desks')
+roomScene('sala', recipe, 'T-21', 'Sala: Busca por ingrediente, slice 2 of 3 running, the board, the TV with the last photo, the mural, four desks')
+screen('sala-foto-pedido', async ({ app, theme }) => {
+  const p = await recipe(app)
+  await go(p, { tab: 'tasks', task: 'T-17' }, 'room:T-17')
+  await waitFor(p, '.rm-pv')
+  await shot(p, 'sala-foto-pedido', theme, 'Sala: the brain wrote a command to start the app; the room asks the owner before it runs')
+})
 roomScene('sala-login', atlas, 'T-18', 'Sala: a room whose brain is still reading the code (no slices yet)')
 screen('sala-foco', async ({ app, theme }) => {
   const p = await atlas(app)
