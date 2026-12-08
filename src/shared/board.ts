@@ -61,6 +61,8 @@ export type TaskState = (typeof TASK_STATES)[number]
 export const ASK_CAP = 3 // questions the brain may ask unless the owner clicked "Ask me more"
 export interface TaskAsk { text: string; options: string[]; n: number; pick: number } // pick: the option the brain recommends (0-based)
 export interface Preview { command: string; url: string; ok: boolean }
+// What the Vitrine keeps of an accepted room: the owner-facing line, the area (the filter), the "pronto quando" lines and the two photos (file names under .urus/vitrine/)
+export interface Showcase { line: string; area: string; at: number; lines: string[]; before: string; after: string }
 export interface Task {
   id: string
   title: string
@@ -84,6 +86,7 @@ export interface Task {
   updated: number
   accepted: number // ms the task was merged, 0 while it is not
   preview: Preview | null // how the room starts the app for its photos; ok is the owner's yes for a command the brain wrote
+  showcase: Showcase | null // set when the room is accepted; the Vitrine reads it
   tests: Record<string, number> // per check command: the most tests a passing run of it showed; that count may not fall below it. A new command starts fresh
 }
 export interface Board { v: 2; next: number; nextTask: number; nextSuggestion: number; tasks: Task[]; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[] }
@@ -92,7 +95,7 @@ export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, nextSugges
 
 export const LEGACY_TITLE = 'Earlier work'
 export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
-  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, assumptions: [], created: at, updated: at, accepted: 0, preview: null, tests: {} }
+  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, assumptions: [], created: at, updated: at, accepted: 0, preview: null, showcase: null, tests: {} }
   b.tasks.push(t)
   return t
 }
@@ -384,6 +387,12 @@ const shotsOf = (v: unknown): Shots | null => {
   return p && typeof p === 'object' && name(p.after) ? { before: name(p.before), after: name(p.after), at: num(p.at) } : null
 }
 
+const showcaseOf = (v: unknown): Showcase | null => {
+  const p = v as Record<string, unknown> | null
+  const name = (x: unknown) => (isStr(x) && SHOT_FILE.test(x) ? x : '')
+  return p && typeof p === 'object' && isStr(p.line) && p.line.trim() ? { line: p.line, area: isStr(p.area) ? p.area : '', at: num(p.at), lines: strs(p.lines), before: name(p.before), after: name(p.after) } : null
+}
+
 const askOf = (v: unknown): TaskAsk | null => {
   const a = v as Record<string, unknown> | null
   return a && typeof a === 'object' && isStr(a.text) && a.text.trim() ? { text: a.text, options: strs(a.options).slice(0, 4), n: Math.max(1, num(a.n, 1)), pick: Math.min(Math.max(0, Math.floor(num(a.pick))), Math.max(0, strs(a.options).slice(0, 4).length - 1)) } : null
@@ -404,7 +413,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       id: raw.id, title: raw.title, brief: isStr(raw.brief) ? raw.brief : '', mode: TASK_MODES.find((m) => m === raw.mode) ?? 'plan', state: TASK_STATES.find((m) => m === raw.state) ?? 'open',
       sessionId: isStr(raw.sessionId) ? raw.sessionId : '', branch: raw.branch === `urus/${raw.id}` ? raw.branch : '', worktree: isStr(raw.worktree) && raw.worktree.split(/[\/]/).pop() === raw.id ? raw.worktree : '', // the file is shared through git: only the places Urus makes are believed
        base: isStr(raw.base) ? raw.base : '', summary: isStr(raw.summary) ? raw.summary : '',
-      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), deep: raw.deep === true, assumptions: strs(raw.assumptions), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted), preview: previewOf(raw.preview), tests: Object.fromEntries(Object.entries(raw.tests && typeof raw.tests === 'object' ? raw.tests : {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n))) as Record<string, number>, // an old number is dropped: the base starts again
+      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), deep: raw.deep === true, assumptions: strs(raw.assumptions), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted), preview: previewOf(raw.preview), showcase: showcaseOf(raw.showcase), tests: Object.fromEntries(Object.entries(raw.tests && typeof raw.tests === 'object' ? raw.tests : {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n))) as Record<string, number>, // an old number is dropped: the base starts again
     })
   }
   const cards: Card[] = []

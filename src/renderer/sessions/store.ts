@@ -9,9 +9,9 @@ import { buildDesks, type Desk, type TaskView } from '../../shared/sessions'
 import type { Stage } from '../../shared/tasks'
 import { showToast } from '../kit'
 
-export type Tab = 'tasks' | 'studio' | 'memory' | 'ask'
-export const TABS: readonly Tab[] = ['tasks', 'studio', 'memory', 'ask']
-export const TAB_LABEL: Record<Tab, string> = { tasks: 'Escritório', studio: 'Studio', memory: 'Memory', ask: 'Ask' }
+export type Tab = 'tasks' | 'vitrine' | 'studio' | 'memory' | 'ask'
+export const TABS: readonly Tab[] = ['tasks', 'vitrine', 'studio', 'memory', 'ask']
+export const TAB_LABEL: Record<Tab, string> = { tasks: 'Escritório', vitrine: 'Vitrine', studio: 'Studio', memory: 'Memory', ask: 'Ask' }
 export type ListMode = 'list' | 'board'
 export type Chip = 'all' | 'needs' | Stage
 

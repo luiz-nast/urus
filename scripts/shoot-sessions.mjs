@@ -314,6 +314,19 @@ function seedRecipe(projectsRoot) {
   add(task(14, 'Favoritar receita', { state: 'merged', accepted: at(30) }), [card(14, 'Botão de favoritar', 'done')])
   add(task(15, 'Foto da receita', { state: 'merged', accepted: at(90) }), [card(15, 'Subir a foto', 'done')])
   add(task(16, 'Tempo de preparo no card', { state: 'merged', accepted: at(150) }), [card(16, 'Mostrar o tempo', 'done')])
+  // the Vitrine (B10): the three rooms closed earlier keep their entry and two photos each, under .urus/vitrine; T-19 gets its own, used only by the vitrine-aceito scene
+  const vd = join(dir, '.urus', 'vitrine')
+  mkdirSync(vd, { recursive: true })
+  const scr = (dark, extra = []) => { const [bg, bar, ink, card] = dark ? ['#1d1a1a', '#332d2a', '#f4efe6', '#332d2a'] : ['#fffaf4', '#f1e7d8', '#2a2443', '#f6e1d3']; return png(640, 400, [[0, 0, 640, 400, bg], [0, 0, 640, 44, bar], [24, 14, 120, 16, ink], ...[70, 176, 282].map((y) => [24, y, 592, 90, card]), ...extra]) }
+  const vit = (n, days, area, line, ticks, extra, dark = false) => {
+    writeFileSync(join(vd, `T-${n}-before.png`), scr(false))
+    writeFileSync(join(vd, `T-${n}-after.png`), scr(dark, extra))
+    tasks.find((x) => x.id === `T-${n}`).showcase = { line, area, at: now - days * DAY, lines: ticks, before: `T-${n}-before.png`, after: `T-${n}-after.png` }
+  }
+  vit(14, 2, 'Receitas', 'favoritar uma receita com um toque no coração', ['o coração marca a receita', 'a receita aparece em Favoritas', 'a marca continua depois de fechar'], [[580, 76, 24, 24, '#e04a3a']])
+  vit(15, 5, 'Receitas', 'trocar a foto de cada receita', ['escolho uma foto do computador', 'a foto nova aparece no card', 'a foto antiga volta se eu desfizer'], [[40, 84, 120, 64, '#e04a3a']])
+  vit(16, 8, 'Busca', 'ver o tempo de preparo em cada card', ['cada card mostra os minutos', 'receita sem tempo mostra um traço', 'o card não quebra em tela pequena'], [[40, 140, 60, 10, '#8d6a48'], [40, 246, 60, 10, '#8d6a48']])
+  vit(19, 0, 'Visual', 'usar o recipe-box no escuro', ['troco pro escuro com um botão', 'a escolha fica salva', 'o texto continua legível'], [], true)
   const board = { v: 2, next: cn + 1, nextTask: 24, nextSuggestion: 1, tasks, cards, molds: [], suggestions: [] }
   const put = (rel, text) => { mkdirSync(join(dir, ...rel.split('/').slice(0, -1)), { recursive: true }); writeFileSync(join(dir, ...rel.split('/')), text) }
   put('.urus/board.json', JSON.stringify(board, null, 2) + '\n')
@@ -442,6 +455,48 @@ screen('review-descartar', async ({ app, theme }) => {
   const p = await reviewOpen(app)
   await click(p, '[data-do=disc]'); await settle(p, 200)
   await shot(p, 'review-descartar', theme, 'Review: Descartar asks first and says the branch stays 7 days; focus on Voltar')
+})
+// the Vitrine (B10): three rooms from earlier days, and the Modo escuro that still waits for the owner's OK
+const vitrineOpen = async (app) => {
+  const p = await recipe(app)
+  await go(p, { tab: 'vitrine', task: null }, 'vitrine')
+  await waitFor(p, '.vi-ti'); await settle(p, 400)
+  return p
+}
+screen('vitrine', async ({ app, theme }) => {
+  const p = await vitrineOpen(app)
+  await p.waitForFunction(() => document.querySelectorAll('.vi-ph img').length >= 6, { timeout: 8000 }); await settle(p, 200)
+  await shot(p, 'vitrine', theme, 'Vitrine: the timeline of rooms already on main (Antes, Depois, Agora dá pra…, the ✓ lines, the area chip) and, on top, Modo escuro waiting for the OK')
+})
+// the board file is rewritten for this scene and put back at the end, so no other scene sees the accepted Modo escuro
+screen('vitrine-aceito', async ({ app, theme }) => {
+  const p = await recipe(app)
+  const file = join(app.projectsRoot, 'pixel-garden', '.urus', 'board.json')
+  const orig = readFileSync(file, 'utf8')
+  const reload = () => p.evaluate(() => window.urus.boardAct('pixel-garden', { a: 'previewOk', task: 'T-23', command: '' }).catch(() => {})) // refused, but the board is read from disk first and pushed
+  try {
+    const b = JSON.parse(orig)
+    const t = b.tasks.find((x) => x.id === 'T-19')
+    t.state = 'merged'; t.accepted = Date.now(); t.showcase.at = Date.now()
+    writeFileSync(file, JSON.stringify(b, null, 2) + '\n')
+    await reload()
+    await go(p, { tab: 'vitrine', task: null }, 'vitrine')
+    await waitFor(p, '.vi-ti.fresh')
+    await p.waitForFunction(() => document.querySelectorAll('.vi-ph img').length >= 8, { timeout: 8000 }); await settle(p, 200)
+    await shot(p, 'vitrine-aceito', theme, 'Vitrine right after Aceitar: Modo escuro is on top, highlighted, "hoje", and the waiting banner is gone')
+  } finally {
+    writeFileSync(file, orig)
+    await reload(); await settle(p, 400)
+    await go(p, { tab: 'tasks', task: null }, 'tasks')
+  }
+})
+screen('vitrine-filtro', async ({ app, theme }) => {
+  const p = await vitrineOpen(app)
+  await press(p, '3'); await settle(p, 300) // from the page body: the second area
+  const on = await p.evaluate(() => document.querySelector('.vi-flt [aria-pressed=true]')?.textContent ?? '')
+  if (on !== 'Busca') throw new Error(`3 from the body should pick the second area, got "${on}"`)
+  await shot(p, 'vitrine-filtro', theme, 'Vitrine filtered by one area from the keyboard (3)')
+  await press(p, '1'); await settle(p, 200)
 })
 const TASKS = [
   ['task-plan', 'T-15', 'Task view: a plan waits for approval (3 steps, step 3 has no check)'],

@@ -1,15 +1,18 @@
 // What Accept and Discard do to git. Urus checks the board rule first, then runs git, then changes the board:
 // a git failure leaves the board as it was.
-import { existsSync } from 'node:fs'
-import { accept, BoardError, find } from '../../shared/board'
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { accept, BoardError, find, type Showcase } from '../../shared/board'
 import { acceptTask, clearConflict, discardTask, findTask, markConflict, setWorktree, stepsOf } from '../../shared/tasks'
+import { changelogLine, SHOWCASE_DIR } from '../../shared/vitrine'
+import { SHOT_DIR } from './shots'
 import type { RepoGit } from './git'
 import type { BoardService } from './service'
 
 export type AcceptTaskResult = { kind: 'merged'; warning?: string } | { kind: 'conflict'; files: string[] }
 
 export class TaskLifecycle {
-  constructor(private svc: BoardService, private git: RepoGit, private helpers?: { cancel(taskId: string): Promise<void> }) {}
+  constructor(private svc: BoardService, private git: RepoGit, private helpers?: { cancel(taskId: string): Promise<void>; showcase?(taskId: string): Promise<{ line: string; area: string } | null> }) {}
 
   private get board() { return this.svc.board }
   private hasWorktree(t: { id: string; worktree: string }): boolean { return !!t.worktree && existsSync(this.git.worktreePath(t.id)) }
@@ -27,6 +30,25 @@ export class TaskLifecycle {
     this.svc.mutate((b) => { accept(b, id) })
   }
 
+  // The Vitrine entry: the line (the cheap model's, else the title), the "pronto quando" lines and the photos, copied out of the work folder before it goes.
+  private async showcaseOf(taskId: string): Promise<Showcase> {
+    const t = findTask(this.board, taskId)
+    const cs = stepsOf(this.board, t).filter((c) => c.status !== 'inbox')
+    const said = (await this.helpers?.showcase?.(taskId)) ?? { line: t.title, area: 'Geral' }
+    const keep = (name: string | undefined, as: string): string => {
+      if (!name || !this.hasWorktree(t)) return ''
+      try {
+        const dir = join(this.svc.dir, ...SHOWCASE_DIR.split('/'))
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, '.gitignore'), '*\n') // photos stay out of the commits, like the room's own
+        copyFileSync(join(this.git.worktreePath(t.id), SHOT_DIR, name), join(dir, as))
+        return as
+      } catch { return '' } // no photo is not an error
+    }
+    const last = [...cs].reverse().find((c) => c.shots)
+    return { ...said, at: Date.now(), lines: cs.map((c) => c.title), before: keep(cs.find((c) => c.shots?.before)?.shots?.before, `${t.id}-before.png`), after: keep(last?.shots?.after, `${t.id}-after.png`) }
+  }
+
   // Accept a task: merge --no-ff into the branch it started from, then remove the worktree and the branch.
   // A conflict leaves the merge open in the owner's checkout and puts the task in Needs you.
   async acceptTask(taskId: string): Promise<AcceptTaskResult> {
@@ -34,17 +56,20 @@ export class TaskLifecycle {
     acceptTask(probe, taskId) // the board rule: the task is open and every step is Done
     const t = findTask(this.board, taskId)
     await this.helpers?.cancel(taskId) // a reviewer still reading the folder would lock it
-    if (!t.branch || !t.base) { this.svc.mutate((b) => { acceptTask(b, taskId) }); return { kind: 'merged' } } // never had a worktree
+    const sc = await this.showcaseOf(taskId)
+    const merged = (b: Parameters<Parameters<BoardService['mutate']>[0]>[0]) => { acceptTask(b, taskId).showcase = sc }
+    if (!t.branch || !t.base) { this.svc.mutate(merged); return { kind: 'merged' } } // never had a worktree
     if (this.hasWorktree(t)) await this.git.commit(this.git.worktreePath(t.id), `${t.id}: remaining changes`)
+    // shortcut: a conflict merge gets no CHANGELOG line (the owner commits it), upgrade by writing the line into the working tree when the merge stops
     if (!(await this.git.isMerged(t.branch))) { // already merged: the owner resolved the conflict and committed it themselves
-      const r = await this.git.merge(t.branch, t.base, `Merge ${t.branch}: ${t.title}`)
+      const r = await this.git.merge(t.branch, t.base, `Merge ${t.branch}: ${t.title}`, changelogLine(t.id, sc.at, sc))
       if (r.kind === 'conflict') {
         const list = r.files.length ? r.files.join(', ') : 'some files'
         this.svc.mutate((b) => { markConflict(b, taskId, `The merge into ${t.base} stopped on a conflict in ${list}. Resolve it in your editor and commit, or abort the merge.`, Date.now(), r.files) })
         return r
       }
     }
-    this.svc.mutate((b) => { acceptTask(b, taskId) })
+    this.svc.mutate(merged)
     try {
       await this.git.remove(this.git.worktreePath(t.id), t.branch)
       this.svc.mutate((b) => { setWorktree(b, taskId, { branch: '', worktree: '' }) })

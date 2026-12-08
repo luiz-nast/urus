@@ -1,7 +1,8 @@
 // Git for task worktrees. execFile with an argument array, never a shell. One RepoGit per project; its calls are serialised.
 import { execFile } from 'node:child_process'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { addChangelog } from '../../shared/vitrine'
 import { worktreeIncludes } from '../../shared/worktree'
 
 export interface GitResult { code: number; out: string; err: string }
@@ -159,18 +160,29 @@ export class RepoGit {
   async mergeInProgress(): Promise<boolean> { return (await git(this.dir, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).code === 0 }
 
   // merge --no-ff into the owner's checkout, which must be on `base`. A conflict leaves the merge open for the owner.
-  merge(branch: string, base: string, message: string): Promise<MergeResult> {
+  // changelog: one line that goes into CHANGELOG.md inside the merge commit itself (never on the task branch, where two rooms would conflict on it)
+  merge(branch: string, base: string, message: string, changelog = ''): Promise<MergeResult> {
     return this.lock(async () => {
       const cur = await this.branch()
       if (cur !== base) throw new Error(`Your project is on ${cur ? `"${cur}"` : 'no branch'}, but this task started from "${base}". Switch back to "${base}" and accept again.`)
       if (await this.mergeInProgress()) throw new Error('A merge is already open in your project. Finish or abort it first, then accept again.')
       if ((await git(this.dir, ['status', '--porcelain', '--untracked-files=no', '--', '.', ':(exclude).urus'])).out.trim()) throw new Error('Commit or stash your changes, then accept again.')
-      const r = await git(this.dir, [...(await this.ident(this.dir)), 'merge', '--no-ff', '-m', message, branch])
-      if (r.code === 0) return { kind: 'merged' }
+      const r = await git(this.dir, [...(await this.ident(this.dir)), 'merge', '--no-ff', ...(changelog ? ['--no-commit'] : []), '-m', message, branch])
+      if (r.code === 0) { if (changelog) await this.finishMerge(changelog); return { kind: 'merged' } }
       const files = (await git(this.dir, ['diff', '--name-only', '--diff-filter=U'])).out.split('\n').map((l) => l.trim()).filter(Boolean)
       if (files.length || (await this.mergeInProgress())) return { kind: 'conflict', files }
       throw new Error(`The merge did not start: ${(r.err || r.out).trim().slice(-400)}`)
     })
+  }
+  // a merge that stopped before its commit (--no-commit): the CHANGELOG line joins it, then it is committed. A changelog that cannot be written leaves the merge as it is.
+  private async finishMerge(line: string): Promise<void> {
+    try {
+      const file = join(this.dir, 'CHANGELOG.md')
+      if (existsSync(file) && (await git(this.dir, ['ls-files', '--error-unmatch', 'CHANGELOG.md'])).code) throw new Error('not tracked') // a file the owner never committed is not ours to commit
+      writeFileSync(file, addChangelog(existsSync(file) ? readFileSync(file, 'utf8') : '', line))
+      await git(this.dir, ['add', '--', 'CHANGELOG.md'])
+    } catch { /* the merge goes in without the line */ }
+    if (await this.mergeInProgress()) await must(this.dir, [...(await this.ident(this.dir)), 'commit', '--no-verify', '--no-edit'])
   }
   // only the merge of this task's branch; an open merge that is something else belongs to the owner
   abortMerge(branch: string): Promise<void> {

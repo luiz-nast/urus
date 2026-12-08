@@ -37,6 +37,7 @@ import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
 import { readDemo } from './board/demo'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
+import { SHOWCASE_DIR } from '../shared/vitrine'
 import { approve, find as findCard, SHOT_FILE, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
 import { MAX_PARALLEL } from '../shared/worktree'
 import { validMoldName } from '../shared/molds'
@@ -280,7 +281,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   }
   const lifeOf = (slug: string): TaskLifecycle => {
     let l = lifes.get(slug)
-    if (!l) { l = new TaskLifecycle(boardOf(slug), gitOf(slug), { cancel: (id) => helpersOf(slug).cancel(id) }); lifes.set(slug, l); void gitOf(slug).sweepKept().catch(() => {}) } // branches kept by Descartar go after 7 days
+    if (!l) { l = new TaskLifecycle(boardOf(slug), gitOf(slug), { cancel: (id) => helpersOf(slug).cancel(id), showcase: (id) => loadSdk().then(() => helpersOf(slug).showcase(id)).catch(() => null) }); lifes.set(slug, l); void gitOf(slug).sweepKept().catch(() => {}) } // branches kept by Descartar go after 7 days
     return l
   }
   const helpersOf = (slug: string): BoardHelpers => {
@@ -525,7 +526,9 @@ if (!app.requestSingleInstanceLock({ paths })) {
   // a photo of a room, read from its worktree; the file name must be one Urus wrote (see SHOT_FILE)
   boardIpc('shotGet', async (slug, task, file) => {
     if (typeof file !== 'string' || !SHOT_FILE.test(file)) return null
-    try { return 'data:image/png;base64,' + readFileSync(join(gitOf(slug).worktreePath(taskId(task)), SHOT_DIR, file)).toString('base64') } catch { return null }
+    const read = (p: string) => 'data:image/png;base64,' + readFileSync(p).toString('base64')
+    try { return read(join(gitOf(slug).worktreePath(taskId(task)), SHOT_DIR, file)) } catch { /* the room is closed: its photos were kept for the Vitrine */ }
+    try { return read(join(dirOf(slug), ...SHOWCASE_DIR.split('/'), file)) } catch { return null }
   })
   boardIpc('boardGet', async (slug) => { await refreshCommits(slug); return snapOf(slug) })
   boardIpc('boardAct', async (slug, act) => {

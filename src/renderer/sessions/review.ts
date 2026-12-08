@@ -19,7 +19,7 @@ function frame(label: string, side: string, src: string, alt: string, stamp: boo
   return `<figure class="rv-fr"><div class="rv-ph${src ? '' : ' none'}">${src ? `<img src="${src}" alt="${esc(alt)}">` : '<span>sem foto ainda</span>'}</div><figcaption><b>${label}</b>${stamp ? '<span class="rv-stamp">Revisado</span>' : ''}<span>${side}</span></figcaption></figure>`
 }
 // the smooth round check of the approved Review (pixel art stays inside scenes)
-const tkS = (st: Pip): string => st === 'ok'
+export const tkS = (st: Pip): string => st === 'ok'
   ? '<svg class="tks" viewBox="0 0 16 16" role="img" aria-label="feito"><circle cx="8" cy="8" r="8" fill="var(--bd-ok)"/><path d="M4.5 8.3l2.4 2.4 4.6-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   : st === 'run'
     ? '<svg class="tks" viewBox="0 0 16 16" role="img" aria-label="rodando"><circle cx="8" cy="8" r="8" fill="var(--bd-run)"/><path d="M6.3 4.8v6.4l5-3.2z" fill="#fff"/></svg>'

@@ -6,7 +6,8 @@ import type { Options, PermissionResult, SDKMessage } from '@anthropic-ai/claude
 import { find } from '../../shared/board'
 import { MODELS } from '../../shared/claude'
 import { appendLearned, cleanLearnLine, diffSize, isRisky, learnPrompt, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, type ReviewPolicy, type Suggestion } from '../../shared/review'
-import { addSuggestion, dropSuggestion, findSuggestion, takeSuggestion } from '../../shared/tasks'
+import { addSuggestion, dropSuggestion, findSuggestion, stepsOf, takeSuggestion } from '../../shared/tasks'
+import { parseShowcase, showcasePrompt } from '../../shared/vitrine'
 import { InputQueue, type QueryFn } from '../claude/manager'
 import { insideProject } from './runner'
 import type { BoardService } from './service'
@@ -45,7 +46,7 @@ export class BoardHelpers {
   reviewing(): string[] { return [...this.live].filter(([t, set]) => t && set.size > 0).map(([t]) => t) }
 
   // One query, no session kept; returns the final text and its cost.
-  private async oneShot(prompt: string, o: Options, taskId = ''): Promise<{ text: string; usd: number }> {
+  private async oneShot(prompt: string, o: Options, taskId = '', timeoutMs = this.d.timeoutMs ?? 180_000): Promise<{ text: string; usd: number }> {
     const input = new InputQueue()
     input.push({ type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null })
     input.close()
@@ -55,7 +56,7 @@ export class BoardHelpers {
     const ac = new AbortController()
     let finish!: () => void
     const run = { ac, done: new Promise<void>((r) => { finish = r }) }
-    const timer = setTimeout(() => ac.abort(), this.d.timeoutMs ?? 180_000)
+    const timer = setTimeout(() => ac.abort(), timeoutMs)
     timer.unref?.()
     let q: ReturnType<QueryFn> | undefined
     this.d.onWorkers?.(1)
@@ -118,6 +119,23 @@ export class BoardHelpers {
       this.d.svc.mutate((b) => { find(b, id).costUsd += r.usd }) // the draft is paid by the step it is about
       return cleanLearnLine(r.text)
     } catch { return '' }
+  }
+
+  // The Vitrine entry of an accepted room: the "Agora dá pra…" line and its area. Null when the cheap model has nothing usable; the caller then falls back to the title.
+  async showcase(taskId: string): Promise<{ line: string; area: string } | null> {
+    try {
+      const b = this.d.svc.board
+      const t = b.tasks.find((x) => x.id === taskId)
+      if (!t) return null
+      const cs = stepsOf(b, t).filter((c) => c.status !== 'inbox')
+      const areas = [...new Set(b.tasks.map((x) => x.showcase?.area ?? '').filter(Boolean))]
+      const r = await this.oneShot(showcasePrompt({ title: t.title, brief: t.brief, changed: cs.map((c) => c.changed || c.summary).filter(Boolean).join(' '), lines: cs.map((c) => c.title), areas }), {
+        cwd: this.d.dir, model: 'haiku', tools: [], maxTurns: 1, maxBudgetUsd: 0.1, canUseTool: async () => deny('No tools here.'),
+      }, '', Math.min(this.d.timeoutMs ?? 20_000, 20_000)) // Aceitar waits for this line: a stalled model must not hold it
+      const c0 = cs[0]
+      if (c0) this.d.svc.mutate((x) => { find(x, c0.id).costUsd += r.usd }) // paid by the room's first step, like the CLAUDE.md draft
+      return parseShowcase(r.text)
+    } catch { return null }
   }
 
   // After a Send back without a line from the owner: the brain offers one, kept as a suggestion. Null when it has none.

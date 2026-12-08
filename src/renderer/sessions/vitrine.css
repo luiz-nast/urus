@@ -1,0 +1,44 @@
+/* The Vitrine: a timeline of accepted rooms (one card each: Antes, Depois, "Agora dá pra…"). Normal app surface; the photos are the only picture.
+   Apricot only for "you": the "!" and the Ver of a room that waits for the owner's OK. */
+.vi{--you:var(--apricot);--on-you:#14163a;--bd-ok:#12a77a;display:flex;flex-direction:column;gap:12px;flex:1 0 auto}
+:root[data-theme=light] .vi{--you:#f2a05c;--on-you:#2a2443;--bd-ok:#0a6f52}
+.vi-h{display:flex;align-items:flex-end;gap:20px;min-height:48px}
+.vi-h h1{margin:0;font-size:28px;line-height:1.1;font-weight:700}
+.vi-h p{margin:2px 0 0;font-size:14px;color:var(--text-2)}
+.vi-h code{font:13px var(--font-mono);background:var(--s2);padding:0 6px;border:1px solid var(--line-2);border-radius:5px}
+.vi-flt{margin-left:auto;display:flex;align-items:center;gap:8px}
+.vi-flt span{margin-right:2px;font-size:13px;color:var(--text-2)}
+.vi-flt button{min-height:32px;padding:3px 14px;border:1px solid var(--line-ctl);border-radius:999px;background:var(--s1);color:var(--text-2);font:600 14px var(--font-ui);cursor:pointer}
+.vi-flt button:hover{background:var(--s3)}
+.vi-flt button[aria-pressed=true]{background:var(--peri);color:var(--on-accent);border-color:transparent}
+.vi-ban{display:flex;align-items:center;gap:14px;padding:8px 10px 8px 14px;border:1px solid var(--line-2);border-radius:14px;background:var(--s1);color:var(--text);font:15px var(--font-ui);text-align:left;cursor:pointer}
+.vi-ban:hover{background:var(--s3)}
+.vi-bang{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--you);color:var(--on-you);font-weight:800}
+.vi-ban>span:nth-child(3){flex:1;min-width:0;color:var(--text-2)}
+.vi-ver{flex:none;min-height:36px;display:inline-flex;align-items:center;padding:4px 18px;border-radius:10px;background:var(--you);color:var(--on-you);font-weight:600}
+.vi-ban:focus-visible,.vi-flt button:focus-visible,.vi-chip:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.vi-tl{position:relative;display:flex;flex-direction:column;gap:14px;padding:4px 4px 12px 108px}
+.vi-tl::before{content:"";position:absolute;left:86px;top:14px;bottom:14px;width:3px;background:var(--line-2);border-radius:2px}
+.vi-ti{position:relative}
+.vi-when{position:absolute;left:-108px;top:14px;width:70px;text-align:right;font-size:13px;font-weight:600;color:var(--text-2)}
+.vi-ti::before{content:"";position:absolute;left:-28px;top:16px;width:13px;height:13px;border-radius:50%;background:var(--bd-ok);box-shadow:0 0 0 4px var(--page)}
+.vi-vc{display:grid;grid-template-columns:288px 288px minmax(0,1fr);gap:14px;align-items:stretch;padding:12px;background:var(--s1);border:1px solid var(--line-2);border-radius:16px}
+.vi-ti.fresh .vi-vc{border-color:var(--peri)}
+.vi-pc{display:flex;flex-direction:column;margin:0;overflow:hidden;border:1px solid var(--line-2);border-radius:10px}
+.vi-ph{flex:1;min-height:150px;background:var(--s2)}
+.vi-ph img{display:block;width:100%;height:100%;object-fit:cover;object-position:top} /* the top of the screen, as far as the box reaches */
+.vi-ph.none{display:grid;place-items:center;font-size:13px;color:var(--text-2)}
+.vi-pc figcaption{padding:4px 0;text-align:center;font-size:13px;font-weight:700;background:var(--s2);border-top:1px solid var(--line-2)}
+.vi-vt{display:flex;flex-direction:column;gap:6px;min-width:0;padding:2px 4px}
+.vi-ey{margin:0;font-size:13px;font-weight:600;color:var(--text-2)}
+.vi-vt h2{margin:0 0 2px;font-size:21px;line-height:1.2;font-weight:700}
+.vi-vt ul{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:14px}
+.vi-vt li{display:flex;gap:8px;align-items:center;min-height:22px}
+.vi-vt .tks{flex:none;width:15px;height:15px}
+.vi-tags{display:flex;align-items:center;gap:10px;margin-top:auto;font-size:13px;color:var(--text-2)}
+.vi-chip{min-height:26px;padding:2px 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--s2);color:var(--text-2);font:13px var(--font-ui);cursor:pointer}
+.vi-chip:hover{background:var(--s3)}
+.vi-empty{display:flex;flex-direction:column;gap:4px;max-width:520px;padding:24px 4px}
+.vi-empty b{font-size:17px}
+.vi-empty p{margin:0;font-size:14px;color:var(--text-2)}
+@media (max-width:1100px){.vi-vc{grid-template-columns:1fr 1fr}.vi-vt{grid-column:1/-1}}

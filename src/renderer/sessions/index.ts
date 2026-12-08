@@ -7,6 +7,7 @@ import './tasks.css'
 import './andar.css'
 import './mesa.css'
 import './review.css'
+import './vitrine.css'
 import './task.css'
 import './studio.css'
 import './memory.css'
@@ -30,14 +31,16 @@ import { mountRoom } from './room'
 import { boardError, mountFirstRun, skeleton } from './states'
 import { SessionsStore, TABS, TAB_LABEL, type SessionsHost, type Tab } from './store'
 import { mountStudio } from './studio'
+import { mountVitrine } from './vitrine'
 import { brainStopOf, mountTask } from './task'
 import { openWallDrawer } from './tasks'
 
 export type { SessionsHost } from './store'
 
-const TAB_KEY: Record<string, Tab> = { t: 'tasks', s: 'studio', m: 'memory', a: 'ask' }
+const TAB_KEY: Record<string, Tab> = { t: 'tasks', v: 'vitrine', s: 'studio', m: 'memory', a: 'ask' }
 const HINTS: Record<Tab, [string, string][]> = {
   tasks: [['h j k l', 'andar pelas salas'], ['Enter', 'abrir a sala'], ['w', 'o que precisa de você'], ['n', 'nova feature']],
+  vitrine: [['1 2 3', 'filtrar por área'], ['w', 'a sala que espera'], ['g t', 'escritório'], ['n', 'nova feature']],
   studio: [['h l', 'move between desks'], ['Enter', 'open a desk'], ['g t', 'tasks'], ['n', 'new task']],
   memory: [['a', 'add the suggestion'], ['d', 'drop it'], ['n', 'new task']],
   ask: [['i', 'type'], ['t', 'make a task'], ['n', 'new task'], ['g t', 'tasks']],
@@ -148,7 +151,7 @@ export class SessionsView {
     const k = this.key
     if (k.startsWith('task:')) return { v: 'strip', task: k.slice(5) }
     if (k === 'first-run' || k === 'loading' || k === 'error') return { v: 'band', task: '' }
-    if (k === 'studio' || k === 'tasks' || k.startsWith('room:') || k.startsWith('mesa:') || k.startsWith('review:')) return { v: null, task: '' } // Studio, the Andar, the Sala and the Mesa draw their own floor
+    if (k === 'studio' || k === 'vitrine' || k === 'tasks' || k.startsWith('room:') || k.startsWith('mesa:') || k.startsWith('review:')) return { v: null, task: '' } // Studio, the Andar, the Sala and the Mesa draw their own floor
     return { v: 'mini', task: '' }
   }
 
@@ -168,7 +171,7 @@ export class SessionsView {
       if (key === 'loading') el.innerHTML = skeleton('rows')
       else if (key === 'error') el.innerHTML = boardError(this.store.failed ?? snap?.corrupt ?? 'The board could not be read.')
       else {
-        const m: MountFn | undefined = ({ tasks: mountAndar, 'first-run': mountFirstRun, studio: mountStudio, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
+        const m: MountFn | undefined = ({ tasks: mountAndar, 'first-run': mountFirstRun, studio: mountStudio, vitrine: mountVitrine, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
         this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : key.startsWith('room:') ? mountRoom(ctx, key.slice(5)) : key.startsWith('review:') ? mountReview(ctx, key.slice(7)) : key.startsWith('mesa:') ? mountMesa(ctx, key.split(':')[1], key.split(':')[2] as Who) : m(ctx)
       }
     } catch (e) {
