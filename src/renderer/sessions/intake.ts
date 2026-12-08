@@ -16,7 +16,7 @@ const MODES: { m: TaskMode; name: string; line: string; go: string }[] = [
 const LIVE: Record<TaskMode, string> = {
   quick: 'The step starts at once, in its own copy of the project.',
   plan: 'Nothing changes until you approve the plan.',
-  interview: 'The brain asks three or four questions, then writes a plan. Nothing changes until you approve it.',
+  interview: 'The brain asks up to three questions, each with an answer already picked. Start now skips the rest. Nothing changes until you approve the plan.',
 }
 
 /** The task title from what was typed: the first line, one space between words, at most 80 characters. */

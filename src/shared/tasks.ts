@@ -1,6 +1,6 @@
 // Tasks: the object the owner works with. A task owns steps (cards), a plan and a branch. Urus owns every transition.
 // Pure functions over a Board, like board.ts. No Node or DOM imports.
-import { addCard, addTask, approve, BoardError, find, type AskDto, type Board, type Card, type Task, type TaskMode } from './board'
+import { addCard, addTask, approve, ASK_CAP, BoardError, find, type AskDto, type Board, type Card, type Task, type TaskMode } from './board'
 import type { Suggestion } from './review'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -131,24 +131,45 @@ export function discardTask(b: Board, taskId: string): Task {
 }
 
 // the fields the brain may set on its own task
-export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[] }, at = Date.now()): Task {
+export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[]; assumptions?: string[] }, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} is closed`)
   if (f.summary !== undefined) t.summary = cut(f.summary.trim(), 1000)
   if (f.risks !== undefined) t.risks = f.risks.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
+  if (f.assumptions !== undefined) t.assumptions = f.assumptions.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
   t.updated = at
   return t
 }
 
 // the brain asks the owner one question of the interview; it waits until answerAsk
-export function setAsk(b: Board, taskId: string, a: { text: string; options: string[] }, at = Date.now()): Task {
+export function setAsk(b: Board, taskId: string, a: { text: string; options: string[]; pick: number }, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (t.state !== 'shaping') throw new BoardError(`${t.id} is not being shaped`)
+  if (t.mode === 'quick') throw new BoardError('A quick task has no interview. Do not ask.')
+  if (t.asked >= ASK_CAP && !t.deep) throw new BoardError(`You asked ${t.asked} questions. Stop asking: put what is still open in task_update assumptions and write the plan now.`)
   const text = a.text.trim()
   const options = a.options.map((o) => o.trim()).filter(Boolean)
   if (!text) throw new BoardError('The question is empty')
   if (options.length < 2 || options.length > 4) throw new BoardError('Give 2 to 4 short options')
-  t.ask = { text: cut(text, 300), options: options.map((o) => cut(o, 80)), n: ++t.asked }
+  if (!Number.isInteger(a.pick) || a.pick < 0 || a.pick >= options.length) throw new BoardError(`recommended is the 0-based index of one option (0 to ${options.length - 1})`)
+  t.ask = { text: cut(text, 300), options: options.map((o) => cut(o, 80)), n: ++t.asked, pick: a.pick }
+  t.updated = at
+  return t
+}
+// the owner stops the interview: no question waits, and none is allowed any more
+export function startNow(b: Board, taskId: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  t.ask = null
+  t.deep = false
+  t.asked = Math.max(t.asked, ASK_CAP)
+  t.updated = at
+  return t
+}
+// the owner lifts the cap on questions
+export function askMore(b: Board, taskId: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  if (t.state !== 'shaping') throw new BoardError(`${t.id} is not being shaped`)
+  t.deep = true
   t.updated = at
   return t
 }

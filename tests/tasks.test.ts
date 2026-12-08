@@ -2,9 +2,9 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { accept, addCard, applyEvent, approve, emptyBoard, parseBoard, sendBack, type Board } from '../src/shared/board'
+import { accept, addCard, applyEvent, approve, emptyBoard, parseBoard, sendBack, ASK_CAP, type Board } from '../src/shared/board'
 import { defaultCheck, detectChecks } from '../src/shared/checks'
-import { acceptTask, addLearned, answerAsk, approvePlan, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setAsk, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
+import { acceptTask, addLearned, answerAsk, approvePlan, askMore, startNow, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setAsk, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
 import { BoardService, boardFile } from '../src/main/board/service'
 import { boardTools } from '../src/main/board/tools'
 
@@ -295,28 +295,52 @@ describe('interview question', () => {
   test('the brain asks, the queue shows it, the answer clears it', () => {
     const b = emptyBoard()
     const t = createTask(b, { title: 'Fuzzy', brief: '', mode: 'interview' }, 5)
-    setAsk(b, t.id, { text: 'Which store?', options: ['Redis', 'Postgres', 'Memory'] }, 10)
-    expect(t.ask).toEqual({ text: 'Which store?', options: ['Redis', 'Postgres', 'Memory'], n: 1 })
+    setAsk(b, t.id, { text: 'Which store?', options: ['Redis', 'Postgres', 'Memory'], pick: 1 }, 10)
+    expect(t.ask).toEqual({ text: 'Which store?', options: ['Redis', 'Postgres', 'Memory'], n: 1, pick: 1 })
     expect(buildNeeds(b, []).map((n) => [n.kind, n.taskId, n.at])).toEqual([['question', t.id, 10]])
     expect(answerAsk(b, t.id, ' Postgres ', 20)).toBe('Postgres')
     expect(t.ask).toBeNull()
-    setAsk(b, t.id, { text: 'Which table?', options: ['a', 'b'] })
+    setAsk(b, t.id, { text: 'Which table?', options: ['a', 'b'], pick: 0 })
     expect(t.ask?.n).toBe(2)
   })
   test('refuses a question with one option, an empty answer and a task that is not shaping', () => {
     const b = emptyBoard()
     const t = createTask(b, { title: 'Fuzzy', brief: '', mode: 'interview' })
-    expect(() => setAsk(b, t.id, { text: 'Q', options: ['only'] })).toThrow('2 to 4')
+    expect(() => setAsk(b, t.id, { text: 'Q', options: ['only'], pick: 0 })).toThrow('2 to 4')
     expect(() => answerAsk(b, t.id, 'x')).toThrow('asks nothing')
     const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
-    expect(() => setAsk(b, q.id, { text: 'Q', options: ['a', 'b'] })).toThrow('not being shaped')
+    expect(() => setAsk(b, q.id, { text: 'Q', options: ['a', 'b'], pick: 0 })).toThrow('not being shaped')
+  })
+  test('the 4th question is refused until the owner asks for more; a quick task cannot ask; pick must be inside the options', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Fuzzy', brief: '', mode: 'interview' })
+    for (let i = 0; i < ASK_CAP; i++) setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 0 })
+    expect(() => setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 0 })).toThrow('task_update assumptions')
+    askMore(b, t.id)
+    expect(setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 1 }).ask?.n).toBe(4)
+    expect(() => setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 2 })).toThrow('recommended')
+    const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    expect(() => setAsk(b, q.id, { text: 'Q', options: ['a', 'b'], pick: 0 })).toThrow()
+  })
+  test('startNow clears the question and refuses later ones; assumptions are stored; old tasks load with defaults', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Fuzzy', brief: '', mode: 'interview' })
+    setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 1 })
+    startNow(b, t.id)
+    expect(t.ask).toBeNull()
+    expect(() => setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 0 })).toThrow('Stop asking')
+    setTaskFields(b, t.id, { assumptions: [' use sqlite ', ''] })
+    expect(t.assumptions).toEqual(['use sqlite'])
+    const r = parseBoard(JSON.stringify({ v: 2, cards: [], tasks: [{ id: 'T-1', title: 't', ask: { text: 'Q', options: ['a', 'b'], n: 1 } }] }))
+    if (!r.ok) throw new Error(r.message)
+    expect(r.board.tasks[0]).toMatchObject({ deep: false, assumptions: [], ask: { pick: 0 } })
   })
   test('oldest first inside one kind', () => {
     const b = emptyBoard()
     const a = createTask(b, { title: 'A', brief: 'a', mode: 'interview' })
     const c = createTask(b, { title: 'C', brief: 'c', mode: 'interview' })
-    setAsk(b, c.id, { text: 'second', options: ['x', 'y'] }, 50)
-    setAsk(b, a.id, { text: 'first', options: ['x', 'y'] }, 90)
+    setAsk(b, c.id, { text: 'second', options: ['x', 'y'], pick: 0 }, 50)
+    setAsk(b, a.id, { text: 'first', options: ['x', 'y'], pick: 0 }, 90)
     expect(buildNeeds(b, []).map((n) => n.taskId)).toEqual([c.id, a.id])
   })
 })

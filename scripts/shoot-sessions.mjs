@@ -90,7 +90,7 @@ function seedAtlas(projectsRoot) {
   const task = (n, title, o = {}) => ({
     id: `T-${n}`, title, brief: o.brief ?? title, mode: o.mode ?? 'plan', state: o.state ?? 'open', sessionId: '',
     branch: o.wt ? `urus/T-${n}` : '', worktree: o.wt ? wt(`T-${n}`) : '', base: o.wt ? 'main' : '', summary: o.summary ?? '', risks: o.risks ?? [], learned: o.learned ?? [],
-    conflict: o.conflict ?? '', conflictFiles: o.conflictFiles ?? [], ask: o.ask ?? null, asked: o.asked ?? 0, created: o.created ?? at(60), updated: o.updated ?? at(10), accepted: o.accepted ?? 0,
+    conflict: o.conflict ?? '', conflictFiles: o.conflictFiles ?? [], ask: o.ask ?? null, asked: o.asked ?? 0, deep: o.deep ?? false, assumptions: o.assumptions ?? [], created: o.created ?? at(60), updated: o.updated ?? at(10), accepted: o.accepted ?? 0,
   })
   let cn = 0
   const card = (taskN, title, status, o = {}) => {
@@ -109,7 +109,7 @@ function seedAtlas(projectsRoot) {
   const demo = { cards: {}, asks: [], running: null, reviewing: [], worktrees: [], brain: 'T-15' }
 
   // T-15 plan waits (oldest need, 11 min), step 3 has no check
-  add(task(15, 'Add cursor pagination to the orders list', { state: 'shaping', created: at(30), updated: at(11), summary: 'Orders come back in pages of 50 with an opaque cursor, so the list stays fast when a customer has thousands of orders. Old clients keep working: without a cursor the first page is returned.', risks: ['Clients that count on the full list will only see the first page.', 'The cursor must not expose row ids.'] }), [
+  add(task(15, 'Add cursor pagination to the orders list', { state: 'shaping', created: at(30), updated: at(11), summary: 'Orders come back in pages of 50 with an opaque cursor, so the list stays fast when a customer has thousands of orders. Old clients keep working: without a cursor the first page is returned.', risks: ['Clients that count on the full list will only see the first page.', 'The cursor must not expose row ids.'], assumptions: ['Page size stays at 50; you did not pick one.'] }), [
     card(15, 'Add the cursor to the orders query', 'inbox', { proposed: true, created: at(11), check: chk(T, null), goal: 'Return a page of orders and the cursor of the next page.' }),
     card(15, 'Return nextCursor from GET /orders', 'inbox', { proposed: true, created: at(11), check: chk(TS, null) }),
     card(15, 'Document the cursor in the API notes', 'inbox', { proposed: true, created: at(11) }),
@@ -139,7 +139,7 @@ function seedAtlas(projectsRoot) {
   demo.asks.push({ id: 'ask1', sessionId: `card:${c16[1].id}`, cardId: c16[1].id, tool: 'Bash', title: 'Wants to run a command', detail: 'git rm -r src/routes/v0', at: at(6) })
   demo.worktrees.push('T-16')
   // T-17 the brain asks an interview question
-  add(task(17, 'Draft the API changelog', { mode: 'interview', state: 'shaping', created: at(20), updated: at(4), asked: 2, ask: { text: 'Who reads the changelog first?', options: ['Developers who call the API', 'Our support team', 'Customers, in plain words', 'Something else'], n: 2 } }), [])
+  add(task(17, 'Draft the API changelog', { mode: 'interview', state: 'shaping', created: at(20), updated: at(4), asked: 2, summary: '1. Collect the merged API changes since the last release, checked by a test on the list.\n2. Write CHANGELOG.md in Keep a Changelog format, checked by a lint on the file.', ask: { text: 'Who reads the changelog first?', options: ['Developers who call the API', 'Our support team', 'Customers, in plain words', 'Something else'], n: 2, pick: 0 } }), [])
   // T-11 check failed after two rounds (step 2)
   add(task(11, 'Retry failed webhook deliveries', { wt: true, created: at(90), updated: at(3), summary: 'Failed webhook deliveries are retried with a growing delay, and the last failure is kept for the dashboard.' }), [
     card(11, 'Add a delivery attempts table', 'done', { check: chk(T, true), cost: 0.22 }),

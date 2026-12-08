@@ -1,6 +1,6 @@
 // The view model of the Sessions screens, derived from the board. Pure: main fills BoardSnap with it, the renderer only draws it.
 // No Node or DOM imports.
-import type { AskDto, Board, Card, Status, Task } from './board'
+import { ASK_CAP, type AskDto, type Board, type Card, type Status, type Task } from './board'
 import type { Item } from './chat'
 import type { Finding } from './review'
 import { appendLearned, LEARNED_HEADING } from './review'
@@ -221,8 +221,8 @@ export function findingLines(findings: Finding[], picked: number[]): string {
 export const isBrainOpening = (text: string): boolean => /^Task T-\d+: /.test(text) && text.includes('card_create')
 export function brainOpening(t: Pick<Task, 'id' | 'title' | 'brief' | 'mode'>): string {
   const head = `Task ${t.id}: ${t.title}${t.brief && t.brief !== t.title ? `\n\n${t.brief}` : ''}`
-  const plan = 'Read the code (you may only read), then write the plan: one card_create per step (small, one worker can finish it alone, with a check = the command that passes when it is done), then task_update with a plain-language summary and the risks. Create every step before you stop.'
+  const plan = 'Read the code (you may only read), then write the plan: one card_create per step (a thin vertical slice that runs end to end, small enough that one worker can finish it alone, with a check = the command that passes when it is done), then task_update with a plain-language summary and the risks. Create every step before you stop.'
   return t.mode === 'interview'
-    ? `${head}\n\nThe request is still fuzzy. Before you plan, ask me one question at a time with task_ask (a short question, 2 to 4 short options). Ask about 3 to 4 questions at most, then ${plan[0].toLowerCase() + plan.slice(1)}`
+    ? `${head}\n\nThe request is still fuzzy. Before you plan, ask me at most ${ASK_CAP} questions, one at a time, with task_ask (a short question, 2 to 4 short options, and recommended = the index of the answer you would pick). Only ask what you cannot find out by reading the code. Before the first question call task_update with summary = your draft plan in 3 to 5 short lines (the steps, each a vertical slice end to end, and how each is checked). Whatever stays open, put in task_update assumptions. Then ${plan[0].toLowerCase() + plan.slice(1)}`
     : `${head}\n\n${plan}`
 }

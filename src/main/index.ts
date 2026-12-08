@@ -29,7 +29,7 @@ import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
-import { answerAsk, approvePlan, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, setCheck, setSession, taskOfSession } from '../shared/tasks'
+import { answerAsk, approvePlan, askMore, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
 import { brainOpening, findingLines, midnight } from '../shared/sessions'
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
@@ -573,10 +573,20 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (!t.ask || !t.sessionId) throw new Error(`${id} asks nothing right now`)
         const text = (a.text as string).trim().slice(0, 1000)
         if (!text) throw new Error('Write an answer or pick one')
-        await claude.send(slug, t.sessionId, text, { interrupt: true }) // first: a refusal (the brain is still replying) leaves the question in place
+        await claude.send(slug, t.sessionId, t.deep ? `${text}
+(I want more questions: keep asking one at a time until you understand what I want.)` : text, { interrupt: true }) // first: a refusal (the brain is still replying) leaves the question in place
         svc.mutate((b) => answerAsk(b, id, text))
         return 'Answer sent.'
       }
+      case 'startNow': {
+        const id = taskId(a.task)
+        const t = findTask(svc.board, id)
+        if (!t.ask || !t.sessionId) throw new Error(`${id} asks nothing right now`)
+        await claude.send(slug, t.sessionId, 'Start now: stop asking. For every open point take the answer you recommended, list those with task_update assumptions, then write the plan.', { interrupt: true })
+        svc.mutate((b) => startNow(b, id))
+        return 'Started.'
+      }
+      case 'askMore': { const id = taskId(a.task); svc.mutate((b) => askMore(b, id)); return 'The brain may ask more questions.' }
       case 'approvePlan': {
         const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
         const n = svc.mutate((b) => approvePlan(b, taskId(a.task), ids))

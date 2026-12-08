@@ -2,7 +2,7 @@
 // Shaping: question, plan (tick, add a check, approve), the brain thread. Open: steps with Peek, Stop, Retry, permissions.
 // Review: honest verdict, findings, diff, evidence, Accept, the send back panel. Conflict and check failed come from states.ts.
 // Done: summary only. There is no undo merge on purpose. Reads the store only; every change is a board act.
-import type { AskDto, Card, Status } from '../../shared/board'
+import { ASK_CAP, type AskDto, type Card, type Status } from '../../shared/board'
 import { renderMarkdown } from '../../shared/markdown'
 import { reviewDue, diffSize, type Finding } from '../../shared/review'
 import { findingBullets, parseStat, passText, type StatRow } from '../../shared/taskparts'
@@ -119,10 +119,12 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   }
   function questionHTML(): string {
     const t = T()!; const a = t.ask!
-    return `<section class="tk-sec you" id="tk-sec-plan" role="group" aria-label="Question from the brain" tabindex="-1"><div class="hd">${face('brain', 'waiting', 30, false)}<h2>Question ${a.n} of about ${Math.max(4, a.n)}</h2><span class="k-chip warm">waiting ${esc(age(t.updated))}</span></div>
+    return `<section class="tk-sec you" id="tk-sec-plan" role="group" aria-label="Question from the brain" tabindex="-1"><div class="hd">${face('brain', 'waiting', 30, false)}<h2>${t.deep ? `Question ${a.n}` : `Question ${a.n} of ${ASK_CAP}`}</h2><span class="k-chip warm">waiting ${esc(age(t.updated))}</span></div>
       <p class="tk-q">${esc(a.text)}</p>
-      <div class="tk-opts" role="group" aria-label="Answers">${a.options.map((o, i) => `<button type="button" class="k-btn" data-do="answer" data-text="${esc(o)}" data-fk="ans-${i}">${esc(o)}${kbd(String(i + 1))}</button>`).join('')}</div>
-      <div class="tk-other"><input class="sx-field" data-do-enter="answer-text" data-keep data-fk="other" aria-label="Or answer in your own words" placeholder="Or answer in your own words" maxlength="1000"><button type="button" class="k-btn pri" data-do="answer-text" data-fk="answer-text">Send answer</button></div></section>`
+      <div class="tk-opts" role="group" aria-label="Answers">${a.options.map((o, i) => `<button type="button" class="k-btn${i === a.pick ? ' pri' : ''}" data-do="answer" data-text="${esc(o)}" data-fk="ans-${i}">${esc(o)}${i === a.pick ? '<span class="k-chip">Recommended</span>' : ''}${kbd(String(i + 1))}</button>`).join('')}</div>
+      ${t.summary ? `<h3 class="tk-h">Plan so far</h3><div class="tk-lead">${md(t.summary)}</div>` : ''}
+      <div class="tk-other"><input class="sx-field" data-do-enter="answer-text" data-keep data-fk="other" aria-label="Or answer in your own words" placeholder="Or answer in your own words" maxlength="1000"><button type="button" class="k-btn" data-do="answer-text" data-fk="answer-text">Send answer</button></div>
+      <div class="tk-other"><button type="button" class="k-btn" data-do="start-now" data-fk="start-now">Start now</button><span class="dim">Uses the picked answers; the rest become assumptions</span>${t.deep ? '' : '<button type="button" class="k-btn ghost" data-do="ask-more" data-fk="ask-more">Ask me more</button>'}</div></section>`
   }
   function planHTML(): string {
     const t = T()!; const v = V()!
@@ -135,6 +137,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     return `<section class="tk-sec you" id="tk-sec-plan" aria-label="Plan from the brain" tabindex="-1"><div class="hd">${face('brain', 'waiting', 30, false)}<h2>Plan from the brain</h2><span class="k-chip">Read-only, nothing changed yet</span><span class="k-chip warm">waiting ${esc(age(v.since || t.updated))}</span></div>
       ${t.summary ? `<h3 class="tk-h">In plain words</h3><p class="tk-lead">${esc(t.summary)}</p>` : ''}
       ${t.risks.length ? `<h3 class="tk-h">Risks</h3><ul class="tk-risks">${t.risks.map((r) => `<li>${ic('warn', 14)}${esc(r)}</li>`).join('')}</ul>` : ''}
+      ${t.assumptions.length ? `<h3 class="tk-h">Assumptions</h3><ul class="tk-risks">${t.assumptions.map((r) => `<li>${ic('warn', 14)}${esc(r)}</li>`).join('')}</ul>` : ''}
       <h3 class="tk-h" id="tk-plan-h">Steps, tick what to include</h3>
       <ol class="tk-plan" aria-labelledby="tk-plan-h">${ps.map((c, i) => `<li class="tk-pl"><input type="checkbox" class="tk-ck" id="pl-${esc(c.id)}" data-do="tick-plan" data-id="${esc(c.id)}"${S.off.has(c.id) ? '' : ' checked'}><div class="b"><label for="pl-${esc(c.id)}" class="tt"><span class="n">${i + 1}</span>${esc(c.title)}</label>
         ${c.goal && c.goal.trim() !== c.title.trim() ? `<p class="why">${esc(cut(c.goal, 220))}</p>` : ''}
@@ -510,6 +513,8 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       case 'discard': confirmDiscard(ctx, id); break
       case 'go': { const s = q(`#tk-sec-${d.sec}`); if (s) toSection(s); else if (d.sec === 'brief') el.scrollTo({ top: 0 }); break }
       case 'answer': void answerNow(d.text ?? ''); break
+      case 'start-now': void ctx.act({ a: 'startNow', task: id }, { quiet: true }); break
+      case 'ask-more': void ctx.act({ a: 'askMore', task: id }, { quiet: true }); break
       case 'answer-text': void answerNow(q<HTMLInputElement>('[data-fk=other]')?.value ?? ''); break
       case 'addcheck': S.addCheck = S.addCheck === d.id ? '' : d.id!; paint(); q<HTMLElement>(`[data-fk="ck-${CSS.escape(d.id!)}"]`)?.focus(); break
       case 'addcheck-go': S.addCheck = d.id!; paint(); q<HTMLElement>(`[data-fk="ck-${CSS.escape(d.id!)}"]`)?.focus(); break

@@ -60,7 +60,7 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       return ok(`Created ${c.id} in the Inbox as part of a plan. The owner approves the plan before anything runs.`)
     }),
 
-    // summary and risks of the task this chat works on; nothing else about the task is the brain's to change
+    // summary, risks and assumptions of the task this chat works on; nothing else about the task is the brain's to change
     task_update: (i: unknown): ToolResult => guard(() => {
       const id = o.taskFor?.()
       if (!id) return bad('This chat is not working on a task')
@@ -68,9 +68,11 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       const summary = i.summary === undefined ? undefined : text(i.summary, 1, 1000)
       if (summary === null) return bad('summary is up to 1000 characters')
       const risks = i.risks
+      const assumptions = i.assumptions
       if (risks !== undefined && (!Array.isArray(risks) || risks.length > 8 || risks.some((r) => text(r, 1, 300) === null))) return bad('risks is a list of up to 8 lines, each up to 300 characters')
-      if (summary === undefined && risks === undefined) return bad('Send a summary, risks, or both')
-      svc.mutate((b) => { setTaskFields(b, id, { summary, risks: risks as string[] | undefined }) })
+      if (assumptions !== undefined && (!Array.isArray(assumptions) || assumptions.length > 8 || assumptions.some((r) => text(r, 1, 300) === null))) return bad('assumptions is a list of up to 8 lines, each up to 300 characters')
+      if (summary === undefined && risks === undefined && assumptions === undefined) return bad('Send a summary, risks, assumptions, or any of them')
+      svc.mutate((b) => { setTaskFields(b, id, { summary, risks: risks as string[] | undefined, assumptions: assumptions as string[] | undefined }) })
       return ok(`Updated ${id}`)
     }),
 
@@ -83,7 +85,9 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       const options = i.options
       if (question === null) return bad('question is required (up to 300 characters)')
       if (!Array.isArray(options) || options.length < 2 || options.length > 4 || options.some((x) => text(x, 1, 80) === null)) return bad('options is a list of 2 to 4 short answers, each up to 80 characters')
-      svc.mutate((b) => { setAsk(b, id, { text: question, options: options as string[] }) })
+      const pick = i.recommended
+      if (!Number.isInteger(pick) || (pick as number) < 0 || (pick as number) >= options.length) return bad('recommended is the 0-based index of the answer you would pick, inside options')
+      svc.mutate((b) => { setAsk(b, id, { text: question, options: options as string[], pick: pick as number }) })
       return ok('The owner sees your question. Stop here and wait: the answer arrives as the next message.')
     }),
 
@@ -136,8 +140,8 @@ export type BoardTools = ReturnType<typeof boardTools>
 
 export const BRAIN_PROMPT = [
   'You work inside Urus, which keeps a kanban board for this project. Plan with the urus_board tools:',
-  '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, check = the one command that passes when the step is done, optionally agent = a mold name and model). Give every step a check when the project has one. task_update sets the plain-language summary and the risks of the plan. Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
+  '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, check = the one command that passes when the step is done, optionally agent = a mold name and model). Give every step a check when the project has one. task_update sets the plain-language summary, the risks and the assumptions (open points you decided yourself) of the plan. Make every step a thin vertical slice that runs end to end, not a layer. Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
   '- The owner approves the plan, then Urus runs one worker per card. You do not start or move cards. card_update adds a note or evidence; card_request_review needs evidence (command and output).',
-  '- When the owner wants an interview, task_ask asks one multiple-choice question (2 to 4 short options); stop after it and wait for the answer.',
+  '- When the owner wants an interview, task_ask asks one multiple-choice question (2 to 4 short options) with recommended = the answer you would pick; ask at most 3 unless the owner asks for more, put open points in task_update assumptions, then stop after the question and wait for the answer.',
   '- agent_propose proposes a new agent; the owner approves it before it exists. Use agents that already exist when they fit.',
 ].join('\n')

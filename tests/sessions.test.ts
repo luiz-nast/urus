@@ -8,7 +8,7 @@ import { boardTools } from '../src/main/board/tools'
 import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board'
 import type { Item } from '../src/shared/chat'
 import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, spentToday, verdictOf } from '../src/shared/sessions'
-import { createTask, markConflict, setAsk, setSession, taskOfSession } from '../src/shared/tasks'
+import { createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
 
 const money = (n: number) => `$${n.toFixed(2)}`
 const views = (b: Board) => buildViews(b, [], { worktreeReady: () => false })
@@ -167,7 +167,11 @@ describe('send back and the brain', () => {
     expect(brainOpening(t)).toContain('card_create')
     expect(isBrainOpening(brainOpening(t))).toBe(true)
     expect(isBrainOpening('Task T-5: how are you')).toBe(false)
-    expect(brainOpening({ ...t, mode: 'interview' })).toContain('task_ask')
+    const iv = brainOpening({ ...t, mode: 'interview' })
+    expect(iv).toContain('task_ask')
+    expect(iv).toContain('recommended')
+    expect(iv).toContain('assumptions')
+    expect(iv).toContain('at most 3')
   })
 })
 
@@ -186,16 +190,25 @@ describe('brain thread of a task', () => {
   })
   test('task_ask stores the question; bad options are refused; a thread without a task cannot ask', () => {
     const { svc, t, tools } = setup()
-    expect(tools.task_ask({ question: 'Which store?', options: ['one'] }).isError).toBe(true)
-    expect(tools.task_ask({ question: 'Which store?', options: ['Redis', 'Postgres'] }).isError).toBeUndefined()
-    expect(svc.board.tasks[0].ask).toEqual({ text: 'Which store?', options: ['Redis', 'Postgres'], n: 1 })
+    expect(tools.task_ask({ question: 'Which store?', options: ['one'], recommended: 0 }).isError).toBe(true)
+    expect(tools.task_ask({ question: 'Which store?', options: ['Redis', 'Postgres'], recommended: 1 }).isError).toBeUndefined()
+    expect(svc.board.tasks[0].ask).toEqual({ text: 'Which store?', options: ['Redis', 'Postgres'], n: 1, pick: 1 })
     expect(t.id).toBe('T-1')
     const loose = boardTools(svc, { moldExists: () => false })
-    expect(loose.task_ask({ question: 'Q', options: ['a', 'b'] }).isError).toBe(true)
+    expect(loose.task_ask({ question: 'Q', options: ['a', 'b'], recommended: 0 }).isError).toBe(true)
+  })
+  test('task_ask refuses a recommended outside the options; task_update stores assumptions; startNow blocks later questions', () => {
+    const { svc, tools } = setup()
+    expect(tools.task_ask({ question: 'Q', options: ['a', 'b'], recommended: 2 }).isError).toBe(true)
+    expect(tools.task_ask({ question: 'Q', options: ['a', 'b'] }).isError).toBe(true)
+    expect(tools.task_update({ assumptions: ['one db'] }).isError).toBeUndefined()
+    expect(svc.board.tasks[0].assumptions).toEqual(['one db'])
+    svc.mutate((b) => { startNow(b, 'T-1') })
+    expect(tools.task_ask({ question: 'Q', options: ['a', 'b'], recommended: 0 }).isError).toBe(true)
   })
   test('the question survives a save and load', () => {
     const { svc } = setup()
-    svc.mutate((b) => { setAsk(b, 'T-1', { text: 'Q?', options: ['a', 'b'] }) })
+    svc.mutate((b) => { setAsk(b, 'T-1', { text: 'Q?', options: ['a', 'b'], pick: 0 }) })
     expect(new BoardService(svc.dir).board.tasks[0].ask?.text).toBe('Q?')
   })
 })

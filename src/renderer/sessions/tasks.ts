@@ -129,7 +129,7 @@ function noteHTML(ctx: Ctx, n: NeedItem, top: boolean, now: number): string {
     acts.push(`<button type="button" class="k-btn sm" data-do="approve" ${fk('approve')}${ok && steps.length ? '' : ' disabled'}${ok ? '' : ` aria-describedby="sx-apw-${esc(n.taskId)}"`}>Approve ${esc(plural(steps.length, 'step'))}</button>`)
     if (!ok) acts.push(`<span class="sx-tiny" id="sx-apw-${esc(n.taskId)}">Open the plan first</span>`)
   }
-  if (k === 'question' && t?.ask?.options.length) acts.push(...t.ask.options.slice(0, 4).map((o) => `<button type="button" class="k-btn sm" data-do="answer" data-text="${esc(o)}" ${fk('a-' + esc(o).slice(0, 20))}>${esc(o)}</button>`))
+  if (k === 'question' && t?.ask?.options.length) acts.push(...t.ask.options.slice(0, 4).map((o, i) => `<button type="button" class="k-btn sm${i === t.ask!.pick ? ' pri' : ''}" data-do="answer" data-text="${esc(o)}" ${fk('a-' + esc(o).slice(0, 20))}>${esc(o)}</button>`))
   return `<article class="sx-note" data-kind="${k}" data-need="${esc(needId(n))}" aria-label="${esc(NEED_LABEL[k])}${n.taskId ? `, ${esc(n.taskId)}` : ''}">
     <div class="nh"><span class="ty">${needKindIcon(k, 14)}${esc(NEED_LABEL[k])}</span>${n.taskId ? `<span class="k-chip mono">${esc(n.taskId)}</span>` : ''}<span class="age">${esc(waiting(n.at, now))}</span></div>
     <h3>${esc(t?.title ?? oneLine(n.title))}</h3><p>${noteBody(ctx, n)}</p><div class="nact">${acts.join('')}</div></article>`
