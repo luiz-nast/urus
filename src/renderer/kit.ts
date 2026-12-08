@@ -244,24 +244,37 @@ export interface ToastOpts {
   text?: string
   /** where it went, e.g. "in Tasks, Review" */ where?: string
   undo?: () => void
+  /** the label of the undo button; default "Undo" */ undoText?: string
   ms?: number
+  /** the clock stops while the pointer or focus is on the toast (true) and runs again after (false) */ hold?: (on: boolean) => void
 }
 let toastT = 0
-/** One toast at a time, announced politely. With undo it stays 7 s; hover or focus keeps it. */
+let release: (() => void) | null = null // lets go of the hold of the toast on screen when another one replaces it
+/** One toast at a time, announced politely. With undo it stays 7 s; hover or focus pauses the clock and the rest runs when they leave. */
 export function showToast(o: ToastOpts): void {
   const host = document.getElementById('k-toasts') ?? mkToasts()
+  release?.(); release = null
   host.querySelectorAll('.k-toast').forEach((t) => t.remove())
   clearTimeout(toastT)
   const t = document.createElement('div')
   t.className = 'k-toast'
-  t.innerHTML = `<span>${o.lead ? `<b>${esc(o.lead)}</b>` : ''}${o.lead && o.text && !/^[\s,.;:]/.test(o.text) ? ' ' : ''}${o.text ? esc(o.text) : ''}${o.where ? ` <span class="where">${esc(o.where)}</span>` : ''}</span>${o.undo ? '<button type="button" class="k-btn sm ghost" data-undo>Undo</button>' : ''}`
-  const gone = (): void => { clearTimeout(toastT); t.remove() }
+  t.innerHTML = `<span>${o.lead ? `<b>${esc(o.lead)}</b>` : ''}${o.lead && o.text && !/^[\s,.;:]/.test(o.text) ? ' ' : ''}${o.text ? esc(o.text) : ''}${o.where ? ` <span class="where">${esc(o.where)}</span>` : ''}</span>${o.undo ? `<button type="button" class="k-btn sm ghost" data-undo>${esc(o.undoText ?? 'Undo')}</button>` : ''}`
+  const gone = (): void => { clearTimeout(toastT); t.remove(); if (held > 0) { held = 0; release = null; o.hold?.(false) } }
   t.querySelector('[data-undo]')?.addEventListener('click', () => { gone(); o.undo!() })
-  const arm = (): void => { clearTimeout(toastT); toastT = window.setTimeout(gone, o.ms ?? (o.undo ? 7000 : 4200)) }
-  t.addEventListener('pointerenter', () => clearTimeout(toastT))
-  t.addEventListener('pointerleave', arm)
-  t.addEventListener('focusin', () => clearTimeout(toastT))
-  t.addEventListener('focusout', arm)
+  let left = o.ms ?? (o.undo ? 7000 : 4200)
+  let since = 0
+  let held = 0 // pointer and focus can both be on it
+  const arm = (): void => { clearTimeout(toastT); since = Date.now(); toastT = window.setTimeout(gone, left) }
+  const hold = (d: number): void => {
+    held += d
+    if (held === 1 && d > 0) { clearTimeout(toastT); left -= Date.now() - since; o.hold?.(true) }
+    else if (held === 0) { arm(); o.hold?.(false) }
+  }
+  t.addEventListener('pointerenter', () => hold(1))
+  t.addEventListener('pointerleave', () => hold(-1))
+  t.addEventListener('focusin', () => hold(1))
+  t.addEventListener('focusout', () => hold(-1))
+  if (o.hold) release = () => { if (held > 0) { held = 0; o.hold!(false) } }
   host.append(t)
   arm()
 }

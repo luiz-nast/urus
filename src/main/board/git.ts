@@ -26,6 +26,7 @@ const real = (p: string) => { try { return realpathSync.native(p) } catch { retu
 const same = (a: string, b: string) => (process.platform === 'win32' ? real(a).toLowerCase() === real(b).toLowerCase() : real(a) === real(b))
 const exclude = (names: string[]) => names.map((n) => `:(exclude)${n}`)
 
+export const KEEP_DAYS = 7 // a discarded task keeps its branch this long
 export type MergeResult = { kind: 'merged' } | { kind: 'conflict'; files: string[] }
 
 export class RepoGit {
@@ -180,14 +181,26 @@ export class RepoGit {
   }
 
   // Remove a task's worktree and branch. Links are cut first so nothing is ever deleted through a junction.
-  remove(wt: string, branch: string): Promise<void> {
+  // keep: the branch is not deleted, it moves to urus/kept/<name>-<time> (a task id may come back, so the old name must be free) and sweepKept deletes it after KEEP_DAYS.
+  remove(wt: string, branch: string, keep = false): Promise<void> {
     return this.lock(async () => {
       this.own(wt)
       this.unlink(wt)
       const r = await git(this.dir, ['worktree', 'remove', '--force', wt])
       if (r.code && existsSync(wt)) { try { rmSync(wt, { recursive: true, force: true }) } catch (e) { throw new Error(`The work folder could not be removed: ${(e as Error).message}`) } }
       await git(this.dir, ['worktree', 'prune'])
-      await git(this.dir, ['branch', '-D', branch]) // already gone is fine
+      if (keep) await git(this.dir, ['branch', '-m', branch, `urus/kept/${branch.split('/').pop()}-${Date.now()}`])
+      else await git(this.dir, ['branch', '-D', branch]) // already gone is fine
+    })
+  }
+
+  // delete the kept branches older than KEEP_DAYS
+  sweepKept(now = Date.now()): Promise<void> {
+    return this.lock(async () => {
+      for (const ref of (await git(this.dir, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/urus/kept/'])).out.split(/\r?\n/)) {
+        const at = Number(/-(\d+)$/.exec(ref.trim())?.[1])
+        if (at && now - at > KEEP_DAYS * 86_400_000) await git(this.dir, ['branch', '-D', ref.trim()])
+      }
     })
   }
 }

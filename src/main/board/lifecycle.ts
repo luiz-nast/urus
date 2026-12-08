@@ -2,7 +2,7 @@
 // a git failure leaves the board as it was.
 import { existsSync } from 'node:fs'
 import { accept, BoardError, find } from '../../shared/board'
-import { acceptTask, clearConflict, discardTask, findTask, markConflict, setWorktree } from '../../shared/tasks'
+import { acceptTask, clearConflict, discardTask, findTask, markConflict, setWorktree, stepsOf } from '../../shared/tasks'
 import type { RepoGit } from './git'
 import type { BoardService } from './service'
 
@@ -52,6 +52,47 @@ export class TaskLifecycle {
     } catch (e) { return { kind: 'merged', warning: `Merged, but the work folder was not removed: ${(e as Error).message}` } }
   }
 
+  // Accept with a grace period: nothing touches git until `ms` has passed, so undo only cancels the timer.
+  // hold(true) stops the clock (the owner is reading the toast), hold(false) lets the rest of it run. `done` hears how it ended.
+  private later = new Map<string, { timer: ReturnType<typeof setTimeout> | null; left: number; since: number; done: (r: AcceptTaskResult | Error) => void }>()
+  acceptLater(taskId: string, ms: number, done: (r: AcceptTaskResult | Error) => void): void {
+    const t = findTask(this.board, taskId)
+    const cs = stepsOf(this.board, t).filter((c) => c.status !== 'inbox')
+    if (t.state !== 'open' || t.conflict || !cs.length || cs.some((c) => c.status !== 'review' && c.status !== 'done')) throw new BoardError(`${t.id} is not ready to accept`)
+    this.undoAccept(taskId)
+    this.later.set(taskId, { timer: null, left: ms, since: 0, done })
+    this.arm(taskId)
+  }
+  private arm(taskId: string): void {
+    const e = this.later.get(taskId)
+    if (!e) return
+    e.since = Date.now()
+    e.timer = setTimeout(() => { void this.fire(taskId) }, e.left)
+  }
+  private async fire(taskId: string): Promise<void> {
+    const e = this.later.get(taskId)
+    if (!e) return
+    this.later.delete(taskId)
+    try {
+      for (const c of stepsOf(this.board, findTask(this.board, taskId))) if (c.status === 'review') await this.acceptStep(c.id)
+      e.done(await this.acceptTask(taskId))
+    } catch (x) { e.done(x instanceof Error ? x : new Error(String(x))) }
+  }
+  hold(taskId: string, on: boolean): void {
+    const e = this.later.get(taskId)
+    if (!e) return
+    if (on && e.timer) { clearTimeout(e.timer); e.timer = null; e.left -= Date.now() - e.since }
+    else if (!on && !e.timer) this.arm(taskId)
+  }
+  /** False when there was nothing waiting: the merge already ran. */
+  undoAccept(taskId: string): boolean {
+    const e = this.later.get(taskId)
+    if (!e) return false
+    if (e.timer) clearTimeout(e.timer)
+    this.later.delete(taskId)
+    return true
+  }
+
   async abortMerge(taskId: string): Promise<void> {
     const t = findTask(this.board, taskId)
     if (!t.conflict) throw new BoardError(`${t.id} has no merge to abort`)
@@ -59,13 +100,13 @@ export class TaskLifecycle {
     this.svc.mutate((b) => { clearConflict(b, taskId) })
   }
 
-  // Discard a task: its steps, worktree and branch go. The caller has asked the owner.
-  async discardTask(taskId: string): Promise<void> {
+  // Discard a task: its steps and worktree go, and the branch too (keep: it stays under urus/kept/ for 7 days). The caller has asked the owner.
+  async discardTask(taskId: string, keep = false): Promise<void> {
     discardTask(structuredClone(this.board), taskId) // the board rule: nothing of it is running
     const t = findTask(this.board, taskId)
     await this.helpers?.cancel(taskId)
     if (t.conflict && t.branch) await this.git.abortMerge(t.branch)
-    if (t.worktree || t.branch) await this.git.remove(this.git.worktreePath(t.id), `urus/${t.id}`) // the places are fixed by the task id, never read from the file
+    if (t.worktree || t.branch) await this.git.remove(this.git.worktreePath(t.id), `urus/${t.id}`, keep) // the places are fixed by the task id, never read from the file
     this.svc.mutate((b) => { discardTask(b, taskId) })
   }
 }

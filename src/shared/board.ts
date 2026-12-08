@@ -516,8 +516,12 @@ export type BoardAct =
   | { a: 'previewOk'; task: string; command: string } // the owner lets Urus run the preview command the brain wrote
   | { a: 'run' }
   | { a: 'acceptTask'; task: string }
+  | { a: 'acceptLater'; task: string } // the Review: the merge runs in 18 s unless undone
+  | { a: 'acceptHold'; task: string; on: boolean } // the toast is under the pointer or has focus: the clock stops
+  | { a: 'acceptUndo'; task: string }
+  | { a: 'redo'; task: string; note: string } // the note becomes a new slice of the same room
   | { a: 'abortMerge'; task: string }
-  | { a: 'discardTask'; task: string }
+  | { a: 'discardTask'; task: string; keep?: boolean } // keep: the branch stays 7 days
   | { a: 'initGit' }
   | { a: 'parallel'; n: number }
   | { a: 'settings'; reviewer?: ReviewPolicy; autonomy?: Autonomy; parallel?: number }

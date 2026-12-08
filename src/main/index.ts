@@ -31,7 +31,7 @@ import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
-import { answerAsk, approvePlan, approvePreview, askMore, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
+import { ACCEPT_GRACE_MS, answerAsk, approvePlan, approvePreview, askMore, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, redoTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
 import { brainOpening, findingLines, midnight } from '../shared/sessions'
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
@@ -280,7 +280,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   }
   const lifeOf = (slug: string): TaskLifecycle => {
     let l = lifes.get(slug)
-    if (!l) { l = new TaskLifecycle(boardOf(slug), gitOf(slug), { cancel: (id) => helpersOf(slug).cancel(id) }); lifes.set(slug, l) }
+    if (!l) { l = new TaskLifecycle(boardOf(slug), gitOf(slug), { cancel: (id) => helpersOf(slug).cancel(id) }); lifes.set(slug, l); void gitOf(slug).sweepKept().catch(() => {}) } // branches kept by Descartar go after 7 days
     return l
   }
   const helpersOf = (slug: string): BoardHelpers => {
@@ -650,13 +650,32 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (r.kind === 'conflict') return `${id} stopped on a merge conflict in ${r.files.join(', ') || 'some files'}. Resolve it in your editor, or abort the merge.`
         return r.warning ?? `${id} is merged.`
       }
+      case 'acceptLater': {
+        const id = taskId(a.task)
+        lifeOf(slug).acceptLater(id, ACCEPT_GRACE_MS, (r) => { // the merge runs when the time is up; the board push shows the rest, a failure is told by notification
+          const bad = r instanceof Error ? r.message : r.kind === 'merged' ? r.warning : ''
+          if (bad && Notification.isSupported()) new Notification({ title: 'Urus', body: `${id}: ${bad}` }).show()
+        })
+        return `${id} entra na main em ${ACCEPT_GRACE_MS / 1000} s.`
+      }
+      case 'acceptHold': { lifeOf(slug).hold(taskId(a.task), a.on === true); return '' }
+      case 'acceptUndo': { const id = taskId(a.task); return lifeOf(slug).undoAccept(id) ? `Desfeito. ${id} continua esperando você.` : `${id} já entrou na main.` }
+      case 'redo': {
+        const id = taskId(a.task)
+        if (typeof a.note !== 'string') throw new Error('Invalid request')
+        lifeOf(slug).undoAccept(id) // a pending accept must not merge the old slices while the new one is worked
+        svc.mutate((b) => { redoTask(b, id, a.note as string) })
+        await kick()
+        return `Virou uma fatia nova de ${id}. A sala voltou a trabalhar.`
+      }
       case 'abortMerge': { const id = taskId(a.task); await lifeOf(slug).abortMerge(id); return `The merge of ${id} was aborted.` }
       case 'discardTask': {
         const id = taskId(a.task)
+        lifeOf(slug).undoAccept(id) // the timer must not hit a removed task
         const sid = findTask(svc.board, id).sessionId
-        await lifeOf(slug).discardTask(id)
+        await lifeOf(slug).discardTask(id, a.keep === true)
         if (sid) { await claude.stop(slug, sid).catch(() => {}); await claude.archive(slug, sid, true) } // its brain thread must not keep working, or show up in Ask
-        return `${id} was discarded.`
+        return a.keep === true ? `${id} descartada. A branch fica guardada por 7 dias como urus/kept/${id}-<hora>.` : `${id} was discarded.`
       }
       case 'initGit': { await gitOf(slug).ensureCommit(); await refreshCommits(slug); return 'The project has its first commit.' }
       case 'parallel': {

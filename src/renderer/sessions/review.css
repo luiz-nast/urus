@@ -1,0 +1,54 @@
+/* The Review: before and after, three cards, "Pronto quando", the reviewer line, the footer with Aceitar. Normal app surface (the photos are the scene).
+   Reuses the crumb of the Sala (room.css) and the buttons of the Andar (andar.css). Apricot only for "you": the one primary button. */
+.rv{--bd-ok:#12a77a;--bd-run:#7a63f0;--bd-todo:#8f8ab5;gap:10px;flex:1 1 auto} /* the marks of tk() */
+:root[data-theme=light] .rv{--bd-ok:#0a6f52;--bd-run:#5a3fd0;--bd-todo:#5f5982}
+.rv-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,470px);gap:22px;min-height:0;padding-top:4px}
+.rv-l{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rv-photos{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rv-fr{position:relative;display:flex;flex-direction:column;min-height:0;margin:0;padding:8px;background:var(--s1);border:1px solid var(--line-2);border-radius:14px}
+.rv-ph{flex:1;min-height:340px;overflow:hidden;border-radius:8px;background:var(--s2)}
+.rv-ph img{display:block;width:100%;height:100%;object-fit:cover;object-position:top} /* the crop: the top of the screen, as far as the box reaches */
+.rv-ph.none{display:grid;place-items:center;color:var(--text-2);font-size:14px}
+.rv-fr figcaption{display:flex;justify-content:space-between;padding:8px 6px 2px;font-size:15px;font-weight:700}
+.rv-fr figcaption span{font-weight:400;font-size:13px;color:var(--text-2)}
+.rv-fr figcaption{align-items:center;gap:10px}
+.rv-fr figcaption .rv-stamp{margin-left:auto;font-weight:800;color:var(--on-accent)}
+.rv-stamp{padding:2px 12px;border-radius:999px;background:var(--mint);color:var(--on-accent);font-size:13px;font-weight:800}
+:root[data-theme=light] .rv-fr figcaption .rv-stamp{color:#fff}
+.rv-ticks .tks{flex:none;width:18px;height:18px}
+.rv-folds{display:flex;gap:12px}
+.rv-fold{flex:1;min-width:0;background:var(--s1);border:1px solid var(--line-2);border-radius:12px}
+.rv-fold>summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 16px;font-weight:600;cursor:pointer;list-style:none;border-radius:12px}
+.rv-fold>summary::-webkit-details-marker{display:none}
+.rv-fold>summary::before{content:"";width:8px;height:8px;margin-right:4px;border-right:2px solid var(--text-2);border-bottom:2px solid var(--text-2);transform:rotate(-45deg)}
+.rv-fold[open]>summary::before{transform:rotate(45deg)}
+.rv-fold>summary:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+.rv-fold .chip{display:inline-flex;align-items:center;min-height:24px;padding:2px 10px;font-size:13px;font-weight:400;color:var(--text-2);background:var(--s2);border:1px solid var(--line-2);border-radius:999px}
+.rv-fold>div{max-height:240px;overflow:auto;padding:4px 16px 12px;font-size:13px}
+.rv-fold .dl{display:flex;gap:10px;align-items:center;min-height:28px;font:13px var(--font-mono)}
+.rv-file{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.rv-file:hover{text-decoration:underline}
+.rv-fold .a{color:var(--ok)}.rv-fold .d{color:var(--err)}
+.rv-fold .ev{padding:4px 0}
+.rv-fold pre{margin:4px 0 0;padding:6px 8px;max-height:120px;overflow:auto;white-space:pre-wrap;background:var(--s2);border-radius:6px;font:13px/1.5 var(--font-mono)}
+.rv-none{margin:6px 0;color:var(--text-2)}
+.rv-sums{display:flex;flex-direction:column;gap:10px;min-height:0}
+.rv-sum,.rv-ticks{padding:10px 16px;background:var(--s1);border:1px solid var(--line-2);border-radius:14px}
+.rv-sum h2,.rv-ticks h2{margin:0 0 2px;font-size:13px;font-weight:600;color:var(--text-2)}
+.rv-sum p{margin:0;font-size:15px;line-height:1.4}
+.rv-ticks .l{display:flex;gap:10px;align-items:center;min-height:27px;font-size:14.5px}
+.rv-rvw{display:flex;gap:10px;align-items:center;margin-top:2px;font-size:14px;color:var(--text-2)}
+.rv-bar{display:flex;align-items:center;gap:16px;min-height:68px;padding:12px 0 2px;border-top:1px solid var(--line)}
+.rv-cons{flex:1;min-width:0;margin:0;font-size:14px;color:var(--text-2)}
+.rv-cons code,.rv-cfm code{font:13px var(--font-mono);background:var(--s2);padding:0 6px;border:1px solid var(--line-2);border-radius:5px}
+.rv-re{flex:none;display:flex;align-items:center;gap:8px;margin-left:auto}
+.rv-cfm{font-size:14px;color:var(--text-2)}
+.rv-in{width:340px;min-height:44px;padding:0 14px;color:var(--text);background:var(--s1);border:1px solid var(--line-ctl);border-radius:10px;font:inherit;font-size:15px}
+.rv-in::placeholder{color:var(--text-3)}
+.rv-in:focus-visible,.rv .an-btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.rv .an-btn.lg,.rv-re .an-btn{min-height:44px}
+.rv .an-btn.lg{padding:4px 22px;font-size:16px}
+.rv .an-btn:disabled{opacity:.6;cursor:not-allowed}
+.rv .an-btn.dg{color:var(--err);border-color:var(--err)}
+.rv .an-btn.dg:hover{background:color-mix(in srgb,var(--err) 12%,transparent)}
+@media (max-width:1100px){.rv-grid{grid-template-columns:1fr}.rv-bar{flex-wrap:wrap}}

@@ -286,7 +286,21 @@ function seedRecipe(projectsRoot) {
   // no cards on purpose: proposed cards would turn the question into a plan (Aprovar); the room says "o plano ainda não saiu", not the print's "0 de 3"
   add(task(22, 'Login com Google', { mode: 'interview', state: 'shaping', updated: at(4), asked: 2, summary: '1. Botão Entrar com Google.\n2. Guardar a sessão.\n3. Sair.', ask: { text: 'Quem pode entrar?', options: ['Qualquer conta Google', 'Só e-mails convidados', 'Outra coisa'], n: 2, pick: 0 } }), [])
   // T-19 Modo escuro: all three slices done, a reviewer with no finding: ready to see
-  add(task(19, 'Modo escuro', { wt: true, updated: at(8) }), [card(19, 'Trocar as cores do tema', 'done'), card(19, 'Guardar a escolha', 'done'), card(19, 'Aplicar no card da receita', 'review', { diff: ' src/theme.ts | 12 +++++\n 1 file changed, 12 insertions(+)' })])
+  // the Review (B9) reads it: photos before (light) and after (dark), the three cards, the reviewer who read the diff and found nothing
+  const c19 = [card(19, 'Trocar as cores do tema', 'done'), card(19, 'Guardar a escolha', 'done'), card(19, 'Aplicar no card da receita', 'review', { diff: ' src/theme.css        | 24 ++++++++++++++++++++++++\n src/theme.ts         | 12 ++++++++++++\n src/App.tsx          |  9 +++++++++\n src/Moon.tsx         | 31 +++++++++++++++++++++++++++++++\n src/recipes/Card.css |  8 ++++----\n src/theme.test.ts    | 18 ++++++++++++++++++\n 6 files changed, 98 insertions(+), 4 deletions(-)', history: [{ at: at(60), status: 'inbox', note: 'Proposed by the brain' }, { at: at(20), status: 'review', note: 'Terminei: o botão de lua troca o tema.', from: 'builder', to: 'reviewer' }, { at: at(18), status: 'review', note: 'Li a diff. Nada a apontar.', from: 'reviewer', to: 'builder' }] })]
+  c19[2].changed = 'Um botão de lua troca o app entre claro e escuro, em todas as telas.'
+  c19[2].why = 'Você pediu pra ler receitas à noite sem cegar na cozinha.'
+  c19[2].evidence = [{ command: 'npm test', output: 'Tests: 48 passed, 48 total', ok: true, at: at(19) }]
+  const t19 = task(19, 'Modo escuro', { wt: true, updated: at(8) })
+  t19.assumptions = ['Segue o tema do Windows na primeira vez. A escolha fica salva.']
+  t19.tests = { 'npm test': 48 }
+  const dk = join(wt('T-19'), '.urus', 'shots')
+  mkdirSync(dk, { recursive: true })
+  const grid = (bg, card, ink) => [[0, 0, 640, 400, bg], [0, 0, 640, 44, card], [24, 14, 120, 16, ink], ...[0, 1, 2].flatMap((r) => [0, 1, 2].map((k) => [24 + k * 200, 70 + r * 108, 184, 96, card]))]
+  writeFileSync(join(dk, 'before.png'), png(640, 400, grid('#fffaf4', '#f1e7d8', '#2a2443')))
+  writeFileSync(join(dk, `${c19[2].id}-after.png`), png(640, 400, grid('#1d1a1a', '#332d2a', '#f4efe6')))
+  c19[2].shots = { before: 'before.png', after: `${c19[2].id}-after.png`, at: at(10) }
+  add(t19, c19)
   // T-17 Lista de compras: running (the Lapidar lap and the Luiz lens come with B12)
   const c17 = [card(17, 'Adicionar item na lista', 'done'), card(17, 'Agrupar por corredor', 'done'), card(17, 'Desfazer ao riscar item', 'ready')]
   add(task(17, 'Lista de compras', { wt: true, updated: at(3) }), c17)
@@ -406,6 +420,29 @@ for (const [name, mode, text, shows] of [
     await press(p, 'Escape'); await settle(p, 200)
   })
 }
+// the Review (B9): the room starts from the Andar each time, so a scene never inherits the Refazer or Descartar line of another
+const reviewOpen = async (app) => {
+  const p = await recipe(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-19' }, 'review:T-19')
+  await waitFor(p, '.rv-ph img'); await settle(p, 300)
+  return p
+}
+screen('review', async ({ app, theme }) => {
+  const p = await reviewOpen(app)
+  await shot(p, 'review', theme, 'Review: Modo escuro, Antes (claro) e Depois (escuro) side by side, the three cards, Pronto quando, the reviewer line, diff and evidence folded, Aceitar (apricot) with what it does')
+})
+screen('review-refazer', async ({ app, theme }) => {
+  const p = await reviewOpen(app)
+  await click(p, '[data-do=redo]'); await settle(p, 200)
+  await type(p, 'Deixa o botão de lua maior')
+  await shot(p, 'review-refazer', theme, 'Review: Refazer com nota opened as one line, focus in it')
+})
+screen('review-descartar', async ({ app, theme }) => {
+  const p = await reviewOpen(app)
+  await click(p, '[data-do=disc]'); await settle(p, 200)
+  await shot(p, 'review-descartar', theme, 'Review: Descartar asks first and says the branch stays 7 days; focus on Voltar')
+})
 const TASKS = [
   ['task-plan', 'T-15', 'Task view: a plan waits for approval (3 steps, step 3 has no check)'],
   ['task-interview', 'T-17', 'Task view: the brain asks an interview question'],
@@ -475,7 +512,7 @@ screen('keys', async ({ app }) => {
   check((await room()) && (await room()) !== r1, 'ArrowRight should move to the next room')
   const r2 = await room()
   await press(p, 'Enter'); await settle(p, 500)
-  check((await screenKey(p)).replace(/^(task|room):/, '') === r2, `Enter should open ${r2}, got ${await screenKey(p)}`)
+  check((await screenKey(p)).replace(/^(task|room|review):/, '') === r2, `Enter should open ${r2}, got ${await screenKey(p)}`)
   await press(p, 'Escape'); await settle(p, 500)
   check((await screenKey(p)) === 'tasks', 'Esc should return to the Andar')
   check((await room()) === r2, `Esc should put focus on room ${r2}, got ${await room()}`)
@@ -531,6 +568,20 @@ screen('keys', async ({ app }) => {
   await press(p, 'Escape'); await settle(p, 250)
   await press(p, 'Escape'); await settle(p, 400)
   check((await screenKey(p)) === 'tasks', 'second Esc goes back to the list')
+  const q = await recipe(app) // the Review: a accepts (a toast with Desfazer, the merge waits), Desfazer cancels, r opens the line, Esc closes it, then Esc leaves
+  await go(q, { tab: 'tasks', task: null }, 'tasks')
+  await go(q, { tab: 'tasks', task: 'T-19' }, 'review:T-19')
+  await press(q, 'a'); await settle(q, 400)
+  check(/Desfazer/.test(await q.evaluate(() => document.querySelector('.k-toast')?.textContent ?? '')), 'a on the Review should show a toast with Desfazer')
+  check((await screenKey(q)) === 'review:T-19', 'a alone must not leave the room: the merge waits')
+  await blur(q); await press(q, 'z'); await settle(q, 500) // Desfazer from the body, by key
+  check(await q.evaluate(() => !document.querySelector('[data-do=accept]').disabled), 'z should undo the accept and bring Aceitar back')
+  await blur(q); await press(q, 'r'); await settle(q, 200)
+  check((await q.evaluate(() => document.activeElement?.dataset?.fk ?? '')) === 'rv-note', 'r from the body should focus the note line')
+  await press(q, 'Escape'); await settle(q, 200)
+  check((await screenKey(q)) === 'review:T-19' && (await q.evaluate(() => !document.querySelector('[data-fk=rv-note]'))), 'Esc in the line should only close it')
+  await press(q, 'Escape'); await settle(q, 300)
+  check((await screenKey(q)) === 'tasks', 'Esc on the Review should go back to the Andar')
   console.log('keys ok')
 })
 

@@ -6,6 +6,7 @@ import './thread.css'
 import './tasks.css'
 import './andar.css'
 import './mesa.css'
+import './review.css'
 import './task.css'
 import './studio.css'
 import './memory.css'
@@ -13,6 +14,7 @@ import './ask.css'
 import './states.css'
 import type { UrusApi } from '../../shared/api'
 import type { Who } from '../../shared/andar'
+import { isReviewRoom } from '../../shared/pronto'
 import { icon } from '../icons'
 import { esc, kbdHTML, showToast } from '../kit'
 import { mountAndar } from './andar'
@@ -23,6 +25,7 @@ import { mountIntake } from './intake'
 import { isWho, mountMesa } from './mesa'
 import { mountMemory } from './memory'
 import { face, money, tickTimers, typing } from './parts'
+import { mountReview } from './review'
 import { mountRoom } from './room'
 import { boardError, mountFirstRun, skeleton } from './states'
 import { SessionsStore, TABS, TAB_LABEL, type SessionsHost, type Tab } from './store'
@@ -43,6 +46,7 @@ const FIRST_HINTS: [string, string][] = [['n', 'new task']]
 const TASK_HINTS: [string, string][] = [['j k', 'stages'], ['w', 'the wall'], ['Esc', 'back']]
 const ROOM_HINTS: [string, string][] = [['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3', 'uma mesa'], ['Esc', 'voltar ao andar']]
 const MESA_HINTS: [string, string][] = [['i', 'mandar um recado'], ['Esc', 'voltar à sala']]
+const REVIEW_HINTS: [string, string][] = [['a', 'aceitar'], ['r', 'refazer com nota'], ['x', 'descartar'], ['Esc', 'voltar ao andar']]
 
 export class SessionsView {
   private store: SessionsStore
@@ -127,6 +131,7 @@ export class SessionsView {
     if (sel.tab === 'tasks' && snap.corrupt) return 'error'
     if (sel.tab === 'tasks' && sel.task) {
       if (!snap.tasks.some((t) => t.id === sel.task)) return 'tasks'
+      if (isReviewRoom(snap, sel.task)) return `review:${sel.task}` // nothing left to settle: Aceitar, Refazer com nota or Descartar
       if (!this.isRoom(sel.task)) return `task:${sel.task}` // a room that waits for you keeps the Task view until the Entrada and the Review
       return isWho(sel.agent) ? `mesa:${sel.task}:${sel.agent}` : `room:${sel.task}` // a room that works opens the Sala, a desk of it the Mesa
     }
@@ -143,7 +148,7 @@ export class SessionsView {
     const k = this.key
     if (k.startsWith('task:')) return { v: 'strip', task: k.slice(5) }
     if (k === 'first-run' || k === 'loading' || k === 'error') return { v: 'band', task: '' }
-    if (k === 'studio' || k === 'tasks' || k.startsWith('room:') || k.startsWith('mesa:')) return { v: null, task: '' } // Studio, the Andar, the Sala and the Mesa draw their own floor
+    if (k === 'studio' || k === 'tasks' || k.startsWith('room:') || k.startsWith('mesa:') || k.startsWith('review:')) return { v: null, task: '' } // Studio, the Andar, the Sala and the Mesa draw their own floor
     return { v: 'mini', task: '' }
   }
 
@@ -164,7 +169,7 @@ export class SessionsView {
       else if (key === 'error') el.innerHTML = boardError(this.store.failed ?? snap?.corrupt ?? 'The board could not be read.')
       else {
         const m: MountFn | undefined = ({ tasks: mountAndar, 'first-run': mountFirstRun, studio: mountStudio, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
-        this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : key.startsWith('room:') ? mountRoom(ctx, key.slice(5)) : key.startsWith('mesa:') ? mountMesa(ctx, key.split(':')[1], key.split(':')[2] as Who) : m(ctx)
+        this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : key.startsWith('room:') ? mountRoom(ctx, key.slice(5)) : key.startsWith('review:') ? mountReview(ctx, key.slice(7)) : key.startsWith('mesa:') ? mountMesa(ctx, key.split(':')[1], key.split(':')[2] as Who) : m(ctx)
       }
     } catch (e) {
       el.innerHTML = `<div class="sx-calm"><h2>This screen did not load</h2><p class="dim">${esc(e instanceof Error ? e.message : String(e))}</p></div>`
@@ -243,7 +248,7 @@ export class SessionsView {
     const slot = document.getElementById('st-slot')
     if (!slot || this.root.offsetParent === null) return
     const d = this.store.desks().find((x) => x.state === 'working') ?? this.store.desks().find((x) => x.state === 'waiting')
-    const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
+    const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS : this.key.startsWith('review:') ? REVIEW_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
     const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>The studio is quiet</span>'
     slot.innerHTML = `<span class="sx-slot" id="sx-slot-host">${state}${hints.map(([k, t]) => `<span class="hint">${kbdHTML(...k.split(' '))}${esc(t)}</span>`).join('')}</span>`
     tickTimers(slot)

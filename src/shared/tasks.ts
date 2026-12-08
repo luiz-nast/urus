@@ -74,6 +74,21 @@ export function acceptTask(b: Board, taskId: string, at = Date.now()): Task {
   return t
 }
 
+// the Review: after Aceitar the merge waits this long, so Desfazer only cancels
+export const ACCEPT_GRACE_MS = 18_000
+
+// "Refazer com nota": the note becomes a new slice of the same room, ready now, with the check of the last slice that had one
+export function redoTask(b: Board, taskId: string, note: string, at = Date.now()): Card {
+  const t = findTask(b, taskId)
+  if (t.state !== 'open') throw new BoardError(`${t.id} is not open`)
+  const n = note.trim()
+  if (!n) throw new BoardError('Write what should change first')
+  const prev = [...stepsOf(b, t)].reverse().find((c) => c.check && c.status !== 'inbox') // an inbox card is the brain's, not approved: its check never runs unseen
+  const c = addCard(b, { title: cut(n, 80), goal: n, taskId: t.id, check: prev?.check?.command }, 'human', at)
+  approve(b, [c.id], at)
+  return c
+}
+
 export function markConflict(b: Board, taskId: string, message: string, at = Date.now(), files: string[] = []): Task {
   const t = findTask(b, taskId)
   if (t.state !== 'open') throw new BoardError(`${t.id} is not open`)
