@@ -4,6 +4,7 @@ import './sessions.css'
 import './floor.css'
 import './thread.css'
 import './tasks.css'
+import './andar.css'
 import './task.css'
 import './studio.css'
 import './memory.css'
@@ -12,6 +13,7 @@ import './states.css'
 import type { UrusApi } from '../../shared/api'
 import { icon } from '../icons'
 import { esc, kbdHTML, showToast } from '../kit'
+import { mountAndar } from './andar'
 import { mountAsk } from './ask'
 import type { Ctx, IntakeHandle, MountFn, ScreenHandle } from './ctx'
 import { mountFloor, type FloorHandle, type FloorVariant } from './floor'
@@ -22,13 +24,13 @@ import { boardError, mountFirstRun, skeleton } from './states'
 import { SessionsStore, TABS, TAB_LABEL, type SessionsHost, type Tab } from './store'
 import { mountStudio } from './studio'
 import { mountTask } from './task'
-import { mountTasks, openWallDrawer } from './tasks'
+import { openWallDrawer } from './tasks'
 
 export type { SessionsHost } from './store'
 
 const TAB_KEY: Record<string, Tab> = { t: 'tasks', s: 'studio', m: 'memory', a: 'ask' }
 const HINTS: Record<Tab, [string, string][]> = {
-  tasks: [['j k', 'move'], ['Enter', 'open'], ['a', 'act on the top note'], ['n', 'new task'], ['b', 'board'], ['/', 'filter'], ['w', 'the wall']],
+  tasks: [['h j k l', 'andar pelas salas'], ['Enter', 'abrir a sala'], ['w', 'o que precisa de você'], ['n', 'nova feature']],
   studio: [['h l', 'move between desks'], ['Enter', 'open a desk'], ['g t', 'tasks'], ['n', 'new task']],
   memory: [['a', 'add the suggestion'], ['d', 'drop it'], ['n', 'new task']],
   ask: [['i', 'type'], ['t', 'make a task'], ['n', 'new task'], ['g t', 'tasks']],
@@ -126,8 +128,8 @@ export class SessionsView {
   private variant(): { v: FloorVariant | null; task: string } {
     const k = this.key
     if (k.startsWith('task:')) return { v: 'strip', task: k.slice(5) }
-    if (k === 'tasks' || k === 'first-run' || k === 'loading' || k === 'error') return { v: 'band', task: '' }
-    if (k === 'studio') return { v: null, task: '' } // Studio draws its own big floor
+    if (k === 'first-run' || k === 'loading' || k === 'error') return { v: 'band', task: '' }
+    if (k === 'studio' || k === 'tasks') return { v: null, task: '' } // Studio and the Andar draw their own floor
     return { v: 'mini', task: '' }
   }
 
@@ -147,7 +149,7 @@ export class SessionsView {
       if (key === 'loading') el.innerHTML = skeleton('rows')
       else if (key === 'error') el.innerHTML = boardError(this.store.failed ?? snap?.corrupt ?? 'The board could not be read.')
       else {
-        const m: MountFn | undefined = ({ tasks: mountTasks, 'first-run': mountFirstRun, studio: mountStudio, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
+        const m: MountFn | undefined = ({ tasks: mountAndar, 'first-run': mountFirstRun, studio: mountStudio, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
         this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : m(ctx)
       }
     } catch (e) {
@@ -193,7 +195,7 @@ export class SessionsView {
     const chip = this.q('#sx-t-tasks [data-need]')
     chip.hidden = n === 0
     chip.textContent = String(n)
-    chip.setAttribute('aria-label', `${n} need you`)
+    chip.setAttribute('aria-label', `${n} ${n === 1 ? 'precisa' : 'precisam'} de você`)
     const snap = s.snap
     const budget = s.settings?.projectBudget ?? s.settings?.budgetDefault ?? 0
     const u = snap?.usage

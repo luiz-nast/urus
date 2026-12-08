@@ -1,0 +1,125 @@
+// The floor ("o Andar") as plain data: one room per open task, what waits for the owner, the doors closed today.
+// Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/andar.ts).
+import { ASK_CAP, type BoardSnap, type Task } from './board'
+import { midnight, needVerb, ROOM_LABEL, type Room, type TaskView, type Verb } from './sessions'
+import type { NeedItem, NeedKind } from './tasks'
+
+export type Pip = 'ok' | 'run' | 'todo'
+export type Who = 'brain' | 'builder' | 'reviewer'
+export interface Seat { agent: Who; name: string; line: string; state: 'idle' | 'working' | 'waiting' | 'done' }
+export interface AndarRoom {
+  id: string; title: string; branch: string
+  room: Room; label: string
+  seats: Seat[]
+  pips: Pip[]; ready: string // "1 de 3, fatia 2 de 3"
+  now: string // the "Agora:" line
+  you: boolean // the owner has to act: apricot ring and "!"
+}
+export interface AndarNeed { kind: NeedKind; taskId: string; cardId: string; title: string; line: string; verb: Verb; agent: Who }
+export interface Andar { rooms: AndarRoom[]; needs: AndarNeed[]; closed: { id: string; title: string; at: number }[]; next: string }
+
+type Src = Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'needs' | 'reviewing'>
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+const oneLine = (s: string): string => s.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? ''
+const NAME: Record<Who, string> = { brain: 'cérebro', builder: 'builder', reviewer: 'revisor' }
+const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'reviewer', conflict: 'reviewer', failure: 'builder', permission: 'builder' }
+
+function pipsOf(v: TaskView): Pip[] {
+  return v.steps.map((s) => (s.status === 'done' || (v.stage === 'review' && s.status === 'review') ? 'ok' : s.status === 'doing' || s.status === 'needs' ? 'run' : 'todo'))
+}
+function readyText(p: Pip[]): string {
+  if (!p.length) return 'o plano ainda não saiu'
+  const cur = p.indexOf('run')
+  return `${p.filter((x) => x === 'ok').length} de ${p.length}${cur >= 0 ? `, fatia ${cur + 1} de ${p.length}` : ''}`
+}
+
+/** One plain line about what the owner has to do, by kind. */
+function needLine(n: NeedItem, t: Task | undefined, v: TaskView | undefined): string {
+  switch (n.kind) {
+    case 'question': return `Pergunta ${t?.ask?.n ?? t?.asked ?? 1} de ${ASK_CAP}: ${oneLine(t?.ask?.text || n.title)}`
+    case 'plan': return 'O plano está pronto. Falta o seu OK.'
+    case 'review': return v?.verdict && (v.verdict.open || v.verdict.failed) ? `Pronto pra ver, com ${plural(v.verdict.open + v.verdict.failed, 'ponto', 'pontos')} pra olhar.` : 'Pronto pra ver, sem achado grave.'
+    case 'conflict': return 'A junção parou num conflito. Nada se perdeu.'
+    case 'failure': return 'O check falhou nas tentativas.'
+    case 'permission': return 'Pede licença pra rodar um comando.'
+    case 'mold': return 'Um agente novo espera o seu OK.'
+    default: return 'Uma conversa espera a sua resposta.'
+  }
+}
+
+function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean): Seat[] {
+  const need = v.needs[0]
+  const ok = p.filter((x) => x === 'ok').length
+  if (v.stage === 'shaping') {
+    const brain: Seat = need
+      ? { agent: 'brain', name: NAME.brain, state: 'waiting', line: need.kind === 'question' ? `pergunta ${t.ask?.n ?? t.asked} de ${ASK_CAP}` : 'plano pronto' }
+      : { agent: 'brain', name: NAME.brain, state: 'working', line: 'planejando' }
+    return [brain, { agent: 'builder', name: NAME.builder, state: 'idle', line: 'espera o plano' }]
+  }
+  const builder: Seat = v.needs.some((n) => n.kind === 'permission')
+    ? { agent: 'builder', name: NAME.builder, state: 'waiting', line: 'espera você' }
+    : v.running ? { agent: 'builder', name: NAME.builder, state: 'working', line: 'digitando' }
+    : v.stage === 'review' || v.stage === 'done' ? { agent: 'builder', name: NAME.builder, state: 'done', line: plural(ok, 'fatia feita', 'fatias feitas') }
+    : { agent: 'builder', name: NAME.builder, state: 'idle', line: v.stage === 'ready' ? 'espera uma mesa' : 'espera a vez' }
+  const bad = v.verdict ? v.verdict.open + v.verdict.failed : 0
+  const reviewer: Seat = reviewing ? { agent: 'reviewer', name: NAME.reviewer, state: 'working', line: 'lendo a diff' }
+    : v.stage === 'review' ? { agent: 'reviewer', name: NAME.reviewer, state: 'done', line: bad ? plural(bad, 'ponto', 'pontos') : 'sem achado' }
+    : { agent: 'reviewer', name: NAME.reviewer, state: 'idle', line: 'espera a fatia' }
+  return t.mode === 'quick' ? [builder, reviewer] : [{ agent: 'brain', name: NAME.brain, state: 'done', line: 'planejou' }, builder, reviewer]
+}
+
+function nowOf(t: Task, v: TaskView): string {
+  const n = v.needs[0]
+  if (n) {
+    if (n.kind === 'question') return `O cérebro pergunta: ${oneLine(t.ask?.text || n.title)}`
+    if (n.kind === 'review') return v.verdict && (v.verdict.open || v.verdict.failed) ? 'A revisão achou pontos. Falta o seu olhar.' : 'Sem achado grave. Falta o seu olhar.'
+    return needLine(n, t, v)
+  }
+  if (v.stage === 'shaping') return 'O cérebro lê o código e monta o plano.'
+  if (v.stage === 'ready') return 'Espera uma mesa livre.'
+  if (!v.running) return 'Entre uma fatia e outra.'
+  if (!v.now || /^Running check/.test(v.now)) return `Rodando o check.${t.mode === 'quick' ? ' Sem pergunta, sem plano.' : ''}`
+  return oneLine(v.now)
+}
+
+export function buildAndar(s: Src, now = Date.now()): Andar {
+  const rooms: AndarRoom[] = []
+  const closed: Andar['closed'] = []
+  for (const t of s.tasks) {
+    const v = s.views[t.id]
+    if (!v) continue
+    if (v.room === 'done') {
+      if (v.stage === 'done' && t.accepted >= midnight(now)) closed.push({ id: t.id, title: t.title, at: t.accepted })
+      continue // parked rooms are not on the floor
+    }
+    const pips = pipsOf(v)
+    rooms.push({
+      id: t.id, title: t.title, branch: t.branch || `urus/${t.id}`, room: v.room, label: ROOM_LABEL[v.room],
+      seats: seatsOf(t, v, pips, s.reviewing.includes(t.id)), pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready',
+    })
+  }
+  closed.sort((a, b) => b.at - a.at)
+  const seen = new Set<string>()
+  const needs: AndarNeed[] = []
+  for (const n of s.needs) {
+    const key = n.taskId || `${n.kind}:${n.askId}:${n.title}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const t = s.tasks.find((x) => x.id === n.taskId)
+    needs.push({ kind: n.kind, taskId: n.taskId, cardId: n.cardId, title: t?.title ?? oneLine(n.title), line: needLine(n, t, s.views[n.taskId]), verb: needVerb(n.kind), agent: NEED_AGENT[n.kind] })
+  }
+  // a question or a plan blocks the whole room; a review is finished work that can wait (stable sort keeps the rest of the rank)
+  needs.sort((a, b) => Number(a.kind !== 'question' && a.kind !== 'plan') - Number(b.kind !== 'question' && b.kind !== 'plan'))
+  const working = rooms.filter((r) => r.room === 'working').length
+  return { rooms, needs, closed, next: nextText(needs, working) }
+}
+
+// "E agora?": the owner's next move in one sentence
+const IMPERATIVE: Record<Verb, string> = { Responder: 'Responda', Aprovar: 'Aprove', Ver: 'Dê o OK em', Resolver: 'Resolva' }
+export function nextText(needs: Pick<AndarNeed, 'title' | 'verb'>[], working: number): string {
+  if (!needs.length) return working ? 'Tudo em dia. As salas andam sozinhas e eu aviso quando precisar de você.' : 'Tudo em dia. Abra uma feature nova quando quiser.'
+  const [a, b] = needs
+  const head = `${IMPERATIVE[a.verb]} ${a.title}${b ? ` e ${IMPERATIVE[b.verb][0].toLowerCase()}${IMPERATIVE[b.verb].slice(1)} ${b.title}` : ''}`
+  return `${head}.${needs.length > 2 ? ` Tem mais ${needs.length - 2} depois.` : ''}${working ? ' O resto anda sozinho.' : ''}`
+}

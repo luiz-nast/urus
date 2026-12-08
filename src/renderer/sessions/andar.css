@@ -1,0 +1,78 @@
+/* The Andar (the office floor): one room per open task, the "Precisa de você" panel. Pixel only inside the rooms; the panel is the normal app surface.
+   Apricot means "you": the ring and "!" of a room that waits for the owner, and the one filled button. Flat, never a gradient. */
+.an{--you:var(--apricot);--on-you:#14163a;--wait:var(--you);--on-accent:var(--on-you);
+  --an-edge:#05060f;--an-edge2:#000;--an-wall:#2a2f5c;--an-wall-top:#3b4290;--an-wall-line:#232850;--an-fa:#1b1f40;--an-fb:#171a37;--an-ha:#12142b;--an-hb:#10122a;
+  --an-wood:#a96f4a;--an-wood1:#c58a5e;--an-wood2:#6b4330;--an-lap:#3a3f78;--an-dot:#ffdb8a;--an-sign:#d9b57a;--an-sign-ink:#2a2443;--an-sign-edge:#7c5a2c;--an-plate:#12143a;--an-note:color-mix(in srgb,var(--ink-1) 88%,transparent);
+  flex:1 0 auto;display:flex;flex-direction:column}
+:root[data-theme=light] .an{--you:#f2a05c;--on-you:#2a2443;
+  --an-edge:#3a2f6e;--an-edge2:#2a2050;--an-wall:#ddd4f7;--an-wall-top:#f0eaff;--an-wall-line:#c6bbee;--an-fa:#f7f2ff;--an-fb:#eee7fd;--an-ha:#e6def8;--an-hb:#e0d7f5;
+  --an-wood:#d49a66;--an-wood1:#e7b583;--an-wood2:#a56a3f;--an-lap:#5a5fa8;--an-sign:#f0d9a8;--an-sign-edge:#b58a40;--an-plate:#fefcff;--an-note:color-mix(in srgb,#fff 86%,transparent)}
+
+.an-floor{flex:1 0 auto;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(330px,1fr);gap:14px;padding:14px;border:5px solid var(--an-edge);box-shadow:0 5px 0 var(--an-edge2);
+  background:conic-gradient(var(--an-ha) 25%,var(--an-hb) 0 50%,var(--an-ha) 0 75%,var(--an-hb) 0) 0 0/32px 32px}
+
+/* many rooms: the panel stays on top of the third column instead of falling to the bottom */
+.an-floor[data-many] .an-panel{grid-column:3;grid-row:1/span 2;align-self:start;max-height:calc(2*330px + 14px)}
+
+/* ---- a room ---- */
+.an-room{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;border:4px solid var(--an-edge);box-shadow:0 4px 0 var(--an-edge2);cursor:pointer;text-align:left;color:var(--text);
+  background:conic-gradient(var(--an-fa) 25%,var(--an-fb) 0 50%,var(--an-fa) 0 75%,var(--an-fb) 0) 0 0/32px 32px;transition:transform var(--d1)}
+.an-room:hover{transform:translateY(-2px)}
+.an-room[data-you]{outline:3px solid var(--you);outline-offset:2px}
+.an-room:focus-visible{outline:0}
+.an-room:focus-visible::after{content:"";position:absolute;inset:-9px;border:3px solid var(--focus);pointer-events:none}
+.an-wall{padding:8px 10px 10px;background:var(--an-wall);border-bottom:4px solid var(--an-edge);box-shadow:inset 0 6px 0 var(--an-wall-top),inset 0 -4px 0 var(--an-wall-line)}
+.an-plq{display:flex;align-items:center;gap:6px;min-height:30px;padding:1px 6px;background:var(--an-sign);color:var(--an-sign-ink);border:3px solid var(--an-sign-edge);box-shadow:0 3px 0 var(--an-edge2);white-space:nowrap;overflow:hidden}
+.an-plq b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.an-plq code{flex:none;font:13px var(--font-mono);background:color-mix(in srgb,var(--an-sign-ink) 14%,transparent);padding:0 5px}
+.an-door{flex:none;width:14px;height:18px;background:var(--an-wood2);border:2px solid var(--an-sign-ink);position:relative}
+.an-door::after{content:"";position:absolute;right:2px;top:7px;width:3px;height:3px;background:var(--an-dot)}
+.an-pill{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:22px;padding:0 10px;border-radius:999px;border:1px solid var(--an-sign-edge);background:#fff;color:#2a2443;font-size:13px;font-weight:700}
+.an-pill[data-k=needs]::before,.an-pill[data-k=ready]::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--you)}
+.an-pill[data-k=lap]{background:#e4d9ff}
+.an-flr{flex:1;min-height:0;display:flex;flex-direction:column;padding:6px 10px 10px}
+.an-seats{flex:1;min-height:0;display:flex;justify-content:center;align-items:center;gap:8px}
+.an-seat{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.an-dk{position:relative;width:108px;height:96px}
+.an-dk .ava{position:absolute;left:50%;bottom:22px;margin-left:-32px;z-index:1}
+.an-dk .top{position:absolute;left:0;right:0;bottom:14px;height:30px;background:linear-gradient(var(--an-wood1) 0 6px,var(--an-wood) 6px);border:3px solid var(--an-wood2);z-index:2}
+.an-dk .lap{position:absolute;left:50%;bottom:30px;width:34px;height:18px;margin-left:-17px;background:var(--an-lap);border:3px solid var(--an-edge);z-index:3}
+.an-dk .lap::after{content:"";position:absolute;left:11px;top:3px;width:4px;height:4px;background:var(--an-dot)}
+.an-dk .leg{position:absolute;bottom:0;width:7px;height:16px;background:var(--an-wood2);z-index:1}
+.an-dk .leg.l{left:8px}.an-dk .leg.r{right:8px}
+.an-nm{display:flex;flex-direction:column;align-items:center;min-width:92px;max-width:112px;padding:1px 8px 3px;line-height:1.2;text-align:center;background:var(--an-plate);border:2px solid var(--an-edge);box-shadow:0 2px 0 var(--an-edge2);font-size:13px}
+.an-nm b{font-size:13.5px}.an-nm span{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.an-foot{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.an-prg{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600}
+.an-pg{display:inline-flex;gap:4px}
+.an-pg i{width:26px;height:26px;border-radius:6px;border:2px solid var(--an-edge);background:var(--ink-4);display:grid;place-items:center;font:700 14px/1 var(--font-ui);font-style:normal;color:var(--on-accent)}
+.an-pg i[data-s=ok]{background:var(--mint);color:#0a1f18}
+.an-pg i[data-s=run]{background:var(--peri);color:#fff}
+.an-pg i[data-s=todo]{background:transparent}
+.an-now{margin:0;padding:6px 10px;font-size:13.5px;line-height:1.35;background:var(--an-note);border:2px solid var(--an-edge)}
+.an-bang{position:absolute;right:-14px;top:-16px;z-index:5;width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--you);color:var(--on-you);border:3px solid var(--an-edge);font-weight:800;font-size:18px;animation:an-bob 1s steps(2,jump-none) infinite}
+@keyframes an-bob{50%{transform:translateY(-3px)}}
+
+/* ---- the panel: the normal app surface ---- */
+.an-panel{display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0;padding:12px 16px;border:1px solid var(--line-2);border-radius:16px;background:var(--s1);color:var(--text);overflow:auto}
+.an-panel h2{font-size:18px;font-weight:700}
+.an-need{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--line-2);border-radius:14px;background:var(--s2)}
+.an-need:hover{background:var(--s3)}
+.an-need .ava{flex:none}
+.an-need div{flex:1;min-width:0}
+.an-need b{display:block;font-size:15px;margin-bottom:1px}
+.an-need p{margin:0;font-size:13.5px;line-height:1.3;color:var(--text-2)}
+.an-btn{flex:none;min-height:36px;padding:4px 18px;border-radius:10px;border:1px solid var(--line-ctl);background:var(--s1);color:var(--text);font:600 15px var(--font-ui);cursor:pointer}
+.an-btn:hover{background:var(--s3)}
+.an-btn.pr{background:var(--you);color:var(--on-you);border-color:transparent}
+.an-btn.pr:hover{background:color-mix(in srgb,var(--you) 88%,#fff)}
+.an-eg{margin:0;font-size:14px;line-height:1.4;color:var(--text-2)}
+.an-eg b{color:var(--text)}
+.an-closed{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 10px;border:1px solid var(--line-2);border-radius:12px;background:var(--s2);font-size:14px;font-weight:600}
+.an-closed time{margin-left:auto;font-weight:400;color:var(--text-2);font-size:13px}
+.an-closed .an-door{border-color:var(--an-wood2);background:var(--an-wood)}
+.an-sub{margin:0;font-size:13.5px;font-weight:600}
+.an-hint{margin:auto 0 0;font-size:13px;color:var(--text-2)}
+.an-panel :focus-visible,.an-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.an-empty{padding:28px;text-align:center;color:var(--text-2);grid-column:1/-1;align-self:center}
+@media (prefers-reduced-motion:reduce){.an-room{transition:none}.an-room:hover{transform:none}.an-bang{animation:none}}

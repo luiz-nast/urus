@@ -11,7 +11,7 @@ import { showToast } from '../kit'
 
 export type Tab = 'tasks' | 'studio' | 'memory' | 'ask'
 export const TABS: readonly Tab[] = ['tasks', 'studio', 'memory', 'ask']
-export const TAB_LABEL: Record<Tab, string> = { tasks: 'Tasks', studio: 'Studio', memory: 'Memory', ask: 'Ask' }
+export const TAB_LABEL: Record<Tab, string> = { tasks: 'Escritório', studio: 'Studio', memory: 'Memory', ask: 'Ask' }
 export type ListMode = 'list' | 'board'
 export type Chip = 'all' | 'needs' | Stage
 

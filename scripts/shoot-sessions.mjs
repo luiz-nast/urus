@@ -2,14 +2,14 @@
 //   node scripts/shoot-sessions.mjs [--out .shots/sessions] [--only a,b] [--theme dark|light|both] [--no-build] [--port 9340]
 // It launches the REAL built app (scripts/lib/urus-app.mjs), seeds the "Atlas API" project as a real git repo with one commit,
 // a v2 .urus/board.json (12 tasks, the demo states of docs/design/sessions/team-c/NOTES.md) and a CLAUDE.md with a
-// "## Learned in Urus" section. recipe-box (no commit, no board) is the first-run project.
+// "## Learned in Urus" section. recipe-box (no commit, no board) is the first-run project; the pixel-garden folder is seeded as the Andar demo and shows as "recipe-box" (Home lists two projects named recipe-box).
 //
 // URUS_DEMO=1 (test only, see src/main/board/demo.ts): a running worker and a waiting permission are live state and cannot come
 // from board.json (startup recovery turns running cards into failed ones). The script writes .urus/demo-live.json next to the
 // board and main lays it over the snapshot it sends. No worker starts and no Claude session is launched: nothing here submits a task.
 //
 // Routing uses the harness hook window event "urus:sessions" ({ tab, task }); everything else is driven with the real keyboard.
-// Selectors the screens must keep: [data-row="T-n"] (list row / board card), [data-mode="quick|plan|interview"] (intake),
+// Selectors the screens must keep: .an-room[data-task="T-n"] (a room of the Andar), [data-mode="quick|plan|interview"] (intake),
 // [data-panel="sendback"] (send back panel), .sx-screen[data-screen] (set by the shell).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -225,6 +225,69 @@ The orders and sessions API for Atlas. Fastify, Postgres, zod.
   git(dir, 'commit', '-q', '-m', 'Initial commit')
 }
 
+
+// ---- seed: recipe-box, the demo floor of docs/design/escritorio/brief.md (five rooms, three closed today) ----
+// It lives in the folder "pixel-garden" (never opened, so it has no state of its own) and only the name in its project.json becomes "recipe-box" (the folder stays).
+function seedRecipe(projectsRoot) {
+  const dir = join(projectsRoot, 'pixel-garden')
+  const now = Date.now()
+  const at = (min) => now - min * MIN
+  const wt = (id) => join(projectsRoot, '.urus', 'worktrees', 'pixel-garden', id)
+  const chk = (ok) => ({ command: 'npm test', output: '', ok, at: at(5) })
+  const task = (n, title, o = {}) => ({
+    id: `T-${n}`, title, brief: title, mode: o.mode ?? 'plan', state: o.state ?? 'open', sessionId: '', branch: o.wt ? `urus/T-${n}` : '', worktree: o.wt ? wt(`T-${n}`) : '', base: o.wt ? 'main' : '',
+    summary: o.summary ?? '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: o.ask ?? null, asked: o.asked ?? 0, deep: false, assumptions: [], created: o.created ?? at(120), updated: o.updated ?? at(10), accepted: o.accepted ?? 0,
+  })
+  let cn = 0
+  const card = (taskN, title, status, o = {}) => {
+    const id = `C-${++cn}`
+    return {
+      id, title, goal: title, acceptance: [], status, agent: 'builder', model: '', dependsOn: [], files: [], evidence: [], costUsd: o.cost ?? 0.1, createdBy: 'orchestrator', taskId: `T-${taskN}`,
+      check: o.check === undefined ? chk(status === 'done' || status === 'review' ? true : null) : o.check, sendBacks: [], proposed: o.proposed ?? false, now: o.now ?? '', reason: '', summary: '', changed: '', why: '', findings: [], notes: [],
+      sendBack: '', diff: o.diff ?? '', started: 0, history: [{ at: at(60), status: 'inbox', note: 'Proposed by the brain' }], created: at(60), updated: at(10),
+    }
+  }
+  const tasks = []
+  const cards = []
+  const demo = { cards: {}, asks: [], running: null, reviewing: [], worktrees: [], brain: 'T-22' }
+  const add = (t, cs) => { tasks.push(t); cards.push(...cs); if (t.worktree) demo.worktrees.push(t.id) }
+  const doing = (c, now) => { demo.cards[c.id] = { status: 'doing', now, started: at(2), costUsd: 0.12, reason: '' } }
+  // T-21 Busca por ingrediente: slice 2 of 3 running
+  const c21 = [card(21, 'Buscar por um ingrediente', 'done'), card(21, 'Buscar com 2 ingredientes', 'ready'), card(21, 'Mostrar sugestão se a lista vier vazia', 'ready', { check: null })]
+  add(task(21, 'Busca por ingrediente', { wt: true, updated: at(1) }), c21)
+  doing(c21[1], 'O builder escreve a busca com 2 ingredientes.')
+  demo.running = c21[1].id
+  // T-22 Login com Google: the brain asks question 2 of 3
+  // no cards on purpose: proposed cards would turn the question into a plan (Aprovar); the room says "o plano ainda não saiu", not the print's "0 de 3"
+  add(task(22, 'Login com Google', { mode: 'interview', state: 'shaping', updated: at(4), asked: 2, summary: '1. Botão Entrar com Google.\n2. Guardar a sessão.\n3. Sair.', ask: { text: 'Quem pode entrar?', options: ['Qualquer conta Google', 'Só e-mails convidados', 'Outra coisa'], n: 2, pick: 0 } }), [])
+  // T-19 Modo escuro: all three slices done, a reviewer with no finding: ready to see
+  add(task(19, 'Modo escuro', { wt: true, updated: at(8) }), [card(19, 'Trocar as cores do tema', 'done'), card(19, 'Guardar a escolha', 'done'), card(19, 'Aplicar no card da receita', 'review', { diff: ' src/theme.ts | 12 +++++\n 1 file changed, 12 insertions(+)' })])
+  // T-17 Lista de compras: running (the Lapidar lap and the Luiz lens come with B12)
+  const c17 = [card(17, 'Adicionar item na lista', 'done'), card(17, 'Agrupar por corredor', 'done'), card(17, 'Desfazer ao riscar item', 'ready')]
+  add(task(17, 'Lista de compras', { wt: true, updated: at(3) }), c17)
+  doing(c17[2], 'A lente do Luiz achou 3 pontos. O builder arruma.')
+  // T-23 Corrigir acento no título: a quick task running its check
+  const c23 = [card(23, 'Corrigir o acento no título', 'ready')]
+  add(task(23, 'Corrigir acento no título', { mode: 'quick', wt: true, updated: at(1) }), c23)
+  doing(c23[0], 'Running check: npm test')
+  // closed today: they became doors
+  add(task(14, 'Favoritar receita', { state: 'merged', accepted: at(30) }), [card(14, 'Botão de favoritar', 'done')])
+  add(task(15, 'Foto da receita', { state: 'merged', accepted: at(90) }), [card(15, 'Subir a foto', 'done')])
+  add(task(16, 'Tempo de preparo no card', { state: 'merged', accepted: at(150) }), [card(16, 'Mostrar o tempo', 'done')])
+  const board = { v: 2, next: cn + 1, nextTask: 24, nextSuggestion: 1, tasks, cards, molds: [], suggestions: [] }
+  const put = (rel, text) => { mkdirSync(join(dir, ...rel.split('/').slice(0, -1)), { recursive: true }); writeFileSync(join(dir, ...rel.split('/')), text) }
+  put('.urus/board.json', JSON.stringify(board, null, 2) + '\n')
+  put('.urus/demo-live.json', JSON.stringify(demo, null, 2) + '\n')
+  put('.gitignore', '.urus/\n')
+  put('CLAUDE.md', '# recipe-box\n\nUm app de receitas.\n')
+  const pj = join(dir, '.urus', 'project.json')
+  const j = JSON.parse(readFileSync(pj, 'utf8'))
+  writeFileSync(pj, JSON.stringify({ ...j, name: 'recipe-box', parallelTasks: 3 }, null, 2))
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'Initial commit')
+}
+
 // ---- screens ----
 const S = []
 const screen = (name, f) => S.push({ name, f })
@@ -240,19 +303,30 @@ async function atlas(app) {
   await settle(app.proj, 600)
   return app.proj
 }
+async function recipe(app) {
+  if (app.recipe) return app.recipe
+  const p = app.home
+  await click(p, '#nav-home'); await waitFor(p, '.hm-open[data-slug="pixel-garden"]')
+  await click(p, '.hm-open[data-slug="pixel-garden"]')
+  app.recipe = await app.waitForProjectPage('pixel-garden')
+  watch(app.recipe)
+  await setTheme(app.recipe, app.theme)
+  await waitFor(app.recipe, '.sx')
+  await settle(app.recipe, 600)
+  return app.recipe
+}
 const tasksTab = async (p) => { await go(p, { tab: 'tasks', task: null, list: 'list', chip: 'all', filter: '' }, 'tasks'); await settle(p, 200) }
 
+screen('andar', async ({ app, theme }) => {
+  const p = await recipe(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await waitFor(p, '.an-room')
+  await shot(p, 'andar', theme, 'Andar: the five rooms of the recipe-box demo and the Precisa de você panel')
+})
 screen('tasks', async ({ app, theme }) => {
   const p = await atlas(app)
   await tasksTab(p)
-  await shot(p, 'tasks', theme, 'Tasks: floor band, Needs-you wall, list by stage, composer bar')
-})
-screen('tasks-board', async ({ app, theme }) => {
-  const p = await atlas(app)
-  await tasksTab(p)
-  await press(p, 'b'); await settle(p, 350)
-  await shot(p, 'tasks-board', theme, 'Tasks, board view (key b)')
-  await press(p, 'b'); await settle(p, 200)
+  await shot(p, 'tasks', theme, 'Escritório (Andar) of the Atlas API demo: rooms, the Precisa de você panel')
 })
 for (const [name, mode, text, shows] of [
   ['intake-quick', 'quick', 'Fix the typo in the 404 message', 'Intake sheet, Quick: one step with the proof command'],
@@ -325,38 +399,36 @@ screen('first-run', async ({ app, theme }) => {
   await shot(q, 'first-run', theme, 'First run: a project with no commit and no task')
 })
 
-// ---- keyboard path (only with --only keys): j/k, Enter, Esc returns to the row, n, b, a arms Accept. Nothing is merged or sent. ----
+// ---- keyboard path (only with --only keys): Tab and arrows on the Andar, Enter, Esc returns to the room, w, n, a arms Accept. Nothing is merged or sent. ----
 const check = (cond, msg) => { if (!cond) throw new Error(`keys: ${msg}`) }
 const active = (p) => p.evaluate(() => { const a = document.activeElement; return a ? { row: a.dataset?.row ?? '', cls: a.className, tag: a.tagName, doo: a.dataset?.do ?? '' } : null })
 const screenKey = (p) => p.evaluate(() => document.querySelector('.sx-screen')?.dataset.screen)
 screen('keys', async ({ app }) => {
   const p = await atlas(app)
   await tasksTab(p)
-  await press(p, 'j'); await settle(p, 120)
-  await press(p, 'j'); await settle(p, 120)
-  const a1 = await active(p)
-  check(a1?.row, `j twice should focus a row, got ${JSON.stringify(a1)}`)
-  await press(p, 'k'); await settle(p, 120)
-  const a2 = await active(p)
-  check(a2?.row && a2.row !== a1.row, `k should move up, got ${JSON.stringify(a2)}`)
+  await waitFor(p, '.an-room')
+  const room = () => p.evaluate(() => document.activeElement?.dataset?.task ?? '')
+  await blur(p); await press(p, 'j'); await settle(p, 120) // from the page, a nav key lands on the roving room
+  const r1 = await p.evaluate(() => document.activeElement?.closest('.an-room')?.dataset.task ?? '')
+  check(r1, 'the roving tab stop should be a room')
+  await press(p, 'ArrowRight'); await settle(p, 120)
+  check((await room()) && (await room()) !== r1, 'ArrowRight should move to the next room')
+  const r2 = await room()
   await press(p, 'Enter'); await settle(p, 500)
-  check((await screenKey(p)) === `task:${a2.row}`, `Enter should open ${a2.row}, got ${await screenKey(p)}`)
-  const inTask = await active(p)
-  check(inTask && inTask.tag !== 'BODY', `focus should move into the task, got ${JSON.stringify(inTask)}`)
-  check(!/pri/.test(inTask.cls), `opening a task must not focus a filled primary, got ${JSON.stringify(inTask)}`)
+  check((await screenKey(p)) === `task:${r2}`, `Enter should open ${r2}, got ${await screenKey(p)}`)
   await press(p, 'Escape'); await settle(p, 500)
-  check((await screenKey(p)) === 'tasks', 'Esc should return to Tasks')
-  const back = await active(p)
-  check(back?.row === a2.row, `Esc should put focus on row ${a2.row}, got ${JSON.stringify(back)}`)
+  check((await screenKey(p)) === 'tasks', 'Esc should return to the Andar')
+  check((await room()) === r2, `Esc should put focus on room ${r2}, got ${await room()}`)
+  await blur(p)
+  await press(p, 'w'); await settle(p, 500)
+  check(/^task:T-\d+$/.test(await screenKey(p)), `w should open the first room that needs you, got ${await screenKey(p)}`)
+  await press(p, 'Escape'); await settle(p, 500)
+  await blur(p)
   await press(p, 'n'); await settle(p, 300)
   check(await p.evaluate(() => !document.querySelector('.sx-sheet').hidden), 'n should open the intake')
   await press(p, 'Escape'); await settle(p, 300)
   check(await p.evaluate(() => document.querySelector('.sx-sheet').hidden), 'Esc should close the intake')
   await blur(p)
-  await press(p, 'b'); await settle(p, 300)
-  check(await p.evaluate(() => document.querySelector('.sx-tasks')?.dataset.mode === 'board'), 'b should open the board')
-  await press(p, 'b'); await settle(p, 300)
-  check(await p.evaluate(() => document.querySelector('.sx-tasks')?.dataset.mode !== 'board'), 'b again should go back to the list')
   await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
   await press(p, 'a'); await settle(p, 250)
   const ar = await active(p)
@@ -382,6 +454,7 @@ for (const theme of themes) {
   watch(app.home)
   try {
     seedAtlas(app.projectsRoot)
+    seedRecipe(app.projectsRoot)
     await setTheme(app.home, theme)
     for (const s of S) {
       if (only ? !only.includes(s.name) : s.name === 'keys') continue

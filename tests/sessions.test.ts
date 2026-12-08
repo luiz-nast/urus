@@ -8,6 +8,7 @@ import { boardTools } from '../src/main/board/tools'
 import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board'
 import type { Item } from '../src/shared/chat'
 import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
+import { buildAndar, nextText } from '../src/shared/andar'
 import { createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
 
 const money = (n: number) => `$${n.toFixed(2)}`
@@ -263,5 +264,49 @@ describe('four states and four verbs', () => {
     expect(workLabel({ lap: { n: 2, of: 3 } })).toBe('Lapidar, volta 2 de 3')
     expect(workLabel({ night: true })).toBe('Plantão, noite')
     expect(workLabel({})).toBe('Trabalhando')
+  })
+})
+
+describe('o Andar', () => {
+  const snapOf = (b: Board, reviewing: string[] = []) => { const v = views(b); return { tasks: b.tasks, cards: b.cards, views: v.views, needs: v.needs, reviewing } }
+  test('a plan that waits: brain asks, builder waits, three empty pips, the owner is called', () => {
+    const b = emptyBoard()
+    const t = planOf(b, 3)
+    const a = buildAndar(snapOf(b))
+    expect(a.rooms).toHaveLength(1)
+    expect(a.rooms[0]).toMatchObject({ id: t.id, room: 'needs', you: true, ready: '0 de 3', branch: `urus/${t.id}`, pips: ['todo', 'todo', 'todo'] })
+    expect(a.rooms[0].seats.map((s) => [s.agent, s.state])).toEqual([['brain', 'waiting'], ['builder', 'idle']])
+    expect(a.needs).toMatchObject([{ taskId: t.id, verb: 'Aprovar', agent: 'brain' }])
+    expect(a.next).toBe(`Aprove ${t.title}.`)
+  })
+  test('a quick task has no brain seat: builder and reviewer only', () => {
+    const b = emptyBoard()
+    createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    expect(buildAndar(snapOf(b)).rooms[0].seats.map((s) => s.agent)).toEqual(['builder', 'reviewer'])
+  })
+  test('a closed task leaves the floor: only today is a door; a shelved one is not on the floor', () => {
+    const b = emptyBoard()
+    const day = 86_400_000
+    const now = new Date(2026, 11, 8, 15).getTime()
+    const mk = (title: string, state: 'merged' | 'parked', accepted: number) => { const t = createTask(b, { title, brief: 'b', mode: 'quick', check: 'npm test' }); t.state = state; t.accepted = accepted; return t }
+    mk('hoje', 'merged', now - 60_000); mk('ontem', 'merged', now - day); mk('guardada', 'parked', 0)
+    const a = buildAndar(snapOf(b), now)
+    expect(a.rooms).toEqual([])
+    expect(a.closed.map((c) => c.title)).toEqual(['hoje'])
+    expect(a.next).toMatch(/^Tudo em dia/)
+  })
+  test('a question comes before a review; two molds are two needs', () => {
+    const b = emptyBoard()
+    const t = planOf(b, 3)
+    const base = snapOf(b)
+    const review = { kind: 'review' as const, taskId: 'T-r', cardId: '', askId: '', title: 'Rev', detail: '', at: 0 }
+    const mold = (title: string) => ({ kind: 'mold' as const, taskId: '', cardId: '', askId: '', title, detail: '', at: 0 })
+    const a = buildAndar({ ...base, needs: [review, ...base.needs, mold('A'), mold('B')] })
+    expect(a.needs.map((n) => n.kind)).toEqual(['plan', 'review', 'mold', 'mold'])
+    expect(a.needs[0].taskId).toBe(t.id)
+  })
+  test('E agora?: two needs, the rest walks alone', () => {
+    expect(nextText([{ title: 'Login', verb: 'Responder' }, { title: 'Modo escuro', verb: 'Ver' }], 1)).toBe('Responda Login e dê o OK em Modo escuro. O resto anda sozinho.')
+    expect(nextText([{ title: 'A', verb: 'Resolver' }], 0)).toBe('Resolva A.')
   })
 })
