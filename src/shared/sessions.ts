@@ -4,7 +4,7 @@ import { ASK_CAP, type AskDto, type Board, type Card, type Status, type Task } f
 import type { Item } from './chat'
 import type { Finding } from './review'
 import { appendLearned, LEARNED_HEADING } from './review'
-import { buildNeeds, checkFailed, resetDue, stepsOf, taskProgress, taskStage, type NeedItem, type Stage } from './tasks'
+import { buildNeeds, checkFailed, resetDue, stepsOf, taskProgress, taskStage, type NeedItem, type NeedKind, type Stage } from './tasks'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
@@ -42,6 +42,8 @@ export interface Verdict { open: number; noCheck: number; failed: number; line: 
 export interface TaskView {
   id: string
   stage: Stage // the real stage; 'needs' when a step or the merge waits for the owner
+  room: Room // the four states the owner sees
+  verb: Verb | null // what the owner does about the first need, null without one
   group: Stage // where the list files it: the same without 'needs'. Needs you is a flag on the row (needs.length), never a place.
   progress: { done: number; total: number }
   steps: StepView[]
@@ -56,6 +58,29 @@ export interface TaskView {
   worktreeReady: boolean
   estimate: number // dollars the plan would cost, from the steps of this project that finished
   verdict: Verdict | null
+}
+
+// ---- the four states and four verbs the owner sees ----
+export type Room = 'working' | 'needs' | 'ready' | 'done'
+export type Verb = 'Responder' | 'Aprovar' | 'Ver' | 'Resolver'
+export const ROOM_LABEL: Record<Room, string> = { working: 'Trabalhando', needs: 'Precisa de você', ready: 'Pronto pra ver', done: 'Feito' }
+
+// A review need alone is "ready to see"; any other need, or a stage that needs you, is "needs you".
+// parked files under done (shelved, not worked on).
+export function roomState(stage: Stage, needs: Pick<NeedItem, 'kind'>[]): Room {
+  if (stage === 'done' || stage === 'parked') return 'done'
+  if (needs.some((n) => n.kind !== 'review')) return 'needs'
+  if (needs.length || stage === 'review') return 'ready'
+  return stage === 'needs' ? 'needs' : 'working'
+}
+
+export function needVerb(kind: NeedKind): Verb {
+  return kind === 'plan' || kind === 'mold' ? 'Aprovar' : kind === 'review' || kind === 'failure' ? 'Ver' : kind === 'conflict' ? 'Resolver' : 'Responder'
+}
+
+// The two labels of Working: a polish lap and the night shift are not states of their own.
+export function workLabel(o: { lap?: { n: number; of: number }; night?: boolean }): string {
+  return o.night ? 'Plantão, noite' : o.lap ? `Lapidar, volta ${o.lap.n} de ${o.lap.of}` : ROOM_LABEL.working
 }
 
 // the stage the list groups a task under: what it is doing, whether or not the owner has to act
@@ -110,7 +135,7 @@ export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     const { sum, check } = rollup(steps)
     const reviewing = live.filter((c) => c.status === 'review' || (stage === 'review' && c.status === 'done'))
     views[t.id] = {
-      id: t.id, stage, group: groupStage(b, t), progress: taskProgress(b, t), steps, needs: mine, since: mine.length ? Math.min(...mine.map((n) => n.at)) : 0,
+      id: t.id, stage, room: roomState(stage, mine), verb: mine.length ? needVerb(mine[0].kind) : null, group: groupStage(b, t), progress: taskProgress(b, t), steps, needs: mine, since: mine.length ? Math.min(...mine.map((n) => n.at)) : 0,
       cost: all.reduce((s, c) => s + c.costUsd, 0), checks: sum, check,
       now: worker?.now || mine[0]?.detail || (stage === 'ready' ? 'Waiting for a free desk' : ''), agent: worker?.agent ?? '', running: !!worker && worker.status === 'doing',
       worktreeReady: o.worktreeReady(t), estimate: Math.round(planned.length * per * 100) / 100,

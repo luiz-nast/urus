@@ -7,7 +7,7 @@ import { buildSnap } from '../src/main/board/snap'
 import { boardTools } from '../src/main/board/tools'
 import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board'
 import type { Item } from '../src/shared/chat'
-import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, spentToday, verdictOf } from '../src/shared/sessions'
+import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
 import { createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
 
 const money = (n: number) => `$${n.toFixed(2)}`
@@ -234,5 +234,34 @@ describe('snapshot', () => {
     expect(s.reviewing).toEqual(['T-7'])
     expect(b.cards[0].status).toBe('ready') // the real board is untouched
     expect(s.needs[0]).toMatchObject({ kind: 'permission', askId: 'ask9' })
+  })
+})
+
+describe('four states and four verbs', () => {
+  const k = (kind: string) => [{ kind }] as never
+  test('every stage lands in a state', () => {
+    const want = { shaping: 'working', ready: 'working', running: 'working', needs: 'needs', review: 'ready', done: 'done', parked: 'done' }
+    for (const [stage, room] of Object.entries(want)) expect(roomState(stage as never, []), stage).toBe(room)
+  })
+  test('a need moves the state: review is ready to see, the rest need you', () => {
+    expect(roomState('running', k('review'))).toBe('ready')
+    for (const kind of ['permission', 'plan', 'failure', 'conflict', 'mold', 'chat', 'question']) expect(roomState('running', k(kind)), kind).toBe('needs')
+    expect(roomState('review', k('failure'))).toBe('needs')
+  })
+  test('every old need kind falls on one verb', () => {
+    const want = { question: 'Responder', chat: 'Responder', permission: 'Responder', plan: 'Aprovar', mold: 'Aprovar', review: 'Ver', failure: 'Ver', conflict: 'Resolver' }
+    for (const [kind, verb] of Object.entries(want)) expect(needVerb(kind as never), kind).toBe(verb)
+  })
+  test('the view carries room and verb', () => {
+    const b = emptyBoard()
+    const t = planOf(b, 2)
+    expect(views(b).views[t.id]).toMatchObject({ room: 'needs', verb: 'Aprovar' })
+    const q = createTask(b, { title: 'Q', brief: 'b', mode: 'quick' })
+    expect(views(b).views[q.id]).toMatchObject({ room: 'working', verb: null })
+  })
+  test('lap and night are labels of Working', () => {
+    expect(workLabel({ lap: { n: 2, of: 3 } })).toBe('Lapidar, volta 2 de 3')
+    expect(workLabel({ night: true })).toBe('Plantão, noite')
+    expect(workLabel({})).toBe('Trabalhando')
   })
 })
