@@ -1,5 +1,5 @@
 /* The studio floor: band (Tasks), mini strip (Memory, Ask), compact strip (inside a task). Tokens only. */
-.sx [data-a=brain]{--ag:var(--ag-brain)} .sx [data-a=builder]{--ag:var(--ag-builder)} .sx [data-a=reviewer]{--ag:var(--ag-reviewer)} .sx [data-a=scout]{--ag:var(--ag-scout)}
+.sx [data-a=brain]{--ag:var(--ag-brain)} .sx [data-a=builder]{--ag:var(--ag-builder)} .sx [data-a=reviewer]{--ag:var(--ag-reviewer)} .sx [data-a=scout]{--ag:var(--ag-scout)} .sx [data-a=design]{--ag:var(--ag-design)} .sx [data-a=luiz]{--ag:var(--ag-luiz)}
 .sx-floor{flex:none}
 .sx-floor[hidden]{display:none}
 

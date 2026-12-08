@@ -11,6 +11,7 @@ import { tk } from './room'
 
 const AGENTS: Who[] = ['brain', 'builder', 'reviewer']
 export const isWho = (a: string | null): a is Who => AGENTS.includes(a as Who)
+export const isSeat = (a: string | null): a is string => !!a // a Who or a lens (its mold name): a name that is not on the floor sends the Mesa back to the Sala
 
 function msgLine(m: NonNullable<MesaView['last']>): string {
   return `<div class="ms-msg"><span class="mi">${m.from === 'you' ? '<span class="rm-you" aria-hidden="true">V</span>' : av(m.from, 'idle', 20, { label: false })}</span><div><i>${esc(clock(m.at))}</i> <b>${esc(speakerName(m.from))} → ${esc(speakerName(m.to))}</b><span>${esc(m.text)}</span></div></div>`
@@ -34,12 +35,12 @@ export function mesaHTML(m: MesaView, extra: string[] = []): string {
     ${m.files.length ? `<section class="ms-card"><h3>Arquivos</h3><div class="files">${m.files.map((f) => `<div><span class="pa">${esc(f.path)}</span>${f.add ? `<span class="pl">+${f.add}</span>` : ''}${f.del ? `<span class="mi2">−${f.del}</span>` : ''}<em>${esc(f.note)}</em></div>`).join('')}</div></section>` : ''}
     <section class="ms-card"><h3>Registro</h3><div class="log" role="log" aria-label="Registro de ${esc(m.name)}">${lines.map((l) => `${l}<br>`).join('')}<i>agora</i> <span class="cur" aria-hidden="true"></span></div></section>
     ${m.stat.length ? `<details open class="ms-diff"><summary>Ver o que mudou<span class="chip">${m.files.length} ${m.files.length === 1 ? 'arquivo' : 'arquivos'}</span></summary><div>${m.stat.map((l) => `<span class="dl">${esc(l)}</span>`).join('')}</div></details>` : ''}
-    <div class="ms-say2"><input class="ms-in" data-keep data-fk="ms-note" aria-label="Recado" placeholder="${m.canNote ? `Mandar um recado pro ${esc(m.name)}` : m.agent === 'brain' ? `O ${esc(m.name)} lê recados quando termina a vez dele` : `O ${esc(m.name)} ainda não lê recados durante a fatia`}" maxlength="500"${dis}><button type="button" class="an-btn pr" data-do="note"${dis}>Mandar recado</button>${m.canStop ? '<button type="button" class="an-btn" data-do="stop" data-fk="ms-stop">Parar</button>' : ''}</div>
+    <div class="ms-say2"><input class="ms-in" data-keep data-fk="ms-note" aria-label="Recado" placeholder="${m.canNote ? `Mandar um recado pro ${esc(m.name)}` : m.agent === 'brain' ? `O ${esc(m.name)} lê recados quando termina a vez dele` : m.state === 'waiting' || m.agent === 'builder' || m.agent === 'reviewer' ? `O ${esc(m.name)} ainda não lê recados durante a fatia` : `A ${esc(m.name)} só olha: não lê recados`}" maxlength="500"${dis}><button type="button" class="an-btn pr" data-do="note"${dis}>Mandar recado</button>${m.canStop ? '<button type="button" class="an-btn" data-do="stop" data-fk="ms-stop">Parar</button>' : ''}</div>
     ${m.canStop ? '<p class="ms-hint">Parar termina esta tentativa. Dá pra tentar de novo depois.</p>' : ''}
   </div></div>`
 }
 
-export function mountMesa(ctx: Ctx, id: string, agent: Who): ScreenHandle {
+export function mountMesa(ctx: Ctx, id: string, agent: string): ScreenHandle {
   const el = ctx.el
   const view = (): MesaView | null => { const s = ctx.store.snap; const m = s ? buildMesa(s, id, agent) : null; if (m && ctx.store.threads.get(sid())?.state.running) m.canNote = false; return m }
   const sid = (): string => ctx.store.task(id)?.sessionId ?? ''

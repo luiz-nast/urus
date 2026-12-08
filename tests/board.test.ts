@@ -8,6 +8,7 @@ import {
   recover, resultEvents, retry, sendBack, STATUSES, type Board,
 } from '../src/shared/board'
 import { BoardService, boardFile } from '../src/main/board/service'
+import { createTask } from '../src/shared/tasks'
 
 const two = (): Board => {
   const b = emptyBoard()
@@ -181,6 +182,12 @@ describe('recados (say)', () => {
 })
 
 describe('schema check and strip', () => {
+  test('parseBoard drops the names of the team from the lenses', () => {
+    const b = emptyBoard()
+    createTask(b, { title: 'Q', brief: 'q', mode: 'plan' }).lenses = ['design', 'brain', 'reviewer', 'you']
+    const r = parseBoard(JSON.stringify(b))
+    expect(r.ok && r.board.tasks[0].lenses).toEqual(['design'])
+  })
   test('parseBoard accepts what it wrote and refuses anything else', () => {
     const b = two()
     const r = parseBoard(JSON.stringify(b))

@@ -1,5 +1,5 @@
 // Handlers of the urus_board MCP tools. The brain proposes; Urus checks every field here and owns the transitions.
-import { addCard, applyEvent, find, PREVIEW_URL, STATUSES, type Board, type Evidence, type Status } from '../../shared/board'
+import { addCard, applyEvent, find, LENS_MAX, PREVIEW_URL, SEAT_NAMES, STATUSES, type Board, type Evidence, type Status } from '../../shared/board'
 import { setAsk, setTaskFields } from '../../shared/tasks'
 import { checkMold, validMoldName } from '../../shared/molds'
 import { MODELS } from '../../shared/claude'
@@ -71,6 +71,14 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       const assumptions = i.assumptions
       if (risks !== undefined && (!Array.isArray(risks) || risks.length > 8 || risks.some((r) => text(r, 1, 300) === null))) return bad('risks is a list of up to 8 lines, each up to 300 characters')
       if (assumptions !== undefined && (!Array.isArray(assumptions) || assumptions.length > 8 || assumptions.some((r) => text(r, 1, 300) === null))) return bad('assumptions is a list of up to 8 lines, each up to 300 characters')
+      const lenses = i.lenses
+      if (lenses !== undefined) {
+        if (!Array.isArray(lenses) || lenses.length > LENS_MAX) return bad(`lenses is a list of at most ${LENS_MAX} agent names`)
+        const taken = lenses.find((l) => SEAT_NAMES.includes(l as string)) // those names are the team's own desks
+        if (taken !== undefined) return bad(`lenses: ${String(taken)} is a seat of the team, not a lens. Pick another agent.`)
+        const missing = lenses.find((l) => typeof l !== 'string' || !o.moldExists(l))
+        if (missing !== undefined) return bad(`lenses: there is no agent called ${String(missing)}. Pick from the agents that exist.`)
+      }
       let preview: { command: string; url: string } | undefined
       if (i.preview !== undefined) {
         const p = i.preview
@@ -78,8 +86,8 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
         if (!isObj(p) || command === null || typeof p.url !== 'string' || !PREVIEW_URL.test(p.url)) return bad('preview is { command, url }: the command that starts the app (up to 300 characters) and the http://localhost page to photograph')
         preview = { command, url: p.url }
       }
-      if (summary === undefined && risks === undefined && assumptions === undefined && preview === undefined) return bad('Send a summary, risks, assumptions, a preview, or any of them')
-      svc.mutate((b) => { setTaskFields(b, id, { summary, risks: risks as string[] | undefined, assumptions: assumptions as string[] | undefined, preview }) })
+      if (summary === undefined && risks === undefined && assumptions === undefined && preview === undefined && lenses === undefined) return bad('Send a summary, risks, assumptions, a preview, lenses, or any of them')
+      svc.mutate((b) => { setTaskFields(b, id, { summary, risks: risks as string[] | undefined, assumptions: assumptions as string[] | undefined, preview, lenses: lenses as string[] | undefined }) })
       return ok(`Updated ${id}`)
     }),
 
@@ -148,6 +156,7 @@ export type BoardTools = ReturnType<typeof boardTools>
 export const BRAIN_PROMPT = [
   'You work inside Urus, which keeps a kanban board for this project. Plan with the urus_board tools:',
   '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, check = the one command that passes when the step is done, optionally agent = a mold name and model). Give every step a check when the project has one. task_update sets the plain-language summary, the risks and the assumptions (open points you decided yourself) of the plan, and the preview ({command, url}: how to start the app and the local page that shows the screen; the owner approves the command before Urus runs it). Make every step a thin vertical slice that runs end to end, not a layer. Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
+  '- task_update lenses (0 to 2 existing agent names, for example a design or UX agent for a task with a screen, or luiz) look at every finished slice read only and send you up to 3 findings as notes. They never write code. Pick none when the task has no screen and no taste in it.',
   '- The owner approves the plan, then Urus runs one worker per card. You do not start or move cards. card_update adds a note or evidence; card_request_review needs evidence (command and output).',
   '- When the owner wants an interview, task_ask asks one multiple-choice question (2 to 4 short options) with recommended = the answer you would pick; ask at most 3 unless the owner asks for more, put open points in task_update assumptions, then stop after the question and wait for the answer.',
   '- agent_propose proposes a new agent; the owner approves it before it exists. Use agents that already exist when they fit.',

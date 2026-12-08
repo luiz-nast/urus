@@ -124,7 +124,7 @@ kbd{display:inline-block;white-space:nowrap;min-width:20px;text-align:center;fon
 .k-empty h3{margin:0;color:var(--text);font-size:var(--t-lg)}
 /* characters */
 .ava{--sz:40px;--ag:var(--ag-brain);--ring:transparent;position:relative;display:inline-block;width:var(--sz);aspect-ratio:48/52;flex:none;vertical-align:middle}
-.ava[data-a=brain]{--ag:var(--ag-brain)} .ava[data-a=builder]{--ag:var(--ag-builder)} .ava[data-a=reviewer]{--ag:var(--ag-reviewer)} .ava[data-a=scout]{--ag:var(--ag-scout)}
+.ava[data-a=brain]{--ag:var(--ag-brain)} .ava[data-a=builder]{--ag:var(--ag-builder)} .ava[data-a=reviewer]{--ag:var(--ag-reviewer)} .ava[data-a=scout]{--ag:var(--ag-scout)} .ava[data-a=design]{--ag:var(--ag-design)} .ava[data-a=luiz]{--ag:var(--ag-luiz)}
 .ava svg{position:relative;width:100%;height:100%;overflow:visible;transform-origin:50% 92%}
 .ava::before{content:"";position:absolute;inset:-22%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--ag) var(--glow-a),transparent),transparent 66%);opacity:0;pointer-events:none}
 .ava .bd{fill:var(--ag)} .ava .ring{fill:none;stroke:var(--ring);stroke-width:2.6}

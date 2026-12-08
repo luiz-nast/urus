@@ -15,8 +15,10 @@ export interface Evidence { command: string; output: string; ok: boolean; at: nu
 // The pass/fail command of a step. Urus runs it after the worker stops; ok is null until it has run.
 export interface Check { command: string; output: string; ok: boolean | null; at: number }
 // a history entry with from/to is a recado (say): the note is what was said, between two seats of the room
-export const SAY_WHO = ['brain', 'builder', 'reviewer', 'you'] as const
-export type SayWho = (typeof SAY_WHO)[number]
+export type SayWho = string // brain, builder, reviewer, you, or a lens (its mold name)
+export const LENS_MAX = 2 // lenses of a room, chosen by the brain
+export const SEAT_NAMES = ['brain', 'builder', 'reviewer', 'you'] // the team's own desks: never a lens
+const sayWho = (v: unknown): v is SayWho => typeof v === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(v)
 export interface Shots { before: string; after: string; at: number } // before: '' when the base would not start
 export interface Entry { at: number; status: Status; note: string; from?: SayWho; to?: SayWho }
 export interface Card {
@@ -88,6 +90,7 @@ export interface Task {
   preview: Preview | null // how the room starts the app for its photos; ok is the owner's yes for a command the brain wrote
   showcase: Showcase | null // set when the room is accepted; the Vitrine reads it
   tests: Record<string, number> // per check command: the most tests a passing run of it showed; that count may not fall below it. A new command starts fresh
+  lenses: string[] // 0 to LENS_MAX mold names that look at each finished slice, read only
 }
 export interface Board { v: 2; next: number; nextTask: number; nextSuggestion: number; tasks: Task[]; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[] }
 
@@ -95,7 +98,7 @@ export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, nextSugges
 
 export const LEGACY_TITLE = 'Earlier work'
 export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
-  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, assumptions: [], created: at, updated: at, accepted: 0, preview: null, showcase: null, tests: {} }
+  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, assumptions: [], created: at, updated: at, accepted: 0, preview: null, showcase: null, tests: {}, lenses: [] }
   b.tasks.push(t)
   return t
 }
@@ -413,7 +416,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       id: raw.id, title: raw.title, brief: isStr(raw.brief) ? raw.brief : '', mode: TASK_MODES.find((m) => m === raw.mode) ?? 'plan', state: TASK_STATES.find((m) => m === raw.state) ?? 'open',
       sessionId: isStr(raw.sessionId) ? raw.sessionId : '', branch: raw.branch === `urus/${raw.id}` ? raw.branch : '', worktree: isStr(raw.worktree) && raw.worktree.split(/[\/]/).pop() === raw.id ? raw.worktree : '', // the file is shared through git: only the places Urus makes are believed
        base: isStr(raw.base) ? raw.base : '', summary: isStr(raw.summary) ? raw.summary : '',
-      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), deep: raw.deep === true, assumptions: strs(raw.assumptions), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted), preview: previewOf(raw.preview), showcase: showcaseOf(raw.showcase), tests: Object.fromEntries(Object.entries(raw.tests && typeof raw.tests === 'object' ? raw.tests : {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n))) as Record<string, number>, // an old number is dropped: the base starts again
+      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), deep: raw.deep === true, assumptions: strs(raw.assumptions), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted), preview: previewOf(raw.preview), showcase: showcaseOf(raw.showcase), tests: Object.fromEntries(Object.entries(raw.tests && typeof raw.tests === 'object' ? raw.tests : {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n))) as Record<string, number>, lenses: strs(raw.lenses).filter((l) => sayWho(l) && !SEAT_NAMES.includes(l)).slice(0, LENS_MAX), // an old number is dropped: the base starts again
     })
   }
   const cards: Card[] = []
@@ -430,7 +433,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       costUsd: num(raw.costUsd), createdBy: raw.createdBy === 'human' ? 'human' : 'orchestrator', taskId: isStr(raw.taskId) ? raw.taskId : '', check: checkOf(raw.check), sendBacks: strs(raw.sendBacks), proposed: raw.proposed === true,
       now: isStr(raw.now) ? raw.now : '', reason: isStr(raw.reason) ? raw.reason : '', summary: isStr(raw.summary) ? raw.summary : '', changed: isStr(raw.changed) ? raw.changed : '', why: isStr(raw.why) ? raw.why : '', findings: parseFindings(JSON.stringify(raw.findings ?? []), true) ?? [], notes: strs(raw.notes),
       sendBack: isStr(raw.sendBack) ? raw.sendBack : '', diff: isStr(raw.diff) ? raw.diff : '', started: num(raw.started),
-      history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '', ...(SAY_WHO.includes(h.from as SayWho) && SAY_WHO.includes(h.to as SayWho) ? { from: h.from as SayWho, to: h.to as SayWho } : {}) })) : [],
+      history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '', ...(sayWho(h.from) && sayWho(h.to) ? { from: h.from, to: h.to } : {}) })) : [],
       shots: shotsOf(raw.shots), created: num(raw.created), updated: num(raw.updated),
     })
   }

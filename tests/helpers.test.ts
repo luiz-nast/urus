@@ -24,7 +24,7 @@ function make(reply: string | Error, over: Partial<HelperDeps> = {}, mode: 'quic
     const it = gen()
     return { [Symbol.asyncIterator]: () => it, interrupt: async () => {}, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never
   }
-  const h = new BoardHelpers({ dir, svc, query, base: () => ({}), policy: () => 'always', reviewerModel: () => '', onWorkers: (n) => { workers.push(n) }, ...over })
+  const h = new BoardHelpers({ dir, svc, query, base: () => ({}), policy: () => 'always', reviewerModel: () => '', lens: () => null, onWorkers: (n) => { workers.push(n) }, ...over })
   // one step in Review that changed `files` files
   svc.mutate((b) => {
     const c = addCard(b, { title: 'Paint', goal: 'Make it blue' }, 'human')
@@ -137,4 +137,33 @@ test('cancel stops a running reviewer and waits for it', async () => {
   await h.cancel(svc.board.cards[0].taskId)
   expect(aborted).toBe(true)
   expect(await run).toBe(false)
+})
+
+test('a lens is read only, speaks to the brain with up to 3 points, and gates nothing', async () => {
+  const many = JSON.stringify(['low', 'high', 'medium', 'low'].map((severity, i) => ({ file: 'a.css', line: 0, summary: `Point ${i}`, severity })))
+  const { h, svc, calls } = make(many, { lens: (n) => (n === 'design' ? { prompt: 'Look as a designer.', model: 'inherit' } : null) })
+  svc.mutate((b) => { b.tasks[0].lenses = ['design', 'gone'] })
+  await h.lensReview('C-1')
+  expect(calls).toHaveLength(1) // the lens that is gone does not run
+  expect(calls[0].prompt).toContain('Look as a designer.')
+  expect(calls[0].options.tools).toEqual(['Read', 'Grep', 'Glob'])
+  const can = calls[0].options.canUseTool!
+  const sig = { signal: new AbortController().signal } as never
+  for (const tool of ['Edit', 'Write', 'Bash']) expect((await can(tool, { file_path: 'x', command: 'ls' }, sig))?.behavior).toBe('deny')
+  const c = svc.board.cards[0]
+  expect(c.findings).toEqual([]) // its points are recados, not findings
+  const say = c.history[c.history.length - 1]
+  expect(say).toMatchObject({ from: 'design', to: 'brain' })
+  expect(say.note).toMatch(/^3 pontos: Point 1 Point 2 Point 0/)
+})
+
+test('a lens gets the photos of the slice as absolute paths, and not a photo older than the run', async () => {
+  const { h, svc, dir, calls } = make('[]', { lens: () => ({ prompt: 'Look.', model: 'inherit' }) })
+  svc.mutate((b) => { b.tasks[0].lenses = ['design'] })
+  svc.event('C-1', { t: 'shots', shots: { before: 'a.png', after: 'b.png', at: Date.now() + 1000 } })
+  await h.lensReview('C-1')
+  expect(calls[0].prompt).toContain(join(dir, '.urus', 'shots', 'b.png'))
+  svc.event('C-1', { t: 'shots', shots: { before: 'a.png', after: 'old.png', at: 1 } })
+  await h.lensReview('C-1')
+  expect(calls[1].prompt).not.toContain('old.png')
 })

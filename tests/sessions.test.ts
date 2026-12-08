@@ -8,7 +8,7 @@ import { boardTools } from '../src/main/board/tools'
 import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board'
 import type { Item } from '../src/shared/chat'
 import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
-import { buildAndar, nextText } from '../src/shared/andar'
+import { buildAndar, nextText, seatsOf } from '../src/shared/andar'
 import { buildMesa, buildRoom, msgOf, statFiles } from '../src/shared/room'
 import { createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
 
@@ -284,6 +284,27 @@ describe('o Andar', () => {
     const b = emptyBoard()
     createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
     expect(buildAndar(snapOf(b)).rooms[0].seats.map((s) => s.agent)).toEqual(['builder', 'reviewer'])
+  })
+  test('the lenses of a room sit at their own desks, at most 4 desks in all', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    t.lenses = ['design', 'luiz']
+    expect(buildAndar(snapOf(b)).rooms[0].seats.map((s) => [s.agent, s.lens ?? false])).toEqual([['builder', false], ['design', true], ['luiz', true], ['reviewer', false]])
+    const p = createTask(b, { title: 'P', brief: 'p', mode: 'plan' })
+    p.lenses = ['design', 'luiz']
+    const v = { stage: 'ready', needs: [], running: false, verdict: null } as never
+    expect(seatsOf(p, v, [], false).map((x) => x.agent)).toEqual(['brain', 'builder', 'design', 'reviewer']) // 4 desks: the second lens does not fit
+  })
+  test('a lens has its own read-only Mesa, and shows "olhou" only when it spoke', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    t.lenses = ['design']
+    const m = buildMesa(snapOf(b), t.id, 'design')
+    expect(m).toMatchObject({ agent: 'design', name: 'lente design', canNote: false, canStop: false })
+    expect(m?.chips[0].text).toBe('lente, só olha')
+    const v = { stage: 'review', needs: [], running: false, verdict: null } as never
+    expect(seatsOf(t, v, [], false).find((x) => x.lens)).toMatchObject({ state: 'idle', line: 'espera a tela' }) // its mold may be gone: it never looked
+    expect(seatsOf(t, v, [], false, ['design']).find((x) => x.lens)).toMatchObject({ state: 'done', line: 'olhou' })
   })
   test('a closed task leaves the floor: only today is a door; a shelved one is not on the floor', () => {
     const b = emptyBoard()

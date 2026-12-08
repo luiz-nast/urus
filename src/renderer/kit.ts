@@ -365,9 +365,10 @@ function face(a: Agent): string {
  * One face per agent, expression per state. Ring, lamp, face, motion and a text label carry the state,
  * so colour is never alone. Pass `label: false` when a visible text next to it already says it.
  */
-export function av(agent: Agent, state: AvState = 'idle', size = 40, o: { label?: string | false } = {}): string {
-  const lab = o.label === false ? ' aria-hidden="true"' : ` role="img" aria-label="${esc(o.label ?? `${agent}, ${state}`)}"`
-  return `<span class="ava" data-a="${agent}" data-s="${state}"${size < 26 ? ' data-sm="1"' : ''} style="--sz:${size}px"${lab}>${face(agent)}</span>`
+export function av(who: Agent | string, state: AvState = 'idle', size = 40, o: { label?: string | false } = {}): string {
+  const agent: Agent = AGENTS.includes(who as Agent) ? who as Agent : 'scout' // a lens of a room has the face of the scout
+  const lab = o.label === false ? ' aria-hidden="true"' : ` role="img" aria-label="${esc(o.label ?? `${who}, ${state}`)}"`
+  return `<span class="ava" data-a="${esc(who)}" data-s="${state}"${size < 26 ? ' data-sm="1"' : ''} style="--sz:${size}px"${lab}>${face(agent)}</span>`
 }
 /** The desk lamp. Put it inside any element that carries data-a and data-s (an avatar tile, a desk). */
 export const lamp = (size = 30): string => `<span class="lmp" style="--lz:${size}px" aria-hidden="true"><svg viewBox="0 0 40 52"><g class="cn"><path class="c1" d="M16 18 34 14 46 52H-30Z"/><path class="c2" d="M19 19 32 16 38 52H-6Z"/></g><ellipse class="lb" cx="14" cy="48.5" rx="11" ry="3"/><path class="la" d="M14 47V31L26 14"/><circle class="lj" cx="14" cy="31" r="2"/><g transform="rotate(-24 26 14)"><path class="lh" d="M14 17a12 10 0 0 1 24 0z"/></g><circle class="bl" cx="27" cy="18" r="3.2"/></svg></span>`

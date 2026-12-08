@@ -56,7 +56,7 @@ export function roomHTML(r: RoomView, shotSrc = '', missed = false): string {
 export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
   const el = ctx.el
   let sig = ''
-  const desks = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('.rm-desk')]
+  const desks = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('button.rm-desk')]
 
   function paint(): void {
     const s = ctx.store.snap
@@ -80,7 +80,7 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
     const t = e.target as HTMLElement
     if (t.closest('[data-do=back]')) { ctx.go({ task: null }); return }
     if (t.closest('[data-do=preview]')) { void ctx.store.act({ a: 'previewOk', task: id, command: t.closest<HTMLElement>('[data-do=preview]')!.dataset.cmd ?? '' }); return }
-    const d = t.closest<HTMLElement>('.rm-desk')
+    const d = t.closest<HTMLElement>('button.rm-desk')
     if (d) { lastDesk = { id, a: d.dataset.a ?? '' }; ctx.go({ task: id, agent: lastDesk.a }) }
   }
   const keydown = (e: KeyboardEvent): void => {

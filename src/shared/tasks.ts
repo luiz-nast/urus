@@ -1,6 +1,6 @@
 // Tasks: the object the owner works with. A task owns steps (cards), a plan and a branch. Urus owns every transition.
 // Pure functions over a Board, like board.ts. No Node or DOM imports.
-import { addCard, addTask, approve, ASK_CAP, BoardError, find, type AskDto, type Board, type Card, type Task, type TaskMode } from './board'
+import { addCard, addTask, approve, ASK_CAP, BoardError, find, LENS_MAX, type AskDto, type Board, type Card, type Task, type TaskMode } from './board'
 import { isGrave, type Suggestion } from './review'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -146,12 +146,13 @@ export function discardTask(b: Board, taskId: string): Task {
 }
 
 // the fields the brain may set on its own task
-export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[]; assumptions?: string[]; preview?: { command: string; url: string } }, at = Date.now()): Task {
+export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[]; assumptions?: string[]; preview?: { command: string; url: string }; lenses?: string[] }, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} is closed`)
   if (f.summary !== undefined) t.summary = cut(f.summary.trim(), 1000)
   if (f.risks !== undefined) t.risks = f.risks.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
   if (f.assumptions !== undefined) t.assumptions = f.assumptions.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
+  if (f.lenses !== undefined) t.lenses = [...new Set(f.lenses)].slice(0, LENS_MAX)
   // a command the brain wrote waits for the owner's yes; the same command that was already approved stays approved
   if (f.preview) t.preview = { command: f.preview.command, url: f.preview.url, ok: t.preview?.ok === true && t.preview.command === f.preview.command }
   t.updated = at

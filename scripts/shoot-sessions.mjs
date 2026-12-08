@@ -254,7 +254,7 @@ function seedRecipe(projectsRoot) {
   const chk = (ok) => ({ command: 'npm test', output: '', ok, at: at(5) })
   const task = (n, title, o = {}) => ({
     id: `T-${n}`, title, brief: title, mode: o.mode ?? 'plan', state: o.state ?? 'open', sessionId: '', branch: o.wt ? `urus/T-${n}` : '', worktree: o.wt ? wt(`T-${n}`) : '', base: o.wt ? 'main' : '',
-    summary: o.summary ?? '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: o.ask ?? null, asked: o.asked ?? 0, deep: false, assumptions: [], created: o.created ?? at(120), updated: o.updated ?? at(10), accepted: o.accepted ?? 0,
+    summary: o.summary ?? '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: o.ask ?? null, asked: o.asked ?? 0, deep: false, assumptions: [], created: o.created ?? at(120), updated: o.updated ?? at(10), accepted: o.accepted ?? 0, lenses: o.lenses ?? [],
   })
   let cn = 0
   const card = (taskN, title, status, o = {}) => {
@@ -272,7 +272,7 @@ function seedRecipe(projectsRoot) {
   const doing = (c, now) => { demo.cards[c.id] = { status: 'doing', now, started: at(2), costUsd: 0.12, reason: '' } }
   // T-21 Busca por ingrediente: slice 2 of 3 running
   const c21 = [card(21, 'Buscar por um ingrediente', 'done', { history: [{ at: at(50), status: 'inbox', note: 'Proposed by the brain' }, { at: at(49), status: 'inbox', note: 'Fatia 1: Buscar por um ingrediente.', from: 'brain', to: 'builder' }, { at: at(30), status: 'review', note: 'Terminei: o campo de busca filtra a lista pelo ingrediente.', from: 'builder', to: 'reviewer' }, { at: at(28), status: 'review', note: 'Li a diff. Nada a apontar.', from: 'reviewer', to: 'builder' }, { at: at(27), status: 'done', note: 'Accepted' }] }), card(21, 'Buscar com 2 ingredientes', 'ready', { history: [{ at: at(50), status: 'inbox', note: 'Proposed by the brain' }, { at: at(3), status: 'doing', note: 'Worker started' }, { at: at(3), status: 'doing', note: 'Fatia 2: Buscar com 2 ingredientes. Os chips combinam em E.', from: 'brain', to: 'builder' }], diff: ' src/search/Chips.tsx     | 27 ++++++++++++++++++++++++---\n src/search/useSearch.ts  | 47 ++++++++++++++++++++++++++++++++++-------\n src/search/search.test.ts | 18 ++++++++++++++++\n 3 files changed, 82 insertions(+), 10 deletions(-)' }), card(21, 'Mostrar sugestão se a lista vier vazia', 'ready', { check: null })]
-  add(task(21, 'Busca por ingrediente', { wt: true, updated: at(1) }), c21)
+  add(task(21, 'Busca por ingrediente', { wt: true, updated: at(1), lenses: ['design'] }), c21)
   // the photos of slice 1: "antes" on the base, "depois" with the search field
   const shotDir = join(wt('T-21'), '.urus', 'shots')
   mkdirSync(shotDir, { recursive: true })
@@ -303,7 +303,7 @@ function seedRecipe(projectsRoot) {
   add(t19, c19)
   // T-17 Lista de compras: running (the Lapidar lap and the Luiz lens come with B12)
   const c17 = [card(17, 'Adicionar item na lista', 'done'), card(17, 'Agrupar por corredor', 'done'), card(17, 'Desfazer ao riscar item', 'ready')]
-  add(task(17, 'Lista de compras', { wt: true, updated: at(3) }), c17)
+  add(task(17, 'Lista de compras', { wt: true, updated: at(3), lenses: ['luiz'] }), c17)
   tasks[tasks.length - 1].preview = { command: 'npm run dev', url: 'http://localhost:5173/', ok: false } // the brain wrote it: the Sala asks the owner
   doing(c17[2], 'A lente do Luiz achou 3 pontos. O builder arruma.')
   // T-23 Corrigir acento no título: a quick task running its check
@@ -411,6 +411,7 @@ const mesaScene = (name, proj, id, agent, shows) => screen(name, async ({ app, t
   await shot(p, name, theme, shows)
 })
 mesaScene('mesa', recipe, 'T-21', 'builder', 'Mesa: the builder of Busca por ingrediente, what it does now, E agora?, files, log, Mandar recado')
+mesaScene('mesa-lens', recipe, 'T-21', 'design', 'Mesa of a lens: lente, so olha, waiting for the screen, no note field')
 mesaScene('mesa-brain', atlas, 'T-18', 'brain', 'Mesa: the brain that still reads the code, no lines yet (ainda não); its turn is not running, so Mandar recado is enabled, apricot')
 screen('tasks', async ({ app, theme }) => {
   const p = await atlas(app)

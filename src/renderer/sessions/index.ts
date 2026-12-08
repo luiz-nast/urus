@@ -23,7 +23,7 @@ import { mountAsk } from './ask'
 import type { Ctx, IntakeHandle, MountFn, ScreenHandle } from './ctx'
 import { mountFloor, type FloorHandle, type FloorVariant } from './floor'
 import { mountIntake } from './intake'
-import { isWho, mountMesa } from './mesa'
+import { isSeat, mountMesa } from './mesa'
 import { mountMemory } from './memory'
 import { face, money, tickTimers, typing } from './parts'
 import { mountReview } from './review'
@@ -47,7 +47,7 @@ const HINTS: Record<Tab, [string, string][]> = {
 }
 const FIRST_HINTS: [string, string][] = [['n', 'new task']]
 const TASK_HINTS: [string, string][] = [['j k', 'stages'], ['w', 'the wall'], ['Esc', 'back']]
-const ROOM_HINTS: [string, string][] = [['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3', 'uma mesa'], ['Esc', 'voltar ao andar']]
+const ROOM_HINTS: [string, string][] = [['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3 4', 'uma mesa'], ['Esc', 'voltar ao andar']]
 const MESA_HINTS: [string, string][] = [['i', 'mandar um recado'], ['Esc', 'voltar à sala']]
 const REVIEW_HINTS: [string, string][] = [['a', 'aceitar'], ['r', 'refazer com nota'], ['x', 'descartar'], ['Esc', 'voltar ao andar']]
 
@@ -136,7 +136,7 @@ export class SessionsView {
       if (!snap.tasks.some((t) => t.id === sel.task)) return 'tasks'
       if (isReviewRoom(snap, sel.task)) return `review:${sel.task}` // nothing left to settle: Aceitar, Refazer com nota or Descartar
       if (!this.isRoom(sel.task)) return `task:${sel.task}` // a room that waits for you keeps the Task view until the Entrada and the Review
-      return isWho(sel.agent) ? `mesa:${sel.task}:${sel.agent}` : `room:${sel.task}` // a room that works opens the Sala, a desk of it the Mesa
+      return isSeat(sel.agent) ? `mesa:${sel.task}:${sel.agent}` : `room:${sel.task}` // a room that works opens the Sala, a desk of it the Mesa
     }
     if (sel.tab === 'tasks' && snap.tasks.length === 0) return 'first-run'
     return sel.tab
@@ -172,7 +172,7 @@ export class SessionsView {
       else if (key === 'error') el.innerHTML = boardError(this.store.failed ?? snap?.corrupt ?? 'The board could not be read.')
       else {
         const m: MountFn | undefined = ({ tasks: mountAndar, 'first-run': mountFirstRun, studio: mountStudio, vitrine: mountVitrine, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
-        this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : key.startsWith('room:') ? mountRoom(ctx, key.slice(5)) : key.startsWith('review:') ? mountReview(ctx, key.slice(7)) : key.startsWith('mesa:') ? mountMesa(ctx, key.split(':')[1], key.split(':')[2] as Who) : m(ctx)
+        this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : key.startsWith('room:') ? mountRoom(ctx, key.slice(5)) : key.startsWith('review:') ? mountReview(ctx, key.slice(7)) : key.startsWith('mesa:') ? mountMesa(ctx, key.split(':')[1], key.split(':')[2]) : m(ctx)
       }
     } catch (e) {
       el.innerHTML = `<div class="sx-calm"><h2>This screen did not load</h2><p class="dim">${esc(e instanceof Error ? e.message : String(e))}</p></div>`

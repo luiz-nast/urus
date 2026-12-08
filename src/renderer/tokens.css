@@ -21,7 +21,7 @@
   --r-sm:8px; --r-md:12px; --r-lg:18px; --lh:24px; --gut:56px; --ed-fs:14px;
   /* round 3, team A "living studio" + C's elevation ladder */
   --ink-5:#222752; --white:#ffffff; --lilac:#c9a7ff;
-  --ag-brain:#c9a7ff; --ag-builder:#7cc7ff; --ag-reviewer:#b5e48c; --ag-scout:#ff9ec7;
+  --ag-brain:#c9a7ff; --ag-builder:#7cc7ff; --ag-reviewer:#b5e48c; --ag-scout:#ff9ec7; --ag-design:#74e6c0; --ag-luiz:#ffb987;
   --face-ink:#14163a; --hat:var(--butter); --skin-shade:color-mix(in srgb,var(--face-ink) 14%,transparent);
   --wait:var(--apricot); --ok:var(--mint); --err:var(--coral); --focus:var(--peri); --tint:16%; --glow-a:62%;
   --page:var(--ink-0); --s1:var(--ink-2); --s2:var(--ink-3); --s3:var(--ink-5); --s-warm:color-mix(in srgb,var(--ink-2) 88%,var(--apricot));
@@ -51,7 +51,7 @@
   --shadow-ink:#50389a; --deep:#2a2443;
   --t-bg:#2b2446; --t-ink:#efeafe; --t-dim:#b9b1dc; --t-ok:#7fe3be; --t-er:#ff8db3; --t-line:#4a4170;
   --ink-5:#ffffff; --lilac:#7a55d6; --tint:12%; --glow-a:0%;
-  --ag-brain:#7a55d6; --ag-builder:#1f78b8; --ag-reviewer:#4a7a1e; --ag-scout:#b8346f;
+  --ag-brain:#7a55d6; --ag-builder:#1f78b8; --ag-reviewer:#4a7a1e; --ag-scout:#b8346f; --ag-design:#1f8f6c; --ag-luiz:#b4541c;
   --face-ink:#2a2443; --hat:#ffd27a;
   --s1:color-mix(in srgb,var(--ink-2) 72%,transparent); --s2:var(--ink-3); --s3:var(--white); --s-warm:#fff3ea;
   --line:#ddd4f7; --line-2:#cdc2f0; --line-ctl:#7d759f; --hover:color-mix(in srgb,var(--text) 6%,transparent);

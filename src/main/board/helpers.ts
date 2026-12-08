@@ -5,11 +5,12 @@ import { join } from 'node:path'
 import type { Options, PermissionResult, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { find } from '../../shared/board'
 import { MODELS } from '../../shared/claude'
-import { appendLearned, cleanLearnLine, diffSize, isRisky, learnPrompt, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, type ReviewPolicy, type Suggestion } from '../../shared/review'
+import { appendLearned, cleanLearnLine, diffSize, isRisky, learnPrompt, LENS_FINDINGS, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, SEVERITIES, type ReviewPolicy, type Suggestion } from '../../shared/review'
 import { addSuggestion, dropSuggestion, findSuggestion, stepsOf, takeSuggestion } from '../../shared/tasks'
 import { parseShowcase, showcasePrompt } from '../../shared/vitrine'
 import { InputQueue, type QueryFn } from '../claude/manager'
 import { insideProject } from './runner'
+import { SHOT_DIR } from './shots'
 import type { BoardService } from './service'
 
 export interface HelperDeps {
@@ -19,6 +20,7 @@ export interface HelperDeps {
   base(): Partial<Options>
   policy(): ReviewPolicy
   reviewerModel(): string // the model of the "reviewer" mold, '' when there is none
+  lens(name: string): { prompt: string; model: string } | null // a mold that works as a lens of a room; null when it is gone or switched off
   diffText?(cwd: string, base: string): Promise<string>
   onWorkers?(n: number): void // a helper process counts against the app-wide cap like a worker
   timeoutMs?: number // a helper that runs longer is stopped (default 3 minutes)
@@ -80,6 +82,13 @@ export class BoardHelpers {
     return { text, usd }
   }
 
+  // What a reader of a finished step sees: the diff against the base of the room and the evidence of the checks.
+  private async material(c: ReturnType<typeof find>, cwd: string, base?: string): Promise<{ diff: string; evidence: string }> {
+    const diff = base && cwd !== this.d.dir ? await this.d.diffText?.(cwd, base).catch(() => '') ?? '' : ''
+    const evidence = [...c.evidence, ...(c.check ? [{ command: c.check.command, output: c.check.output, ok: c.check.ok !== false }] : [])].map((e) => `$ ${e.command} (${e.ok ? 'passed' : 'failed'})\n${e.output}`).join('\n\n')
+    return { diff, evidence }
+  }
+
   // Review one step that reached Review, when the project's policy asks for it. True when the reviewer ran.
   async review(id: string): Promise<boolean> {
     const policy = this.d.policy()
@@ -90,8 +99,7 @@ export class BoardHelpers {
     if (c.status !== 'review' || !reviewDue(policy, size, feature)) return false
     const cwd = t?.worktree && existsSync(t.worktree) ? t.worktree : this.d.dir
     try {
-      const diff = t?.base && cwd !== this.d.dir ? await this.d.diffText?.(cwd, t.base).catch(() => '') ?? '' : ''
-      const evidence = [...c.evidence, ...(c.check ? [{ command: c.check.command, output: c.check.output, ok: c.check.ok !== false }] : [])].map((e) => `$ ${e.command} (${e.ok ? 'passed' : 'failed'})\n${e.output}`).join('\n\n')
+      const { diff, evidence } = await this.material(c, cwd, t?.base)
       // Feature: Sonnet, Opus for a big diff; otherwise the model of the reviewer mold
       const model = feature ? (isRisky(size) ? 'opus' : 'sonnet') : MODELS.find((m) => m === this.d.reviewerModel()) ?? 'sonnet'
       const r = await this.oneShot(reviewerPrompt({ title: c.title, goal: c.goal, acceptance: c.acceptance, plan: t?.summary ?? '', stat: c.diff, diff, evidence }), {
@@ -106,6 +114,31 @@ export class BoardHelpers {
       try { this.d.svc.mutate((b) => { find(b, id).notes.push(`Reviewer did not run: ${(e as Error).message}`.slice(0, 300)) }) } catch { /* board unusable: nothing more to do */ }
       return false
     }
+  }
+
+  // Each lens of the room looks at a step that reached Review, read only, and tells the brain up to 3 points as a recado. Help, never a gate: its points are not findings and block nothing.
+  async lensReview(id: string): Promise<void> {
+    const c = find(this.d.svc.board, id)
+    const t = this.d.svc.board.tasks.find((x) => x.id === c.taskId)
+    if (!t || c.status !== 'review') return
+    const cwd = t.worktree && existsSync(t.worktree) ? t.worktree : this.d.dir
+    const ranAt = c.history.filter((h) => h.status === 'doing').pop()?.at ?? 0
+    const photos = c.shots && c.shots.at >= ranAt ? [c.shots.before, c.shots.after].filter(Boolean).map((f) => join(cwd, SHOT_DIR, f)) : []
+    const { diff, evidence } = await this.material(c, cwd, t.base).catch(() => ({ diff: '', evidence: '' }))
+    await Promise.all(t.lenses.map(async (name) => {
+      try {
+        const lens = this.d.lens(name)
+        if (!lens) return
+        const r = await this.oneShot(reviewerPrompt({ title: c.title, goal: c.goal, acceptance: c.acceptance, plan: t.summary, stat: c.diff, diff, evidence }, { name, prompt: lens.prompt, photos }), {
+          cwd, model: MODELS.find((m) => m === lens.model) ?? 'sonnet', tools: REVIEWER_TOOLS, maxTurns: 10, maxBudgetUsd: 0.5, // no Edit, Write or Bash: a lens cannot change anything
+          canUseTool: async (tool, input) => (REVIEWER_TOOLS.includes(tool) && insideProject(cwd, input) ? { behavior: 'allow', updatedInput: input } : deny('A lens only reads files inside the project.')),
+        }, c.taskId)
+        const points = parseFindings(r.text)?.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)).slice(0, LENS_FINDINGS)
+        if (!points) return
+        this.d.svc.mutate((b) => { find(b, id).costUsd += r.usd })
+        this.d.svc.event(id, { t: 'say', from: name, to: 'brain', text: points.length ? `${points.length === 1 ? 'Um ponto' : `${points.length} pontos`}: ${points.map((p) => p.summary).join(' ')}` : 'Olhei a fatia. Nada a apontar.' })
+      } catch { /* a lens that fails is silent: the room goes on */ }
+    }))
   }
 
   // The brain's one line for CLAUDE.md after a Send back; '' when it has none or the call failed.

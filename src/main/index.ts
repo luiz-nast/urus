@@ -294,6 +294,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         base: () => ({ env: claudeSettings.env(process.env), settingSources: settingSourcesFor(projects.isTrusted(slug)), ...(claudeExe ? { pathToClaudeCodeExecutable: claudeExe } : {}) }),
         policy: () => readReviewer(dir),
         reviewerModel: () => moldList(slug).find((m) => m.name === 'reviewer' && m.on)?.model ?? '',
+        lens: (name) => { const m = moldList(slug).find((x) => x.name === name && x.on); return m ? { prompt: m.prompt, model: m.model } : null },
         diffText: (cwd, base) => gitOf(slug).diffText(cwd, base),
         onWorkers: (n) => { workers += n },
       })
@@ -346,7 +347,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
         parallel: () => readParallel(dir),
         autonomy: () => autonomyOf(slug),
         review: (id) => helpersOf(slug).review(id),
-        shots: (id) => shootCard(slug, id),
+        // the lenses wait for the photo: they look at the slice with it (no preview: the shots hook settles at once; a red check never gets here, so no lens looks at a broken slice)
+        shots: (id) => shootCard(slug, id).finally(() => helpersOf(slug).lensReview(id)),
         session: { get: (c) => meta.cardSession(c), set: (c, id) => meta.setCardSession(c, id) },
         canStart: () => claude.hasSlot(),
         onWorkers: (n) => { workers += n },

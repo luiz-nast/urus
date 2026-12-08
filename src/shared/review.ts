@@ -28,8 +28,19 @@ export function reviewDue(policy: ReviewPolicy, size: { files: number; lines: nu
 export const isGrave = (f: Pick<Finding, 'severity' | 'dismissed'>): boolean => f.severity === 'high' && !f.dismissed
 
 export const REVIEWER_TOOLS = ['Read', 'Grep', 'Glob']
-export function reviewerPrompt(i: { title: string; goal: string; acceptance: string[]; plan: string; stat: string; diff: string; evidence: string }): string {
+// lens: a point of view (the prompt of its mold) and the photos of the screen; it judges taste and use, not bugs, and sends at most 3 points
+export interface Lens { name: string; prompt: string; photos: string[] }
+export const LENS_FINDINGS = 3
+export function reviewerPrompt(i: { title: string; goal: string; acceptance: string[]; plan: string; stat: string; diff: string; evidence: string }, lens?: Lens): string {
   const acc = i.acceptance.length ? `\nDone when:\n${i.acceptance.map((a) => `- ${a}`).join('\n')}` : ''
+  const judge = lens
+    ? `${lens.prompt}
+
+You are a lens of this room: look at the finished work only from your point of view. You never change anything.${lens.photos.length ? `
+Photos of the screen (open them with Read): ${lens.photos.join(', ')}` : ''}
+Reply with ONLY a JSON array, at most ${LENS_FINDINGS} items, each {"file": "path/relative/to/project", "line": 0, "summary": "one sentence: what is wrong and what would be right", "severity": "high" | "medium" | "low"}. Reply [] when you find nothing.`
+    : `Judge the work against the goal. Look for real bugs, missing parts of the goal, security or data-loss risks. Skip style and taste.
+Reply with ONLY a JSON array, at most 8 items, each {"file": "path/relative/to/project", "line": 0, "summary": "one sentence", "severity": "high" | "medium" | "low"}. Reply [] when you find nothing.`
   return `You review the work of another agent with fresh eyes. You may only read files (Read, Grep, Glob); the current folder holds the finished work.
 
 Step: ${i.title}
@@ -44,8 +55,7 @@ ${cut(i.diff, 12_000) || '(not available, read the files)'}
 Evidence the checks produced:
 ${i.evidence || '(none)'}
 
-Judge the work against the goal. Look for real bugs, missing parts of the goal, security or data-loss risks. Skip style and taste.
-Reply with ONLY a JSON array, at most 8 items, each {"file": "path/relative/to/project", "line": 0, "summary": "one sentence", "severity": "high" | "medium" | "low"}. Reply [] when you find nothing.`
+${judge}`
 }
 
 // The reply may wrap the array in prose or a code fence; invalid items are dropped. Null: there was no array to read (not the same as [], which is a clean review).

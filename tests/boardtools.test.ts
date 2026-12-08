@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { BoardService } from '../src/main/board/service'
 import { boardTools } from '../src/main/board/tools'
 import { applyEvent, approve } from '../src/shared/board'
+import { createTask } from '../src/shared/tasks'
 import { checkMold, parseMold, writeMold } from '../src/shared/molds'
 import { listMolds, saveMold } from '../src/main/molds'
 
@@ -140,4 +141,18 @@ test('card_request_review refuses a card a worker is running right now', () => {
   const r = t.card_request_review({ id: 'C-1', evidence: [{ command: 'npm test', output: '42 passed' }] })
   expect(r.isError).toBe(true)
   expect(svc.board.cards[0].status).toBe('doing')
+})
+
+test('task_update takes at most 2 lenses, and only agents that exist', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'urus-lens-'))
+  const svc = new BoardService(dir)
+  const task = svc.mutate((b) => createTask(b, { title: 'x', brief: 'b', mode: 'plan' }))
+  const t = boardTools(svc, { moldExists: (n) => ['design', 'ux', 'luiz', 'reviewer'].includes(n), taskFor: () => task.id })
+  expect(t.task_update({ lenses: ['design', 'ux', 'luiz'] }).isError).toBe(true)
+  expect(t.task_update({ lenses: ['reviewer'] }).isError).toBe(true) // a mold named like a seat of the team
+  expect(t.task_update({ lenses: ['design', 'nobody'] }).isError).toBe(true)
+  expect(t.task_update({ lenses: 'design' }).isError).toBe(true)
+  expect(svc.board.tasks[0].lenses).toEqual([])
+  expect(t.task_update({ lenses: ['design', 'luiz'] }).isError).toBeUndefined()
+  expect(svc.board.tasks[0].lenses).toEqual(['design', 'luiz'])
 })

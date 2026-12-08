@@ -6,7 +6,9 @@ import type { NeedItem, NeedKind } from './tasks'
 
 export type Pip = 'ok' | 'run' | 'todo'
 export type Who = 'brain' | 'builder' | 'reviewer'
-export interface Seat { agent: Who; name: string; line: string; state: 'idle' | 'working' | 'waiting' | 'done' }
+export const lensName = (l: string): string => `lente ${l === 'luiz' ? 'Luiz' : l}`
+export const SEATS_MAX = 4 // desks of a room: the team, then the lenses that fit
+export interface Seat { agent: string; name: string; line: string; state: 'idle' | 'working' | 'waiting' | 'done'; lens?: boolean } // agent: a Who, or the mold name of a lens
 export interface AndarRoom {
   id: string; title: string; branch: string
   room: Room; label: string
@@ -49,7 +51,10 @@ function needLine(n: NeedItem, t: Task | undefined, v: TaskView | undefined): st
   }
 }
 
-export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean): Seat[] {
+/** Who sent a recado from a slice of this task: the lenses that really looked. */
+export const spoke = (cards: Src['cards'], taskId: string): string[] => cards.filter((c) => c.taskId === taskId).flatMap((c) => c.history.flatMap((h) => (h.from ? [h.from] : [])))
+
+export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, said: string[] = []): Seat[] {
   const need = v.needs[0]
   const ok = p.filter((x) => x === 'ok').length
   if (v.stage === 'shaping') {
@@ -68,7 +73,13 @@ export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean): Sea
     : reviewing ? { agent: 'reviewer', name: NAME.reviewer, state: 'working', line: 'lendo a diff' }
     : v.stage === 'review' ? { agent: 'reviewer', name: NAME.reviewer, state: 'done', line: bad ? plural(bad, 'ponto', 'pontos') : 'sem achado' }
     : { agent: 'reviewer', name: NAME.reviewer, state: 'idle', line: 'espera a fatia' }
-  return t.mode === 'quick' ? [builder, reviewer] : [{ agent: 'brain', name: NAME.brain, state: 'done', line: 'planejou' }, builder, reviewer]
+  const seen = v.stage === 'review' || v.stage === 'done'
+  const lenses = t.lenses.map<Seat>((l) => { // done only when the lens really spoke: a mold that is gone or off never runs
+    const did = said.includes(l)
+    return { agent: l, name: lensName(l), lens: true, state: did && seen ? 'done' : reviewing ? 'working' : 'idle', line: did && seen ? 'olhou' : reviewing ? 'olhando a fatia' : v.stage === 'done' ? 'não olhou' : 'espera a tela' }
+  })
+  const team: Seat[] = t.mode === 'quick' ? [builder] : [{ agent: 'brain', name: NAME.brain, state: 'done', line: 'planejou' }, builder]
+  return [...team, ...lenses.slice(0, SEATS_MAX - team.length - 1), reviewer] // the lenses sit between the builder and the reviewer, as in the design; the team always keeps its seats
 }
 
 export function nowOf(t: Task, v: TaskView): string {
@@ -98,7 +109,7 @@ export function buildAndar(s: Src, now = Date.now()): Andar {
     const pips = pipsOf(v)
     rooms.push({
       id: t.id, title: t.title, branch: t.branch || `urus/${t.id}`, room: v.room, label: ROOM_LABEL[v.room],
-      seats: seatsOf(t, v, pips, s.reviewing.includes(t.id)), pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready',
+      seats: seatsOf(t, v, pips, s.reviewing.includes(t.id), spoke(s.cards, t.id)), pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready',
     })
   }
   closed.sort((a, b) => b.at - a.at)
