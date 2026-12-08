@@ -112,6 +112,56 @@ test('a check that keeps failing gets two more rounds, then Review marked check 
   expect(c.check!.output).toContain('nope')
 })
 
+const counts = (n: number) => node(`console.log('      Tests  ${n} passed (${n})')`)
+
+test('a check whose passed count falls below the base of the room fails, even with exit 0', async () => {
+  const h = await setup({})
+  const CMD = counts(3)
+  h.task('Sneaky', [{ check: CMD }])
+  h.svc.mutate((b) => { b.tasks[0].tests = { [CMD]: 5 } })
+  h.runner.kick()
+  await h.idle()
+  const c = h.svc.board.cards[0]
+  expect(checkFailed(c)).toBe(true)
+  expect(c.check!.output).toContain('3 tests passed, the room had 5')
+  expect(h.svc.board.tasks[0].tests[CMD]).toBe(5)
+})
+
+test('a check with the same count passes; a higher count raises the base; an unreadable output is not judged', async () => {
+  const same = await setup({})
+  const CMDS = counts(5)
+  same.task('Same', [{ check: CMDS }])
+  same.svc.mutate((b) => { b.tasks[0].tests = { [CMDS]: 5 } })
+  same.runner.kick()
+  await same.idle()
+  expect(same.svc.board.cards[0].check).toMatchObject({ ok: true })
+  const more = await setup({})
+  const CMDM = counts(8)
+  more.task('More', [{ check: CMDM }])
+  more.svc.mutate((b) => { b.tasks[0].tests = { [CMDM]: 5 } })
+  more.runner.kick()
+  await more.idle()
+  expect(more.svc.board.tasks[0].tests[CMDM]).toBe(8)
+  const blind = await setup({})
+  const CMDB = node("console.log('fine')")
+  blind.task('Blind', [{ check: CMDB }])
+  blind.svc.mutate((b) => { b.tasks[0].tests = { [CMDB]: 5 } })
+  blind.runner.kick()
+  await blind.idle()
+  expect(blind.svc.board.cards[0].check).toMatchObject({ ok: true })
+})
+
+test('two steps with different check commands keep their own base', async () => {
+  const h = await setup({})
+  const a = counts(9)
+  const b = counts(4)
+  h.task('Two', [{ check: a }, { check: b }])
+  h.runner.kick()
+  await h.idle()
+  expect(h.svc.board.cards.map((c) => c.check?.ok)).toEqual([true, true])
+  expect(h.svc.board.tasks[0].tests).toEqual({ [a]: 9, [b]: 4 })
+})
+
 test('a step without a check goes straight to Review', async () => {
   const h = await setup({})
   h.task('Plain')

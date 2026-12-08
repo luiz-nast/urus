@@ -226,8 +226,8 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const total = cs.reduce((n, c) => n + c.findings.length, 0)
     const reading = !!store.snap?.reviewing.includes(id)
     const policy = store.snap?.reviewer ?? 'off'
-    const skipped = cs.length > 0 && cs.every((c) => !reviewDue(policy, diffSize(c.diff, c.files.length)))
-    const reviewer = reading ? 'Reading now' : policy === 'off' ? 'Off' : total ? `${plural(total, 'finding')}, ${vd?.open ?? 0} open` : skipped ? 'Skipped, small task' : 'Read it, nothing flagged'
+    const skipped = cs.length > 0 && cs.every((c) => !reviewDue(policy, diffSize(c.diff, c.files.length), t.mode !== 'quick'))
+    const reviewer = reading ? 'Reading now' : policy === 'off' && t.mode === 'quick' ? 'Off' : total ? `${plural(total, 'finding')}, ${vd?.open ?? 0} open` : skipped ? 'Skipped, small task' : 'Read it, nothing flagged'
     const files = new Set(cs.flatMap((c) => filesOf(c).map((x) => x.file))).size // a step's diff holds the steps before it, so a file counts once
     const block = (c: Card, i: number): string => {
       const canSend = c.status === 'review'

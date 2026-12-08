@@ -1,7 +1,7 @@
 // Tasks: the object the owner works with. A task owns steps (cards), a plan and a branch. Urus owns every transition.
 // Pure functions over a Board, like board.ts. No Node or DOM imports.
 import { addCard, addTask, approve, ASK_CAP, BoardError, find, type AskDto, type Board, type Card, type Task, type TaskMode } from './board'
-import type { Suggestion } from './review'
+import { isGrave, type Suggestion } from './review'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
@@ -211,11 +211,11 @@ export const checkFailed = (c: Pick<Card, 'check'>): boolean => c.check?.ok === 
 export const resetDue = (c: Pick<Card, 'sendBacks'>): boolean => c.sendBacks.length >= 2
 
 // ---- the Needs you queue ----
-export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat' | 'question'
+export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat' | 'question' | 'finding' // finding: the reviewer found something grave
 // at: when it began waiting (ms), the tie-breaker inside a kind: oldest first
 export interface NeedItem { kind: NeedKind; taskId: string; cardId: string; askId: string; title: string; detail: string; at: number }
 // by how much it blocks: a merge that stopped, a failed check, a permission that stalls a desk, a review, a plan, a question
-const RANK: Record<NeedKind, number> = { conflict: 0, failure: 1, permission: 2, chat: 3, review: 4, plan: 5, question: 6, mold: 7 }
+const RANK: Record<NeedKind, number> = { conflict: 0, failure: 1, finding: 1, permission: 2, chat: 3, review: 4, plan: 5, question: 6, mold: 7 }
 
 // Everything that waits for the owner, in the order to answer it: asks, merge conflicts, failures, plans, reviews, agents.
 export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[]): NeedItem[] {
@@ -239,7 +239,11 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     if (t?.state === 'parked') continue
     if (c.status === 'failed') out.push({ kind: 'failure', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.reason || 'failed'}`, detail: c.reason, at: c.updated })
     else if (c.status === 'needs' && !asked.has(c.id)) out.push({ kind: 'permission', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.now || 'waits for you'}`, detail: '', at: c.updated })
-    else if (c.status === 'review') out.push({ kind: checkFailed(c) ? 'failure' : 'review', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${checkFailed(c) ? 'check failed' : 'ready to review'}`, detail: c.check?.ok === false ? c.check.output : c.summary, at: c.updated })
+    else if (c.status === 'review') {
+      const grave = c.findings.filter(isGrave)
+      const kind: NeedKind = checkFailed(c) ? 'failure' : grave.length ? 'finding' : 'review'
+      out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check failed' : kind === 'finding' ? 'the reviewer found a serious problem' : 'ready to review'}`, detail: kind === 'failure' ? c.check!.output : kind === 'finding' ? grave.map((f) => f.summary).join('\n') : c.summary, at: c.updated })
+    }
   }
   for (const m of b.molds) out.push({ kind: 'mold', taskId: '', cardId: '', askId: '', title: `New agent "${m.name}" waits for approval`, detail: m.description, at: m.at })
   return out.map((x, i) => ({ x, i })).sort((p, q) => RANK[p.x.kind] - RANK[q.x.kind] || p.x.at - q.x.at || p.i - q.i).map((p) => p.x)

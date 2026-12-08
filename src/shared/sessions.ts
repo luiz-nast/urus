@@ -75,7 +75,7 @@ export function roomState(stage: Stage, needs: Pick<NeedItem, 'kind'>[]): Room {
 }
 
 export function needVerb(kind: NeedKind): Verb {
-  return kind === 'plan' || kind === 'mold' ? 'Aprovar' : kind === 'review' || kind === 'failure' ? 'Ver' : kind === 'conflict' ? 'Resolver' : 'Responder'
+  return kind === 'plan' || kind === 'mold' ? 'Aprovar' : kind === 'review' || kind === 'failure' ? 'Ver' : kind === 'conflict' || kind === 'finding' ? 'Resolver' : 'Responder'
 }
 
 // The two labels of Working: a polish lap and the night shift are not states of their own.

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { Options, PermissionResult, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { find } from '../../shared/board'
 import { MODELS } from '../../shared/claude'
-import { appendLearned, cleanLearnLine, diffSize, learnPrompt, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, type ReviewPolicy, type Suggestion } from '../../shared/review'
+import { appendLearned, cleanLearnLine, diffSize, isRisky, learnPrompt, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, type ReviewPolicy, type Suggestion } from '../../shared/review'
 import { addSuggestion, dropSuggestion, findSuggestion, takeSuggestion } from '../../shared/tasks'
 import { InputQueue, type QueryFn } from '../claude/manager'
 import { insideProject } from './runner'
@@ -83,15 +83,18 @@ export class BoardHelpers {
   async review(id: string): Promise<boolean> {
     const policy = this.d.policy()
     const c = find(this.d.svc.board, id)
-    if (policy === 'off' || c.status !== 'review' || !reviewDue(policy, diffSize(c.diff, c.files.length))) return false
     const t = this.d.svc.board.tasks.find((x) => x.id === c.taskId)
+    const size = diffSize(c.diff, c.files.length)
+    const feature = !!t && t.mode !== 'quick' // a Feature always gets its reviewer, even with the policy off
+    if (c.status !== 'review' || !reviewDue(policy, size, feature)) return false
     const cwd = t?.worktree && existsSync(t.worktree) ? t.worktree : this.d.dir
     try {
       const diff = t?.base && cwd !== this.d.dir ? await this.d.diffText?.(cwd, t.base).catch(() => '') ?? '' : ''
       const evidence = [...c.evidence, ...(c.check ? [{ command: c.check.command, output: c.check.output, ok: c.check.ok !== false }] : [])].map((e) => `$ ${e.command} (${e.ok ? 'passed' : 'failed'})\n${e.output}`).join('\n\n')
-      const model = MODELS.find((m) => m === this.d.reviewerModel()) ?? 'sonnet'
+      // Feature: Sonnet, Opus for a big diff; otherwise the model of the reviewer mold
+      const model = feature ? (isRisky(size) ? 'opus' : 'sonnet') : MODELS.find((m) => m === this.d.reviewerModel()) ?? 'sonnet'
       const r = await this.oneShot(reviewerPrompt({ title: c.title, goal: c.goal, acceptance: c.acceptance, plan: t?.summary ?? '', stat: c.diff, diff, evidence }), {
-        cwd, model, tools: REVIEWER_TOOLS, maxTurns: 12, maxBudgetUsd: 0.5,
+        cwd, model, tools: REVIEWER_TOOLS, maxTurns: 12, maxBudgetUsd: model === 'opus' ? 1.5 : 0.5, // a big diff on Opus would hit 0.5 and end with no findings
         canUseTool: async (tool, input) => (REVIEWER_TOOLS.includes(tool) && insideProject(cwd, input) ? { behavior: 'allow', updatedInput: input } : deny('The reviewer only reads files inside the project.')),
       }, c.taskId)
       const findings = parseFindings(r.text)

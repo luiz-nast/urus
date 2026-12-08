@@ -10,7 +10,7 @@ import { setWorktree } from '../../shared/tasks'
 import { taskBranch } from '../../shared/worktree'
 import { MODELS } from '../../shared/claude'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
-import type { CheckRun } from './checkrun'
+import { judgeCount, type CheckRun } from './checkrun'
 import { hardDeny } from './guard'
 import type { RepoGit } from './git'
 import type { BoardService } from './service'
@@ -203,8 +203,12 @@ export class ProjectRunner {
       let failed: CheckRun | null = null
       if (check && this.d.runCheck) {
         this.ev(id, { t: 'now', text: `Running check: ${check.command}` })
-        const r = await this.d.runCheck(check.command, o.cwd, { signal: run.ac.signal })
+        const raw = await this.d.runCheck(check.command, o.cwd, { signal: run.ac.signal })
         if (run.stopped) return this.ev(id, { t: 'fail', reason: 'Stopped by you.' })
+        const t = this.task(this.card(id)?.taskId ?? '')
+        const base = t && Object.hasOwn(t.tests, check.command) ? t.tests[check.command] : 0 // the base belongs to the command: each step may have its own narrow check
+        const { run: r, count } = judgeCount(raw, base)
+        if (t && count !== null && count > base) this.d.svc.mutate((b) => { const x = b.tasks.find((y) => y.id === t.id); if (x) x.tests[check.command] = count })
         this.ev(id, { t: 'check', ok: r.ok, output: tail(r.output, 800) })
         proof.push({ command: check.command, output: tail(r.output, 800), ok: r.ok, at: Date.now() })
         if (!r.ok) failed = r

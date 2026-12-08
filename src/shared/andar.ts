@@ -23,7 +23,7 @@ type Src = Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'needs' | 'reviewing'>
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 export const oneLine = (s: string): string => s.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? ''
 export const NAME: Record<Who, string> = { brain: 'cérebro', builder: 'builder', reviewer: 'revisor' }
-const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'reviewer', conflict: 'reviewer', failure: 'builder', permission: 'builder' }
+const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'reviewer', finding: 'reviewer', conflict: 'reviewer', failure: 'builder', permission: 'builder' }
 
 export function pipsOf(v: TaskView): Pip[] {
   return v.steps.map((s) => (s.status === 'done' || (v.stage === 'review' && s.status === 'review') ? 'ok' : s.status === 'doing' || s.status === 'needs' ? 'run' : 'todo'))
@@ -40,6 +40,7 @@ function needLine(n: NeedItem, t: Task | undefined, v: TaskView | undefined): st
     case 'question': return `Pergunta ${t?.ask?.n ?? t?.asked ?? 1} de ${ASK_CAP}: ${oneLine(t?.ask?.text || n.title)}`
     case 'plan': return 'O plano está pronto. Falta o seu OK.'
     case 'review': return v?.verdict && (v.verdict.open || v.verdict.failed) ? `Pronto pra ver, com ${plural(v.verdict.open + v.verdict.failed, 'ponto', 'pontos')} pra olhar.` : 'Pronto pra ver, sem achado grave.'
+    case 'finding': return 'O revisor achou um problema grave. Resolva antes de aceitar.'
     case 'conflict': return 'A junção parou num conflito. Nada se perdeu.'
     case 'failure': return 'O check falhou nas tentativas.'
     case 'permission': return 'Pede licença pra rodar um comando.'
@@ -63,7 +64,8 @@ export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean): Sea
     : v.stage === 'review' || v.stage === 'done' ? { agent: 'builder', name: NAME.builder, state: 'done', line: plural(ok, 'fatia feita', 'fatias feitas') }
     : { agent: 'builder', name: NAME.builder, state: 'idle', line: v.stage === 'ready' ? 'espera uma mesa' : 'espera a vez' }
   const bad = v.verdict ? v.verdict.open + v.verdict.failed : 0
-  const reviewer: Seat = reviewing ? { agent: 'reviewer', name: NAME.reviewer, state: 'working', line: 'lendo a diff' }
+  const reviewer: Seat = v.needs.some((n) => n.kind === 'finding') ? { agent: 'reviewer', name: NAME.reviewer, state: 'waiting', line: 'espera você' }
+    : reviewing ? { agent: 'reviewer', name: NAME.reviewer, state: 'working', line: 'lendo a diff' }
     : v.stage === 'review' ? { agent: 'reviewer', name: NAME.reviewer, state: 'done', line: bad ? plural(bad, 'ponto', 'pontos') : 'sem achado' }
     : { agent: 'reviewer', name: NAME.reviewer, state: 'idle', line: 'espera a fatia' }
   return t.mode === 'quick' ? [builder, reviewer] : [{ agent: 'brain', name: NAME.brain, state: 'done', line: 'planejou' }, builder, reviewer]

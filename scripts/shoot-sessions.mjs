@@ -181,6 +181,9 @@ function seedAtlas(projectsRoot) {
   // T-13 ready, T-18 shaping (queued)
   add(task(13, 'Rename the session cookie to urus_sid', { created: at(60), updated: at(9) }), [card(13, 'Rename the cookie', 'ready', {}), card(13, 'Accept the old name for a week', 'ready', {})])
   add(task(18, 'Add rate limits to the public API', { state: 'shaping', sessionId: 'brain-18', created: at(15), updated: at(15) }), [])
+  // T-19 Export receipts: the reviewer left one grave finding open: the need 'finding' (Resolver)
+  const c19 = card(19, 'Export to PDF', 'review', { diff: ' src/export/pdf.ts | 18 ++++++++\n 1 file changed, 18 insertions(+)\n', findings: [{ file: 'src/export/pdf.ts', line: 12, summary: 'The file name comes from the receipt unsanitized.', severity: 'high' }] })
+  add(task(19, 'Export receipts to PDF', { wt: true, created: at(20), updated: at(6) }), [c19])
   // T-8 merged with a learned line, T-10 parked
   add(task(8, 'Add a health check route', { state: 'merged', created: at(DAY / MIN * 2), updated: at(300), accepted: at(300), learned: ['Run npm run typecheck before you say a step is done.'] }), [
     card(8, 'Add GET /health', 'done', { check: chk(T, true), cost: 0.18, files: ['src/routes/health.ts'] }),
@@ -189,7 +192,7 @@ function seedAtlas(projectsRoot) {
   tasks.sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)))
 
   const board = {
-    v: 2, next: cn + 1, nextTask: 19, nextSuggestion: 3, tasks, cards, molds: [],
+    v: 2, next: cn + 1, nextTask: 20, nextSuggestion: 3, tasks, cards, molds: [],
     suggestions: [
       { id: 'S-1', taskId: 'T-12', cardId: cards.find((c) => c.title.startsWith('Read sessions'))?.id ?? 'C-1', line: 'Connect the store before the first request is served.', at: at(7) },
       { id: 'S-2', taskId: 'T-11', cardId: cards.find((c) => c.title.startsWith('Retry with'))?.id ?? 'C-1', line: 'Run npm run typecheck before you say a step is done.', at: at(3) },
@@ -322,6 +325,13 @@ screen('andar', async ({ app, theme }) => {
   await go(p, { tab: 'tasks', task: null }, 'tasks')
   await waitFor(p, '.an-room')
   await shot(p, 'andar', theme, 'Andar: the five rooms of the recipe-box demo and the Precisa de você panel')
+})
+screen('andar-achado', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await waitFor(p, '.an-room')
+  await p.evaluate(() => document.querySelector('.an-room[data-task="T-19"]')?.scrollIntoView({ block: 'center' })); await settle(p, 200)
+  await shot(p, 'andar-achado', theme, 'Andar: a room with a grave reviewer finding, the reviewer seat carries the ! and the need is Resolver')
 })
 const roomScene = (name, proj, id, shows) => screen(name, async ({ app, theme }) => {
   const p = await proj(app)

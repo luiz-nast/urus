@@ -19,9 +19,13 @@ export function diffSize(stat: string, fallbackFiles = 0): { files: number; line
   const n = (re: RegExp) => Number(re.exec(stat)?.[1] ?? 0)
   return { files: n(/(\d+) files? changed/) || fallbackFiles, lines: n(/(\d+) insertions?\(\+\)/) + n(/(\d+) deletions?\(-\)/) }
 }
-export function reviewDue(policy: ReviewPolicy, size: { files: number; lines: number }): boolean {
-  return policy === 'always' || (policy === 'risky' && (size.files > RISKY_FILES || size.lines > RISKY_LINES))
+export const isRisky = (size: { files: number; lines: number }): boolean => size.files > RISKY_FILES || size.lines > RISKY_LINES
+// feature: a Feature room always has its reviewer, whatever the project policy says
+export function reviewDue(policy: ReviewPolicy, size: { files: number; lines: number }, feature = false): boolean {
+  return feature || policy === 'always' || (policy === 'risky' && isRisky(size))
 }
+// a finding that keeps the step out of Ready
+export const isGrave = (f: Pick<Finding, 'severity' | 'dismissed'>): boolean => f.severity === 'high' && !f.dismissed
 
 export const REVIEWER_TOOLS = ['Read', 'Grep', 'Glob']
 export function reviewerPrompt(i: { title: string; goal: string; acceptance: string[]; plan: string; stat: string; diff: string; evidence: string }): string {

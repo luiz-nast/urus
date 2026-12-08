@@ -5,6 +5,23 @@ export interface CheckRun { ok: boolean; output: string; timedOut: boolean }
 export const CHECK_TIMEOUT_MS = 5 * 60_000
 export const CHECK_OUTPUT_CAP = 6000 // chars kept: the end of the output, where failures say what broke
 
+// shortcut: only the last summary is read, so `a && b` is judged on a alone; read every summary if chained checks matter.
+// How many tests passed, read from the summary of vitest, jest or pytest. Null when the output has none: then nothing is judged.
+export function passedCount(output: string): number | null {
+  const text = output.replace(/\x1b\[[0-9;]*m/g, '')
+  const last = (re: RegExp) => [...text.matchAll(re)].pop() // the summary is printed last: a test that logs its own "passed" line must not win
+  const m = last(/^\s*Tests:?\s.*?(\d+) passed/gim) // vitest "Tests  1 failed | 481 passed (482)", jest "Tests: 1 failed, 5 passed, 6 total"
+    ?? last(/^[=\s]*(?:\d+ \w+, )*(\d+) passed\b.* in [\d.]+s/gim) // pytest "== 5 passed in 0.12s =="
+  return m ? Number(m[1]) : null
+}
+
+// The count of passed tests may never fall below the base of the room; it rises with it. A check that cannot be read is not judged.
+export function judgeCount(run: CheckRun, base: number): { run: CheckRun; count: number | null } {
+  const count = passedCount(run.output)
+  if (!run.ok || count === null || count >= base) return { run, count }
+  return { run: { ...run, ok: false, output: `${run.output}\n[Urus: ${count} tests passed, the room had ${base}. Tests may not disappear. Put back the ones you removed. If removing them is the job, the owner can change the check.]`.trim() }, count }
+}
+
 export function runCheck(command: string, cwd: string, o: { timeoutMs?: number; cap?: number; signal?: AbortSignal } = {}): Promise<CheckRun> {
   const cap = o.cap ?? CHECK_OUTPUT_CAP
   return new Promise((res) => {

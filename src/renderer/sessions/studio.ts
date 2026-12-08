@@ -14,7 +14,7 @@ const AUTONOMY: { value: Autonomy; label: string; hint: string; say: string }[] 
   { value: 'edits', label: "Edits allowed in the task's own copy", hint: "Edits go ahead inside the task's own copy. Anything else still asks.", say: "Autonomy is now: edits allowed in the task's own copy." },
 ]
 const REVIEWER: { value: ReviewPolicy; label: string; say: string }[] = [
-  { value: 'off', label: 'Off', say: 'Reviewer is now off.' },
+  { value: 'off', label: 'Off', say: 'Reviewer is now off for quick rooms; Features are always reviewed.' },
   { value: 'risky', label: 'Risky or large tasks', say: 'Reviewer now reads risky or large tasks.' },
   { value: 'always', label: 'Always', say: 'Reviewer now reads every task.' },
 ]

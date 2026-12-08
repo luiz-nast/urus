@@ -8,7 +8,7 @@ import { BoardService } from '../src/main/board/service'
 import { addCard, applyEvent, approve } from '../src/shared/board'
 
 // a fake query(): replies with `reply`, remembers the options it was given
-function make(reply: string | Error, over: Partial<HelperDeps> = {}) {
+function make(reply: string | Error, over: Partial<HelperDeps> = {}, mode: 'quick' | 'plan' = 'quick') {
   const dir = mkdtempSync(join(tmpdir(), 'urus-help-'))
   const svc = new BoardService(dir)
   const calls: { prompt: string; options: Options }[] = []
@@ -32,6 +32,7 @@ function make(reply: string | Error, over: Partial<HelperDeps> = {}) {
     applyEvent(b, c.id, { t: 'start' })
     applyEvent(b, c.id, { t: 'cost', usd: 0.5 })
     applyEvent(b, c.id, { t: 'review', evidence: [], summary: 'Done' })
+    b.tasks[0].mode = mode
   })
   return { h, svc, dir, calls, workers }
 }
@@ -63,6 +64,16 @@ test('policy off never runs it; risky runs only for a big diff', async () => {
   const big = make(finding, { policy: () => 'risky' })
   big.svc.mutate((b) => { b.cards[0].diff = ' 9 files changed, 10 insertions(+)' })
   expect(await big.h.review('C-1')).toBe(true)
+})
+
+test('a Feature always gets its reviewer: Sonnet, Opus for a big diff, even with the policy off', async () => {
+  const small = make(finding, { policy: () => 'off', reviewerModel: () => 'haiku' }, 'plan')
+  expect(await small.h.review('C-1')).toBe(true)
+  expect(small.calls[0].options.model).toBe('sonnet')
+  const big = make(finding, { policy: () => 'off' }, 'plan')
+  big.svc.mutate((b) => { b.cards[0].diff = ' 9 files changed, 10 insertions(+)' })
+  await big.h.review('C-1')
+  expect(big.calls[0].options.model).toBe('opus')
 })
 
 test('a failing reviewer leaves a note and never throws', async () => {
