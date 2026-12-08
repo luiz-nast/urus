@@ -27,7 +27,7 @@
 .sx-body{flex:1;min-height:0;display:flex;flex-direction:column}
 .sx-screen{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:auto;padding:12px;scrollbar-gutter:stable}
 .sx-screen[data-screen^=task]{scroll-padding:64px 0 72px} /* the sticky head and action bar must not cover a focused or scrolled-to target */
-.sx-sheet{position:absolute;left:0;right:0;top:48px;bottom:0;z-index:5;display:grid;justify-items:center;align-content:start;padding:16px 12px;background:var(--scrim);backdrop-filter:blur(2px)}
+.sx-sheet{position:absolute;left:0;right:0;top:48px;bottom:0;z-index:5;overflow:auto;padding:12px;background:var(--ink-1)}
 .sx-sheet[hidden]{display:none}
 .sx-calm{display:grid;place-items:center;align-content:center;text-align:center;gap:8px;padding:28px;color:var(--text-2)}
 .sx-calm p{margin:0;max-width:56ch}

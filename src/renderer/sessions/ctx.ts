@@ -25,7 +25,7 @@ export interface IntakeOpts {
   /** set when the sheet opens from Ask: what was carried over */
   from?: { summary: string; files: string[]; asked: number }
 }
-export interface IntakeHandle { open(o?: IntakeOpts): void; close(): void; readonly isOpen: boolean }
+export interface IntakeHandle { open(o?: IntakeOpts): void; close(): void; key(e: KeyboardEvent): boolean; readonly isOpen: boolean }
 
 export interface Ctx {
   store: SessionsStore

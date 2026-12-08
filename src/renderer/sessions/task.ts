@@ -17,6 +17,7 @@ import { openWallDrawer } from './tasks'
 // ---- pure pieces ----
 // the worker writes Markdown; its rules (---) are not shown
 const md = (s: string): string => renderMarkdown(s.replace(/^\s*-{3,}\s*$/gm, ''))
+const PASS_PT: Record<string, string> = { 'The code compiles with no type errors.': 'o código compila sem erro de tipo', 'The tests pass.': 'os testes passam', 'The linter reports nothing wrong.': 'o linter não acha problema', 'The project builds.': 'o projeto compila', 'The command succeeds.': 'o comando termina sem erro' }
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const REASONS: [string, string][] = [['Wrong approach', 'This is the wrong approach.'], ['Missing a case', 'It misses a case.'], ['Too big', 'This is too big. Keep it smaller.'], ['Does not match my style', 'This does not match my style.']]
 const SEV: Record<Finding['severity'], string> = { high: 'bad', medium: 'warm', low: '' }
@@ -127,29 +128,28 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   }
   function questionHTML(): string {
     const t = T()!; const a = t.ask!
-    return `<section class="tk-sec you" id="tk-sec-plan" role="group" aria-label="Question from the brain" tabindex="-1"><div class="hd">${face('brain', 'waiting', 30, false)}<h2>${t.deep ? `Question ${a.n}` : `Question ${a.n} of ${ASK_CAP}`}</h2><span class="k-chip warm">waiting ${esc(age(t.updated))}</span></div>
-      <p class="tk-q">${esc(a.text)}</p>
-      <div class="tk-opts" role="group" aria-label="Answers">${a.options.map((o, i) => `<button type="button" class="k-btn${i === a.pick ? ' pri' : ''}" data-do="answer" data-text="${esc(o)}" data-fk="ans-${i}">${esc(o)}${i === a.pick ? '<span class="k-chip">Recommended</span>' : ''}${kbd(String(i + 1))}</button>`).join('')}</div>
-      ${t.summary ? `<h3 class="tk-h">Plan so far</h3><div class="tk-lead">${md(t.summary)}</div>` : ''}
-      <div class="tk-other"><input class="sx-field" data-do-enter="answer-text" data-keep data-fk="other" aria-label="Or answer in your own words" placeholder="Or answer in your own words" maxlength="1000"><button type="button" class="k-btn" data-do="answer-text" data-fk="answer-text">Send answer</button></div>
-      <div class="tk-other"><button type="button" class="k-btn" data-do="start-now" data-fk="start-now">Start now</button><span class="dim">Uses the picked answers; the rest become assumptions</span>${t.deep ? '' : '<button type="button" class="k-btn ghost" data-do="ask-more" data-fk="ask-more">Ask me more</button>'}</div></section>`
+    return `<section class="tk-sec you en" id="tk-sec-plan" role="group" aria-label="Pergunta do cérebro" tabindex="-1"><div class="hd">${face('brain', 'waiting', 30, false)}<h2>${t.deep ? `Pergunta ${a.n}` : `Pergunta ${a.n} de ${ASK_CAP}`}</h2><span class="k-chip warm">esperando ${esc(age(t.updated))}</span></div>
+      <div class="en-q"><p>${esc(a.text)}</p><div class="en-opts" role="group" aria-label="Respostas">${a.options.map((o, i) => `<button type="button" class="en-opt"${i === a.pick ? ' data-rec' : ''} data-do="answer" data-text="${esc(o)}" data-fk="ans-${i}">${esc(o)}${i === a.pick ? '<span class="rec">Recomendada</span>' : ''}${kbd(String(i + 1))}</button>`).join('')}</div></div>
+      ${t.summary ? `<h3 class="tk-h">O plano até agora</h3><div class="tk-lead">${md(t.summary)}</div>` : ''}
+      <div class="tk-other"><input class="sx-field" data-do-enter="answer-text" data-keep data-fk="other" aria-label="Ou responda com as suas palavras" placeholder="Ou responda com as suas palavras" maxlength="1000"><button type="button" class="k-btn" data-do="answer-text" data-fk="answer-text">Enviar resposta</button></div>
+      <div class="en-acts"><button type="button" class="en-go" data-do="start-now" data-fk="start-now">Começar já</button>${t.deep ? '' : '<button type="button" class="k-btn lg" data-do="ask-more" data-fk="ask-more">Me interroga</button>'}<span class="en-hint">Começar já aceita as respostas marcadas e abre a sala. O resto vira suposição.</span></div></section>`
   }
   function planHTML(): string {
     const t = T()!; const v = V()!
     const ps = store.proposed(id)
     const chooser = (c: Card): string => {
       const found = store.snap?.checks ?? []
-      return `<div class="tk-addck" role="group" aria-label="Add a check to ${esc(c.title)}">${found.length ? found.map((d) => `<button type="button" class="k-btn sm" data-do="setcheck" data-id="${esc(c.id)}" data-cmd="${esc(d.command)}">${esc(d.kind)}<code>${esc(d.command)}</code></button>`).join('') : '<span class="dim">No checks found in this project. Type the command that proves this step.</span>'}
-        <input class="sx-field" data-do-enter="setcheck-text" data-id="${esc(c.id)}" data-keep data-fk="ck-${esc(c.id)}" aria-label="Command that proves this step" placeholder="Command that proves this step" maxlength="300"><button type="button" class="k-btn sm" data-do="setcheck-text" data-id="${esc(c.id)}">Save</button></div>`
+      return `<div class="tk-addck" role="group" aria-label="Pôr um check em ${esc(c.title)}">${found.length ? found.map((d) => `<button type="button" class="k-btn sm" data-do="setcheck" data-id="${esc(c.id)}" data-cmd="${esc(d.command)}">${esc(d.kind)}<code>${esc(d.command)}</code></button>`).join('') : '<span class="dim">Não achei nenhum check neste projeto. Escreva o comando que prova esta fatia.</span>'}
+        <input class="sx-field" data-do-enter="setcheck-text" data-id="${esc(c.id)}" data-keep data-fk="ck-${esc(c.id)}" aria-label="Comando que prova esta fatia" placeholder="Comando que prova esta fatia" maxlength="300"><button type="button" class="k-btn sm" data-do="setcheck-text" data-id="${esc(c.id)}">Salvar</button></div>`
     }
-    return `<section class="tk-sec you" id="tk-sec-plan" aria-label="Plan from the brain" tabindex="-1"><div class="hd">${face('brain', 'waiting', 30, false)}<h2>Plan from the brain</h2><span class="k-chip">Read-only, nothing changed yet</span><span class="k-chip warm">waiting ${esc(age(v.since || t.updated))}</span></div>
-      ${t.summary ? `<h3 class="tk-h">In plain words</h3><p class="tk-lead">${esc(t.summary)}</p>` : ''}
-      ${t.risks.length ? `<h3 class="tk-h">Risks</h3><ul class="tk-risks">${t.risks.map((r) => `<li>${ic('warn', 14)}${esc(r)}</li>`).join('')}</ul>` : ''}
-      ${t.assumptions.length ? `<h3 class="tk-h">Assumptions</h3><ul class="tk-risks">${t.assumptions.map((r) => `<li>${ic('warn', 14)}${esc(r)}</li>`).join('')}</ul>` : ''}
-      <h3 class="tk-h" id="tk-plan-h">Steps, tick what to include</h3>
+    return `<section class="tk-sec you" id="tk-sec-plan" aria-label="Plano do cérebro" tabindex="-1"><div class="hd">${face('brain', 'waiting', 30, false)}<h2>O plano, em ${plural(ps.length, 'fatia', 'fatias')}</h2><span class="k-chip">Só leitura, nada mudou ainda</span><span class="k-chip warm">esperando ${esc(age(v.since || t.updated))}</span></div>
+      ${t.summary ? `<h3 class="tk-h">Em palavras simples</h3><p class="tk-lead">${esc(t.summary)}</p>` : ''}
+      ${t.risks.length ? `<h3 class="tk-h">Riscos</h3><ul class="tk-risks">${t.risks.map((r) => `<li>${ic('warn', 14)}${esc(r)}</li>`).join('')}</ul>` : ''}
+      ${t.assumptions.length ? `<h3 class="tk-h">Suposições</h3><ul class="tk-risks">${t.assumptions.map((r) => `<li>${ic('warn', 14)}${esc(r)}</li>`).join('')}</ul>` : ''}
+      <h3 class="tk-h" id="tk-plan-h">Fatias, marque o que entra</h3>
       <ol class="tk-plan" aria-labelledby="tk-plan-h">${ps.map((c, i) => `<li class="tk-pl"><input type="checkbox" class="tk-ck" id="pl-${esc(c.id)}" data-do="tick-plan" data-id="${esc(c.id)}"${S.off.has(c.id) ? '' : ' checked'}><div class="b"><label for="pl-${esc(c.id)}" class="tt"><span class="n">${i + 1}</span>${esc(c.title)}</label>
         ${c.goal && c.goal.trim() !== c.title.trim() ? `<p class="why">${esc(cut(c.goal, 220))}</p>` : ''}
-        <div class="pf">${c.check ? `<span class="pl">Passes when</span><span class="pw">${esc(passText(c.check.command))}</span><code>${esc(c.check.command)}</code>` : `${checkChip('none')}<span>No check, you are the test suite.</span><button type="button" class="k-btn sm" data-do="addcheck" data-id="${esc(c.id)}" data-fk="ac-${esc(c.id)}" aria-expanded="${S.addCheck === c.id}">Add a check</button>`}</div>
+        <div class="pf">${c.check ? `<span class="pl">prova:</span><span class="pw">${esc(PASS_PT[passText(c.check.command)] ?? passText(c.check.command))}</span><code>${esc(c.check.command)}</code>` : `<span class="k-chip">Sem check ainda</span><span>O teste é você.</span><button type="button" class="k-btn sm" data-do="addcheck" data-id="${esc(c.id)}" data-fk="ac-${esc(c.id)}" aria-expanded="${S.addCheck === c.id}">Pôr um check</button>`}</div>
         ${S.addCheck === c.id ? chooser(c) : ''}</div></li>`).join('')}</ol></section>`
   }
   const brainStop = (): string | null => brainStopOf(store, T()?.sessionId ?? '')
@@ -334,8 +334,8 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       const ps = store.proposed(id)
       const picked = ps.filter((c) => !S.off.has(c.id))
       const miss = ps.filter((c) => !c.check)
-      return `<div class="tk-bar-in"><button type="button" class="k-btn pri" data-do="approve" data-fk="approve"${picked.length ? '' : ' disabled'}>Approve ${esc(plural(picked.length, 'step'))}${kbd('a')}</button><button type="button" class="k-btn ghost" data-do="discard-plan" data-fk="discard-plan">Discard plan${kbd('x')}</button>
-        <span class="tk-sum">${esc(plural(ps.length, 'step'))}, about ${esc(money(V()!.estimate))}${miss.length ? `, <b class="warnt">${miss.length} without a check</b>` : ''}</span>${miss.length ? `<button type="button" class="k-btn sm" data-do="addcheck-go" data-id="${esc(miss[0].id)}">Add the missing check</button>` : ''}<span class="tk-hint" role="status" hidden></span></div>`
+      return `<div class="tk-bar-in"><button type="button" class="k-btn pri" data-do="approve" data-fk="approve"${picked.length ? '' : ' disabled'}>Aprovar ${esc(plural(picked.length, 'fatia', 'fatias'))}${kbd('a')}</button><button type="button" class="k-btn ghost" data-do="discard-plan" data-fk="discard-plan">Descartar plano${kbd('x')}</button>
+        <span class="tk-sum">${esc(plural(ps.length, 'fatia', 'fatias'))}, uns ${esc(money(V()!.estimate))}${miss.length ? `, <b class="warnt">${miss.length} sem check</b>` : ''}</span>${miss.length ? `<button type="button" class="k-btn sm" data-do="addcheck-go" data-id="${esc(miss[0].id)}">Pôr o check que falta</button>` : ''}<span class="tk-hint" role="status" hidden></span></div>`
     }
     if (k === 'review') {
       const r = reviewState()

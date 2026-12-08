@@ -9,7 +9,7 @@
 // board and main lays it over the snapshot it sends. No worker starts and no Claude session is launched: nothing here submits a task.
 //
 // Routing uses the harness hook window event "urus:sessions" ({ tab, task }); everything else is driven with the real keyboard.
-// Selectors the screens must keep: .an-room[data-task="T-n"] (a room of the Andar), [data-mode="quick|plan|interview"] (intake),
+// Selectors the screens must keep: .an-room[data-task="T-n"] (a room of the Andar), [data-mode="feature|quick"] (Entrada),
 // [data-panel="sendback"] (send back panel), .sx-screen[data-screen] (set by the shell).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -351,9 +351,8 @@ screen('tasks', async ({ app, theme }) => {
   await shot(p, 'tasks', theme, 'Escritório (Andar) of the Atlas API demo: rooms, the Precisa de você panel')
 })
 for (const [name, mode, text, shows] of [
-  ['intake-quick', 'quick', 'Fix the typo in the 404 message', 'Intake sheet, Quick: one step with the proof command'],
-  ['intake-plan', 'plan', 'Add rate limits to the public API', 'Intake sheet, Plan: cost and the Interview suggestion'],
-  ['intake-interview', 'interview', 'Let customers export their orders, I am not sure in which format', 'Intake sheet, Interview'],
+  ['entrada', 'feature', 'Entrar no recipe-box com a conta Google', 'Entrada, Feature: the field, Começar já (apricot) and Me interroga'],
+  ['entrada-rapido', 'quick', 'Corrigir acento no título da receita', 'Entrada, Rápido: one slice, no plan, the proof command, Mandar pro plantão, Mudar pra Feature'],
 ]) {
   screen(name, async ({ app, theme }) => {
     const p = await atlas(app)
@@ -447,6 +446,16 @@ screen('keys', async ({ app }) => {
   await blur(p)
   await press(p, 'n'); await settle(p, 300)
   check(await p.evaluate(() => !document.querySelector('.sx-sheet').hidden), 'n should open the intake')
+  const mode = () => p.evaluate(() => document.querySelector('.in-mode[aria-checked=true]')?.dataset.mode)
+  await blur(p) // focus on the body, as after a click on the inert bar: 1, 2 and Ctrl+Enter still reach the Entrada
+  await press(p, '2'); await settle(p, 120)
+  check((await mode()) === 'quick', '2 from the body should pick Rápido')
+  await blur(p); await press(p, '1'); await settle(p, 120)
+  check((await mode()) === 'feature', '1 from the body should pick Feature')
+  await p.evaluate(() => { document.querySelector('#sx-live').textContent = ''; document.querySelector('#in-tx').value = '' }) // an earlier scene may leave a draft
+  await blur(p); await p.keyboard.down('Control'); await press(p, 'Enter'); await p.keyboard.up('Control'); await settle(p, 200)
+  check(/Descreva/.test(await p.evaluate(() => document.querySelector('#sx-live').textContent)), 'Ctrl+Enter from the body should reach the Entrada')
+  await blur(p)
   await press(p, 'Escape'); await settle(p, 300)
   check(await p.evaluate(() => document.querySelector('.sx-sheet').hidden), 'Esc should close the intake')
   await blur(p)

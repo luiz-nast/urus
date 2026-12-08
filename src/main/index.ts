@@ -23,6 +23,7 @@ import { ProjectRunner } from './board/runner'
 import { RepoGit } from './board/git'
 import { TaskLifecycle } from './board/lifecycle'
 import { BoardHelpers } from './board/helpers'
+import { autoApprove } from './board/autoapprove'
 import { runCheck } from './board/checkrun'
 import { BOARD_ALLOWED, buildBoardServer } from './board/mcp'
 import { BRAIN_PROMPT, boardTools } from './board/tools'
@@ -508,6 +509,26 @@ if (!app.requestSingleInstanceLock({ paths })) {
     const svc = boardOf(slug)
     const run = runnerOf(slug)
     const kick = async () => { await loadSdk(); run.kick() }
+    const openRoom = (id: string, sid: string): void => { // "Começar já": approve the plan when the brain delivers it; if that cannot happen, tell the owner
+      void autoApprove({
+        wait: () => new Promise((r) => setTimeout(r, 1000)),
+        shaping: () => { const cur = svc.board.tasks.find((x) => x.id === id); return !!cur && cur.state === 'shaping' && !cur.ask },
+        idle: async () => (await claude.snap(slug, sid)).badge === 'idle',
+        proposed: () => svc.board.cards.filter((c) => c.taskId === id && c.proposed && c.status === 'inbox').map((c) => c.id),
+        approve: (ids) => { svc.mutate((b) => approvePlan(b, id, ids)) },
+        // a check is a shell command: only the ones Urus detected itself run without the owner seeing them
+        safe: (ids) => {
+          if (!projects.isTrusted(slug)) return false
+          const known = new Set(detectChecks(readCheckFiles(dirOf(slug))).map((c) => c.command))
+          return svc.board.cards.filter((c) => ids.includes(c.id)).every((c) => !c.check?.command.trim() || known.has(c.check.command.trim()))
+        },
+        kick
+      }).then((r) => {
+        if (r === 'approved' || r === 'moved' || !Notification.isSupported()) return
+        const body = r === 'unsafe' ? `${id}: o plano tem um check novo. Abra a tarefa, confira e aprove.` : `${id}: a sala não abriu sozinha. Abra a tarefa e aprove o plano.`
+        new Notification({ title: 'Urus', body }).show()
+      })
+    }
     switch (a.a) {
       case 'approve': {
         const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
@@ -564,6 +585,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         const sid = claude.create(slug)
         svc.mutate((b) => { setSession(b, t.id, sid) })
         try { await claude.send(slug, sid, brainOpening(t)) } catch (e) { return `${t.id} created, but the brain did not start: ${msg(e)}` }
+        if (mode === 'plan') openRoom(t.id, sid)
         return `${t.id} created.`
       }
       case 'answer': {
@@ -584,6 +606,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (!t.ask || !t.sessionId) throw new Error(`${id} asks nothing right now`)
         await claude.send(slug, t.sessionId, 'Start now: stop asking. For every open point take the answer you recommended, list those with task_update assumptions, then write the plan.', { interrupt: true })
         svc.mutate((b) => startNow(b, id))
+        const sid = t.sessionId
+        openRoom(id, sid)
         return 'Started.'
       }
       case 'askMore': { const id = taskId(a.task); svc.mutate((b) => askMore(b, id)); return 'The brain may ask more questions.' }

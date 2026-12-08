@@ -71,7 +71,6 @@ export class SessionsView {
     this.store.live = (m) => { this.q('#sx-live').textContent = m }
     this.floor = mountFloor(this.q('#sx-floor'), this.ctxFor(this.q('#sx-floor')), { onWall: () => openWallDrawer(this.ctxFor(this.q('#sx-body'))) })
     this.intake = mountIntake(this.q('#sx-sheet'), this.ctxFor(this.q('#sx-sheet')))
-    this.q('#sx-sheet').addEventListener('mousedown', (e) => { if (e.target === e.currentTarget) this.intake.close() })
 
     const tabs = this.q('.sx-tabs')
     tabs.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-tab]'); if (b) this.store.select({ tab: b.dataset.tab as Tab, task: null }) })
@@ -262,6 +261,7 @@ export class SessionsView {
     if (e.defaultPrevented || e.isComposing || this.root.offsetParent === null) return // another view is showing
     if (document.querySelector('.k-scrim,.hm-scrim,.scrim')) return // a dialog or drawer has the keys
     if (e.key === 'Escape') { this.escape(e); return }
+    if (this.intake.isOpen && this.intake.key(e)) return // focus on the body: Ctrl+Enter and 1/2 still reach the Entrada
     if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) { this.chord = false; return }
     const k = e.key
     if (this.chord) {
