@@ -323,6 +323,14 @@ screen('andar', async ({ app, theme }) => {
   await waitFor(p, '.an-room')
   await shot(p, 'andar', theme, 'Andar: the five rooms of the recipe-box demo and the Precisa de você panel')
 })
+const roomScene = (name, proj, id, shows) => screen(name, async ({ app, theme }) => {
+  const p = await proj(app)
+  await go(p, { tab: 'tasks', task: id }, `room:${id}`)
+  await waitFor(p, '.rm-desk')
+  await shot(p, name, theme, shows)
+})
+roomScene('sala', recipe, 'T-21', 'Sala: Busca por ingrediente, slice 2 of 3 running, the board, the TV without signal, the mural, four desks')
+roomScene('sala-login', atlas, 'T-18', 'Sala: a room whose brain is still reading the code (no slices yet)')
 screen('tasks', async ({ app, theme }) => {
   const p = await atlas(app)
   await tasksTab(p)
@@ -348,7 +356,6 @@ for (const [name, mode, text, shows] of [
 const TASKS = [
   ['task-plan', 'T-15', 'Task view: a plan waits for approval (3 steps, step 3 has no check)'],
   ['task-interview', 'T-17', 'Task view: the brain asks an interview question'],
-  ['task-running', 'T-14', 'Task view: step 2 running, its check running'],
   ['task-review', 'T-12', 'Task view: review with a finding and a step without a check'],
 ]
 for (const [name, id, shows] of TASKS) {
@@ -415,19 +422,28 @@ screen('keys', async ({ app }) => {
   check((await room()) && (await room()) !== r1, 'ArrowRight should move to the next room')
   const r2 = await room()
   await press(p, 'Enter'); await settle(p, 500)
-  check((await screenKey(p)) === `task:${r2}`, `Enter should open ${r2}, got ${await screenKey(p)}`)
+  check((await screenKey(p)).replace(/^(task|room):/, '') === r2, `Enter should open ${r2}, got ${await screenKey(p)}`)
   await press(p, 'Escape'); await settle(p, 500)
   check((await screenKey(p)) === 'tasks', 'Esc should return to the Andar')
   check((await room()) === r2, `Esc should put focus on room ${r2}, got ${await room()}`)
   await blur(p)
   await press(p, 'w'); await settle(p, 500)
-  check(/^task:T-\d+$/.test(await screenKey(p)), `w should open the first room that needs you, got ${await screenKey(p)}`)
+  check(/^(task|room):T-\d+$/.test(await screenKey(p)), `w should open the first room that needs you, got ${await screenKey(p)}`)
   await press(p, 'Escape'); await settle(p, 500)
   await blur(p)
   await press(p, 'n'); await settle(p, 300)
   check(await p.evaluate(() => !document.querySelector('.sx-sheet').hidden), 'n should open the intake')
   await press(p, 'Escape'); await settle(p, 300)
   check(await p.evaluate(() => document.querySelector('.sx-sheet').hidden), 'Esc should close the intake')
+  await blur(p)
+  await go(p, { tab: 'tasks', task: 'T-14' }, 'room:T-14') // the Sala: h and l from the page body land on a desk and walk the desks, Esc goes back to the Andar
+  await press(p, 'l'); await settle(p, 150)
+  check((await active(p))?.cls.includes('rm-desk'), 'l from the body should land on a desk of the Sala')
+  const d1 = await p.evaluate(() => document.activeElement?.dataset?.i)
+  await press(p, 'l'); await settle(p, 150)
+  check((await p.evaluate(() => document.activeElement?.dataset?.i)) !== d1, 'l should move to the next desk')
+  await press(p, 'Escape'); await settle(p, 400)
+  check((await screenKey(p)) === 'tasks', 'Esc in the Sala should go back to the Andar')
   await blur(p)
   await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
   await press(p, 'a'); await settle(p, 250)

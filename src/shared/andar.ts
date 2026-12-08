@@ -21,14 +21,14 @@ export interface Andar { rooms: AndarRoom[]; needs: AndarNeed[]; closed: { id: s
 type Src = Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'needs' | 'reviewing'>
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
-const oneLine = (s: string): string => s.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? ''
-const NAME: Record<Who, string> = { brain: 'cérebro', builder: 'builder', reviewer: 'revisor' }
+export const oneLine = (s: string): string => s.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? ''
+export const NAME: Record<Who, string> = { brain: 'cérebro', builder: 'builder', reviewer: 'revisor' }
 const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'reviewer', conflict: 'reviewer', failure: 'builder', permission: 'builder' }
 
-function pipsOf(v: TaskView): Pip[] {
+export function pipsOf(v: TaskView): Pip[] {
   return v.steps.map((s) => (s.status === 'done' || (v.stage === 'review' && s.status === 'review') ? 'ok' : s.status === 'doing' || s.status === 'needs' ? 'run' : 'todo'))
 }
-function readyText(p: Pip[]): string {
+export function readyText(p: Pip[]): string {
   if (!p.length) return 'o plano ainda não saiu'
   const cur = p.indexOf('run')
   return `${p.filter((x) => x === 'ok').length} de ${p.length}${cur >= 0 ? `, fatia ${cur + 1} de ${p.length}` : ''}`
@@ -48,7 +48,7 @@ function needLine(n: NeedItem, t: Task | undefined, v: TaskView | undefined): st
   }
 }
 
-function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean): Seat[] {
+export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean): Seat[] {
   const need = v.needs[0]
   const ok = p.filter((x) => x === 'ok').length
   if (v.stage === 'shaping') {
@@ -69,7 +69,7 @@ function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean): Seat[] {
   return t.mode === 'quick' ? [builder, reviewer] : [{ agent: 'brain', name: NAME.brain, state: 'done', line: 'planejou' }, builder, reviewer]
 }
 
-function nowOf(t: Task, v: TaskView): string {
+export function nowOf(t: Task, v: TaskView): string {
   const n = v.needs[0]
   if (n) {
     if (n.kind === 'question') return `O cérebro pergunta: ${oneLine(t.ask?.text || n.title)}`

@@ -26,6 +26,14 @@ const ST_CHIP: Partial<Record<Status, string>> = { done: 'ok', failed: 'bad', bl
 
 interface SB { step: string; note: string; dirty: boolean; learnOn: boolean; learn: string; learnDirty: boolean; drafted: string; leaving: boolean }
 
+// the brain is not replying and left no plan and no question: it stopped (login expired, an error, or it only talked). The shell also asks it: a stopped brain keeps the Task view, which has "Try again".
+export function brainStopOf(store: Pick<Ctx['store'], 'threads'>, sessionId: string): string | null {
+  const s = store.threads.get(sessionId)
+  if (!s || s.state.running || !s.state.items.some((it) => it.k !== 'user')) return null
+  const it = [...s.state.items].reverse().find((x) => (x.k === 'text' || x.k === 'notice' || (x.k === 'result' && !x.ok)) && x.text)
+  return it && 'text' in it ? it.text : ''
+}
+
 export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   const el = ctx.el
   const store = ctx.store
@@ -144,18 +152,12 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
         <div class="pf">${c.check ? `<span class="pl">Passes when</span><span class="pw">${esc(passText(c.check.command))}</span><code>${esc(c.check.command)}</code>` : `${checkChip('none')}<span>No check, you are the test suite.</span><button type="button" class="k-btn sm" data-do="addcheck" data-id="${esc(c.id)}" data-fk="ac-${esc(c.id)}" aria-expanded="${S.addCheck === c.id}">Add a check</button>`}</div>
         ${S.addCheck === c.id ? chooser(c) : ''}</div></li>`).join('')}</ol></section>`
   }
-  // the brain is not replying and left no plan and no question: it stopped (login expired, an error, or it only talked)
-  function brainStop(): string | null {
-    const s = store.threads.get(T()?.sessionId ?? '')
-    if (!s || s.state.running || !s.state.items.some((it) => it.k !== 'user')) return null
-    const it = [...s.state.items].reverse().find((x) => (x.k === 'text' || x.k === 'notice' || (x.k === 'result' && !x.ok)) && x.text)
-    return it && 'text' in it ? it.text : ''
-  }
+  const brainStop = (): string | null => brainStopOf(store, T()?.sessionId ?? '')
   function shapingHTML(): string {
     const v = V()!
     const why = brainStop()
     stopped = why !== null
-    if (why !== null) return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plan"><div class="hd">${face('brain', 'idle', 30, false)}<h2>The brain stopped without a plan</h2></div>${why ? `<p class="why err">${esc(cut(why, 300))}</p>` : ''}<p class="dim">${/authenticat|OAuth|log ?in/i.test(why) ? 'Your Claude login expired. Run claude in a terminal and sign in again, then try again.' : 'Try again, or tell it below what you want.'}</p><div class="acts"><button type="button" class="k-btn pri" data-do="replan" data-fk="replan">Try again</button></div></section>`
+    if (why !== null) return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plan"><div class="hd">${face('brain', 'idle', 30, false)}<h2>The brain stopped without a plan</h2></div>${why ? `<p class="why err">${esc(cut(why, 300))}</p>` : ''}<p class="dim">${/authenticat|OAuth|log ?in/i.test(why) ? 'Your Claude login expired. Run claude in a terminal and sign in again, then try again.' : 'Try again, or tell it below what you want.'}</p><div class="acts"><button type="button" class="k-btn pri" data-do="replan" data-fk="replan">Tentar de novo</button></div></section>`
     return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plan"><div class="hd">${face('brain', 'working', 30, false)}<h2>The brain is writing a plan</h2></div><p class="dim">${esc(v.now || 'It reads your project. Nothing in it changes yet.')}</p></section>`
   }
   function planSumHTML(): string {

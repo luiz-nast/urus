@@ -9,6 +9,7 @@ import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board
 import type { Item } from '../src/shared/chat'
 import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
 import { buildAndar, nextText } from '../src/shared/andar'
+import { buildRoom, msgOf } from '../src/shared/room'
 import { createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
 
 const money = (n: number) => `$${n.toFixed(2)}`
@@ -308,5 +309,33 @@ describe('o Andar', () => {
   test('E agora?: two needs, the rest walks alone', () => {
     expect(nextText([{ title: 'Login', verb: 'Responder' }, { title: 'Modo escuro', verb: 'Ver' }], 1)).toBe('Responda Login e dê o OK em Modo escuro. O resto anda sozinho.')
     expect(nextText([{ title: 'A', verb: 'Resolver' }], 0)).toBe('Resolva A.')
+  })
+})
+
+describe('a Sala', () => {
+  const snapOf = (b: Board) => { const v = views(b); return { tasks: b.tasks, cards: b.cards, views: v.views, needs: v.needs, reviewing: [] as string[] } }
+  test('a brain that still reads has no slices: three coming ones and a calm "E agora?"', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Login', brief: 'b', mode: 'plan' })
+    const r = buildRoom(snapOf(b), t.id)!
+    expect(r.slices.map((s) => [s.title, s.tag])).toEqual([['Ler o código', 'agora'], ['Plano em fatias', 'depois'], ['Primeira fatia', 'depois']])
+    expect(r.sub).toBe('planejando')
+    expect(r.next).toMatch(/^Quando o cérebro terminar o plano/)
+    expect(r.mural).toMatchObject([{ from: 'you', to: 'brain', text: 'b', hl: true }])
+    expect(r.balloon).toBeNull()
+  })
+  test('slices say feita, agora, depois; the mural is newest first and the balloon sits between two seated agents', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Busca', brief: 'b', mode: 'quick', check: 'npm test' })
+    const c = b.cards.find((x) => x.taskId === t.id)!
+    c.status = 'review'; c.history.push({ at: c.created + 5, status: 'review', note: '' })
+    const r = buildRoom(snapOf(b), t.id)!
+    expect(r.slices[0]).toMatchObject({ n: 1, st: 'ok', tag: 'feita' })
+    expect(r.mural[0]).toMatchObject({ from: 'builder', to: 'reviewer', hl: true })
+    expect(r.balloon?.text).toBe('Fatia 1 pronta pra ler.')
+  })
+  test('a history entry becomes one pt-BR line; the board notes in English are not shown', () => {
+    expect(msgOf({ title: 'Chips' }, { at: 1, status: 'doing', note: 'Started' }, 2)).toMatchObject({ from: 'builder', to: 'brain', text: 'Começo a fatia 2.' })
+    expect(msgOf({ title: 'Chips' }, { at: 1, status: 'inbox', note: 'Created by you' }, 1)).toMatchObject({ from: 'you', to: 'brain', text: 'Chips' })
   })
 })

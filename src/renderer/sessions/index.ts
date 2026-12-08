@@ -20,10 +20,11 @@ import { mountFloor, type FloorHandle, type FloorVariant } from './floor'
 import { mountIntake } from './intake'
 import { mountMemory } from './memory'
 import { face, money, tickTimers, typing } from './parts'
+import { mountRoom } from './room'
 import { boardError, mountFirstRun, skeleton } from './states'
 import { SessionsStore, TABS, TAB_LABEL, type SessionsHost, type Tab } from './store'
 import { mountStudio } from './studio'
-import { mountTask } from './task'
+import { brainStopOf, mountTask } from './task'
 import { openWallDrawer } from './tasks'
 
 export type { SessionsHost } from './store'
@@ -37,6 +38,7 @@ const HINTS: Record<Tab, [string, string][]> = {
 }
 const FIRST_HINTS: [string, string][] = [['n', 'new task']]
 const TASK_HINTS: [string, string][] = [['j k', 'stages'], ['w', 'the wall'], ['Esc', 'back']]
+const ROOM_HINTS: [string, string][] = [['h l', 'entre as mesas'], ['1 2 3', 'uma mesa'], ['Esc', 'voltar ao andar']]
 
 export class SessionsView {
   private store: SessionsStore
@@ -120,16 +122,21 @@ export class SessionsView {
     if (!this.store.loaded && !snap) return 'loading'
     if (!snap) return 'error'
     if (sel.tab === 'tasks' && snap.corrupt) return 'error'
-    if (sel.tab === 'tasks' && sel.task) return snap.tasks.some((t) => t.id === sel.task) ? `task:${sel.task}` : 'tasks'
+    if (sel.tab === 'tasks' && sel.task) return snap.tasks.some((t) => t.id === sel.task) ? `${this.isRoom(sel.task) ? 'room' : 'task'}:${sel.task}` : 'tasks' // a room that works opens the Sala; one that waits for you keeps the Task view until the Entrada and the Review
     if (sel.tab === 'tasks' && snap.tasks.length === 0) return 'first-run'
     return sel.tab
+  }
+
+  private isRoom(id: string): boolean {
+    const v = this.store.snap?.views[id]
+    return v?.room === 'working' && !(v.stage === 'shaping' && brainStopOf(this.store, this.store.task(id)?.sessionId ?? '') !== null)
   }
 
   private variant(): { v: FloorVariant | null; task: string } {
     const k = this.key
     if (k.startsWith('task:')) return { v: 'strip', task: k.slice(5) }
     if (k === 'first-run' || k === 'loading' || k === 'error') return { v: 'band', task: '' }
-    if (k === 'studio' || k === 'tasks') return { v: null, task: '' } // Studio and the Andar draw their own floor
+    if (k === 'studio' || k === 'tasks' || k.startsWith('room:')) return { v: null, task: '' } // Studio, the Andar and the Sala draw their own floor
     return { v: 'mini', task: '' }
   }
 
@@ -150,7 +157,7 @@ export class SessionsView {
       else if (key === 'error') el.innerHTML = boardError(this.store.failed ?? snap?.corrupt ?? 'The board could not be read.')
       else {
         const m: MountFn | undefined = ({ tasks: mountAndar, 'first-run': mountFirstRun, studio: mountStudio, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
-        this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : m(ctx)
+        this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : key.startsWith('room:') ? mountRoom(ctx, key.slice(5)) : m(ctx)
       }
     } catch (e) {
       el.innerHTML = `<div class="sx-calm"><h2>This screen did not load</h2><p class="dim">${esc(e instanceof Error ? e.message : String(e))}</p></div>`
@@ -169,7 +176,7 @@ export class SessionsView {
       if (was === this.key) this.cur?.update('route')
       return
     }
-    if (why === 'thread') { this.cur?.update('thread', id); return } // a streaming reply fires this many times a second: the footer and the floor do not change with it
+    if (why === 'thread') { const was = this.key; this.mount(); if (was !== this.key) this.paintSlot(); this.cur?.update('thread', id); return } // a streaming reply fires this many times a second: the footer and the floor do not change with it
     if (why === 'board' || why === 'rows') {
       const sel = this.store.sel
       if (sel.task && this.store.snap && !this.store.task(sel.task)) { this.store.select({ task: null }); return } // the task is gone (discarded)
@@ -229,7 +236,7 @@ export class SessionsView {
     const slot = document.getElementById('st-slot')
     if (!slot || this.root.offsetParent === null) return
     const d = this.store.desks().find((x) => x.state === 'working') ?? this.store.desks().find((x) => x.state === 'waiting')
-    const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
+    const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key.startsWith('room:') ? ROOM_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
     const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>The studio is quiet</span>'
     slot.innerHTML = `<span class="sx-slot" id="sx-slot-host">${state}${hints.map(([k, t]) => `<span class="hint">${kbdHTML(...k.split(' '))}${esc(t)}</span>`).join('')}</span>`
     tickTimers(slot)
