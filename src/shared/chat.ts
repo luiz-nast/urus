@@ -22,6 +22,8 @@ export interface ChatState {
   mode: string
   cost: number // total_cost_usd of the latest result (it is cumulative, never summed)
   rate: string // '' unless the plan limit is near or reached
+  limit: string // while a limit is reached: which one in pt-BR ("da semana"), else ''
+  resetsAt: number // ms when the reached limit lifts, 0 when unknown
   stopping: boolean // Stop was pressed; the next result says so
   seq: number
 }
@@ -37,12 +39,17 @@ export type ChatEvent =
   | { t: 'mode'; mode: string }
   | { t: 'stopping' }
 
-export const emptyChat = (): ChatState => ({ items: [], running: false, open: null, cwd: '', model: '', keySource: '', account: '', mode: '', cost: 0, rate: '', stopping: false, seq: 0 })
+export const emptyChat = (): ChatState => ({ items: [], running: false, open: null, cwd: '', model: '', keySource: '', account: '', mode: '', cost: 0, rate: '', limit: '', resetsAt: 0, stopping: false, seq: 0 })
 
-export const SIGN_IN_HINT = 'Sign in with `claude` in a terminal, or add an API key in Settings.'
+export const SIGN_IN_HINT = 'Rode `claude` num terminal e entre de novo, ou ponha uma chave de API nos Ajustes.'
 const AUTH_ERRORS = new Set(['authentication_failed', 'oauth_org_not_allowed', 'account_on_hold', 'verification_required', 'billing_error'])
 // the words of a plan or model limit in an error text: the plantão climbs a rung at once
 export const isQuota = (s: string): boolean => /rate.?limit|usage limit|hit your limit|limit reached|quota|\b429\b|credit balance/i.test(s)
+// which limit the SDK named, in the words of the owner
+export const limitName = (type?: string): string => (/seven_day/.test(type ?? '') ? 'da semana' : /five_hour/.test(type ?? '') ? 'das 5 horas' : 'do plano')
+export const whenBack = (ms: number): string => new Date(ms).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+export const limitText = (limit: string, resetsAt: number): string => `Sua conta do Claude bateu no limite ${limit || 'do plano'}.${resetsAt ? ` Volta ${whenBack(resetsAt)}.` : ''}`
+const LOGIN_PREFIX = 'O Claude não conseguiu entrar'
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const one = (s: unknown) => String(s ?? '').split('\n')[0]
 
@@ -137,9 +144,11 @@ function sdk(s: ChatState, m: SDKMessage, id: (p: string) => string, patch: Patc
       break
     case 'rate_limit_event': {
       const info = (msg.rate_limit_info ?? {}) as { status?: string; rateLimitType?: string; resetsAt?: number }
-      const kind = info.rateLimitType ? ` (${info.rateLimitType.replace(/_/g, ' ')})` : ''
-      const at = typeof info.resetsAt === 'number' ? `, resets ${new Date(info.resetsAt > 1e12 ? info.resetsAt : info.resetsAt * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''
-      s.rate = info.status === 'allowed_warning' ? `near the plan limit${kind}` : info.status === 'rejected' ? `plan limit reached${kind}${at}` : ''
+      const win = limitName(info.rateLimitType)
+      const hit = info.status === 'rejected'
+      s.rate = info.status === 'allowed_warning' ? `perto do limite ${win}` : hit ? `limite ${win} atingido` : ''
+      s.limit = hit ? win : ''
+      s.resetsAt = hit && typeof info.resetsAt === 'number' ? (info.resetsAt > 1e12 ? info.resetsAt : info.resetsAt * 1000) : 0
       break
     }
     case 'stream_event': {
@@ -173,7 +182,7 @@ function sdk(s: ChatState, m: SDKMessage, id: (p: string) => string, patch: Patc
       }
       if (err) {
         closeStream(s)
-        s.items.push({ k: 'notice', id: id('n'), level: 'error', text: AUTH_ERRORS.has(err) ? `Claude could not sign in (${err.replace(/_/g, ' ')}). ${SIGN_IN_HINT}` : err === 'rate_limit' ? `Claude's plan limit is reached${s.rate ? ' (' + s.rate + ')' : ''}. Try again after it resets, or add an API key in Settings.` : `Claude reported: ${err.replace(/_/g, ' ')}.` })
+        s.items.push({ k: 'notice', id: id('n'), level: 'error', text: AUTH_ERRORS.has(err) ? `${LOGIN_PREFIX} (${err.replace(/_/g, ' ')}). ${SIGN_IN_HINT}` : err === 'rate_limit' ? `${limitText(s.limit, s.resetsAt)} Tente de novo depois, ou ponha uma chave de API nos Ajustes.` : `O Claude avisou: ${err.replace(/_/g, ' ')}.` })
       }
       break
     }
@@ -196,12 +205,34 @@ function sdk(s: ChatState, m: SDKMessage, id: (p: string) => string, patch: Patc
       s.cost = Number(msg.total_cost_usd ?? s.cost)
       const ok = msg.subtype === 'success' && msg.is_error !== true
       const errors = Array.isArray(msg.errors) ? (msg.errors as string[]).join(' ') : ''
-      const why: Record<string, string> = { error_max_budget_usd: 'The budget for this session is used up.', error_max_turns: 'Stopped at the turn limit.', error_during_execution: 'Stopped because of an error.' }
-      const text = ok ? '' : s.stopping ? 'Stopped by you.' : `${why[String(msg.subtype)] ?? 'Stopped.'}${errors ? ' ' + errors : ''}`
+      const why: Record<string, string> = { error_max_budget_usd: 'O orçamento desta sessão acabou.', error_max_turns: 'Parou no limite de turnos.', error_during_execution: 'Parou por um erro.' }
+      const text = ok ? '' : s.stopping ? 'Parado por você.' : `${why[String(msg.subtype)] ?? 'Parou.'}${errors ? ' ' + errors : ''}`
       s.items.push({ k: 'result', id: id('r'), ok, cost: s.cost, turns: Number(msg.num_turns ?? 0), ms: Number(msg.duration_ms ?? 0), text })
       s.stopping = false
       break
     }
   }
   return s
+}
+
+// A brain thread that is not replying, left nothing after the owner's last word but a failure or a plain reply: it stopped.
+// text is what the owner reads in pt-BR; why picks the help (a limit waits for resetsAt, a login needs the terminal).
+export interface Stop { why: 'limit' | 'login' | 'other'; text: string; resetsAt: number }
+export function stopOf(s: Pick<ChatState, 'items' | 'running' | 'limit' | 'resetsAt'>): Stop | null {
+  if (s.running || !s.items.some((it) => it.k !== 'user')) return null
+  const from = s.items.map((x) => x.k).lastIndexOf('user')
+  const after = s.items.slice(from + 1).reverse()
+  const told = after.flatMap((x) => ((x.k === 'text' || x.k === 'notice' || (x.k === 'result' && !x.ok)) && x.text ? [x.text] : []))
+  // only failures can name a cause: the brain's own text may just talk about login or rate limits
+  const faults = after.flatMap((x) => ((x.k === 'notice' || (x.k === 'result' && !x.ok)) && x.text ? [x.text] : []))
+  const quota = (x: string) => isQuota(x) || x.startsWith('Sua conta do Claude bateu')
+  const login = (x: string) => x.startsWith(LOGIN_PREFIX) || /authenticat|OAuth|log ?in/i.test(x)
+  const said = faults.find(quota) ?? faults.find(login) ?? told[0] ?? '' // the cause outranks the "Parou." result that follows it
+  if (!faults.includes(said)) return { why: 'other', resetsAt: 0, text: said ? `O cérebro parou: ${cut(said, 200)}` : 'O cérebro parou sem escrever o plano.' }
+  if (quota(said)) {
+    const resetsAt = s.resetsAt
+    return { why: 'limit', resetsAt, text: `${limitText(s.limit, resetsAt)} ${resetsAt ? 'A sala espera e continua sozinha quando der.' : 'Tente de novo depois.'}` }
+  }
+  if (login(said)) return { why: 'login', resetsAt: 0, text: 'Seu login do Claude expirou. Rode claude num terminal, entre de novo e tente outra vez.' }
+  return { why: 'other', resetsAt: 0, text: said ? `O cérebro parou: ${cut(said, 200)}` : 'O cérebro parou sem escrever o plano.' }
 }

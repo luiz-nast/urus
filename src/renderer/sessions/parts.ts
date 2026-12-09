@@ -50,8 +50,8 @@ export function stepDots(steps: Pick<StepView, 'status'>[], o: { text?: boolean 
 }
 
 // ---- needs ----
-export const NEED_LABEL: Record<NeedKind, string> = { conflict: 'Conflito', failure: 'Check falhou', finding: 'Achado grave', timeout: 'Tempo limite', permission: 'Permissão', chat: 'Pergunta', review: 'Revisão', plan: 'Plano', question: 'Pergunta', mold: 'Novo agente' }
-const NEED_ICON: Record<NeedKind, string> = { conflict: 'merge', failure: 'xmark', finding: 'warn', timeout: 'xmark', permission: 'lock', chat: 'chat', review: 'eye', plan: 'note', question: 'chat', mold: 'spark' }
+export const NEED_LABEL: Record<NeedKind, string> = { conflict: 'Conflito', failure: 'Check falhou', finding: 'Achado grave', timeout: 'Tempo limite', stopped: 'Parou', permission: 'Permissão', chat: 'Pergunta', review: 'Revisão', plan: 'Plano', question: 'Pergunta', mold: 'Novo agente' }
+const NEED_ICON: Record<NeedKind, string> = { conflict: 'merge', failure: 'xmark', finding: 'warn', timeout: 'xmark', stopped: 'warn', permission: 'lock', chat: 'chat', review: 'eye', plan: 'note', question: 'chat', mold: 'spark' }
 export const needKindIcon = (k: NeedKind, size = 16): string => sicon(NEED_ICON[k], size)
 /** The key of a need for data-need, stable across redraws */
 export const needId = (n: NeedItem): string => `${n.kind}:${n.taskId}:${n.cardId}:${n.askId}`

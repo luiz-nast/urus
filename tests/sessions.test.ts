@@ -10,7 +10,7 @@ import type { Item } from '../src/shared/chat'
 import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
 import { buildAndar, nextText, seatsOf } from '../src/shared/andar'
 import { buildMesa, buildRoom, msgOf, statFiles } from '../src/shared/room'
-import { createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
+import { buildNeeds, createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
 
 const money = (n: number) => `$${n.toFixed(2)}`
 const views = (b: Board) => buildViews(b, [], { worktreeReady: () => false })
@@ -242,7 +242,7 @@ describe('four states and four verbs', () => {
   })
   test('a need moves the state: review is ready to see, the rest need you', () => {
     expect(roomState('running', k('review'))).toBe('ready')
-    for (const kind of ['permission', 'plan', 'failure', 'conflict', 'mold', 'chat', 'question']) expect(roomState('running', k(kind)), kind).toBe('needs')
+    for (const kind of ['permission', 'plan', 'failure', 'conflict', 'mold', 'chat', 'question', 'stopped']) expect(roomState('running', k(kind)), kind).toBe('needs')
     expect(roomState('review', k('failure'))).toBe('needs')
   })
   test('every old need kind falls on one verb', () => {
@@ -369,6 +369,23 @@ describe('a Sala', () => {
     expect(r.next).toMatch(/^Quando o cérebro terminar o plano/)
     expect(r.mural).toMatchObject([{ from: 'you', to: 'brain', text: 'b', hl: true }])
     expect(r.balloon).toBeNull()
+  })
+  test('a brain that stopped without a plan: the room needs you, says why and offers Tentar de novo', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Login', brief: 'b', mode: 'plan' })
+    const line = 'Sua conta do Claude bateu no limite da semana. Volta qui., 04:00. A sala espera e continua sozinha quando der.'
+    const v = buildViews(b, [], { worktreeReady: () => false }, { [t.id]: line })
+    expect(v.needs).toMatchObject([{ kind: 'stopped', taskId: t.id, detail: line }])
+    expect(v.views[t.id]).toMatchObject({ room: 'needs', verb: 'Resolver' })
+    expect(buildNeeds(b, [], { [t.id]: line })).toHaveLength(1)
+    expect(buildNeeds(b, [])).toEqual([]) // no stop, no need
+    const r = buildRoom({ tasks: b.tasks, cards: b.cards, views: v.views, reviewing: [] }, t.id)!
+    expect(r).toMatchObject({ label: 'Precisa de você', retry: true, now: line })
+    expect(r.next).toMatch(/volta sozinha/)
+    expect(r.sub).toBe('parou')
+    expect(buildMesa({ tasks: b.tasks, cards: b.cards, views: v.views, reviewing: [] }, t.id, 'brain')!.chips[0].text).toBe('parou')
+    expect(r.seats[0]).toMatchObject({ agent: 'brain', state: 'waiting', line: 'parou' })
+    expect(buildAndar({ tasks: b.tasks, cards: b.cards, views: v.views, needs: v.needs, reviewing: [] }).needs).toMatchObject([{ kind: 'stopped', verb: 'Resolver', agent: 'brain' }])
   })
   test('slices say feita, agora, depois; the mural is newest first and the balloon sits between two seated agents', () => {
     const b = emptyBoard()

@@ -16,6 +16,7 @@ import './ask.css'
 import './states.css'
 import type { UrusApi } from '../../shared/api'
 import type { Who } from '../../shared/andar'
+import { whenBack } from '../../shared/chat'
 import { isReviewRoom } from '../../shared/pronto'
 import { polishing } from '../../shared/tasks'
 import { icon } from '../icons'
@@ -35,7 +36,7 @@ import { boardError, mountFirstRun, skeleton } from './states'
 import { SessionsStore, TABS, TAB_LABEL, type SessionsHost, type Tab } from './store'
 import { mountStudio } from './studio'
 import { mountVitrine } from './vitrine'
-import { brainStopOf, mountTask } from './task'
+import { mountTask } from './task'
 import { openWallDrawer } from './tasks'
 
 export type { SessionsHost } from './store'
@@ -50,7 +51,7 @@ const HINTS: Record<Tab, [string, string][]> = {
 }
 const FIRST_HINTS: [string, string][] = [['n', 'nova feature']]
 const TASK_HINTS: [string, string][] = [['j k', 'etapas'], ['w', 'o que precisa de você'], ['Esc', 'voltar ao andar']]
-const ROOM_HINTS: [string, string][] = [['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3 4', 'uma mesa'], ['Esc', 'voltar ao andar']]
+const ROOM_HINTS: [string, string][] = [['t', 'tentar de novo, se parou'], ['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3 4', 'uma mesa'], ['Esc', 'voltar ao andar']]
 const MESA_HINTS: [string, string][] = [['i', 'mandar um recado'], ['Esc', 'voltar à sala']]
 const LAPIDAR_HINTS: [string, string][] = [['c', 'chega, tá bom assim'], ['Esc', 'voltar ao andar']]
 const REVIEW_HINTS: [string, string][] = [['a', 'aceitar'], ['l', 'lapidar até ficar bom'], ['r', 'refazer com nota'], ['x', 'descartar'], ['Esc', 'voltar ao andar']]
@@ -140,7 +141,7 @@ export class SessionsView {
       if (!snap.tasks.some((t) => t.id === sel.task)) return 'tasks'
       if (snap.tasks.some((t) => t.id === sel.task && polishing(t) && snap.views[t.id]?.needs.every((n) => n.kind === 'review'))) return `lapidar:${sel.task}` // Lapidar goes round: the rounds, not the Review (a need of the owner comes first)
       if (isReviewRoom(snap, sel.task)) return `review:${sel.task}` // nothing left to settle: Aceitar, Refazer com nota or Descartar
-      if (!this.isRoom(sel.task)) return `task:${sel.task}` // a room that waits for you keeps the Task view until the Entrada and the Review
+      if (!this.isRoom(sel.task)) return `task:${sel.task}` // a room that waits for a plan, question or review keeps the Task view; a stopped brain shows in the Sala until the Entrada and the Review
       return isSeat(sel.agent) ? `mesa:${sel.task}:${sel.agent}` : `room:${sel.task}` // a room that works opens the Sala, a desk of it the Mesa
     }
     if (sel.tab === 'tasks' && snap.tasks.length === 0) return 'first-run'
@@ -149,7 +150,7 @@ export class SessionsView {
 
   private isRoom(id: string): boolean {
     const v = this.store.snap?.views[id]
-    return v?.room === 'working' && !(v.stage === 'shaping' && brainStopOf(this.store, this.store.task(id)?.sessionId ?? '') !== null)
+    return v?.room === 'working' || !!v?.needs.some((n) => n.kind === 'stopped')
   }
 
   private variant(): { v: FloorVariant | null; task: string } {
@@ -227,7 +228,10 @@ export class SessionsView {
     const budget = s.settings?.projectBudget ?? s.settings?.budgetDefault ?? 0
     const u = snap?.usage
     const age = u ? Date.now() - u.at : 0
-    this.q('#sx-spend').innerHTML = u
+    const until = s.limitUntil()
+    this.q('#sx-spend').innerHTML = until
+      ? `<span title="Lido das mensagens do Claude. Custo de hoje: ${esc(money(snap?.spent ?? 0))}">Limite ${esc(s.limitName())} até ${esc(whenBack(until))}</span><span class="k-meter warm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="O limite do Claude foi atingido"><i style="width:100%"></i></span>`
+      : u
       ? `<span title="Lido do app do Claude. Custo de hoje: ${esc(money(snap!.spent))}">Semana ${Math.round(u.week)}% usada${u.session !== null ? ` · 5 h ${Math.round(u.session)}%` : ''}${age > 3_600_000 ? ` <span class="dim">(há ${age > 86_400_000 ? `${Math.floor(age / 86_400_000)} d` : `${Math.floor(age / 3_600_000)} h`})</span>` : ''}</span><span class="k-meter${u.week > 80 ? ' warm' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(u.week)}" aria-label="Parte do plano semanal do Claude já usada"><i style="width:${Math.min(100, Math.round(u.week))}%"></i></span>`
       : snap
       ? `<span>${budget ? 'Gasto' : 'Hoje:'} ${esc(money(snap.spent))}${budget ? ` de ${esc(money(budget))}` : ''}</span>${budget ? `<span class="k-meter${snap.spent / budget > 0.8 ? ' warm' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${snap.spent.toFixed(2)}" aria-label="Gasto de hoje contra o orçamento do projeto"><i style="width:${Math.min(100, Math.round((snap.spent / budget) * 100))}%"></i></span>` : ''}`
@@ -256,7 +260,7 @@ export class SessionsView {
     const slot = document.getElementById('st-slot')
     if (!slot || this.root.offsetParent === null) return
     const d = this.store.desks().find((x) => x.state === 'working') ?? this.store.desks().find((x) => x.state === 'waiting')
-    const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS : this.key.startsWith('review:') ? REVIEW_HINTS : this.key.startsWith('lapidar:') ? LAPIDAR_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
+    const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS.filter(([k]) => k !== 't' || this.root.querySelector('[data-do=retry]')) : this.key.startsWith('review:') ? REVIEW_HINTS : this.key.startsWith('lapidar:') ? LAPIDAR_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
     const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>O estúdio está quieto</span>'
     slot.innerHTML = `<span class="sx-slot" id="sx-slot-host">${state}${hints.map(([k, t]) => `<span class="hint">${kbdHTML(...k.split(' '))}${esc(t)}</span>`).join('')}</span>`
     tickTimers(slot)

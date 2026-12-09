@@ -17,6 +17,6 @@ test('without URUS_DEMO the file is never read', () => {
 })
 test('a planted file with the wrong shapes cannot break the snapshot', () => {
   process.env.URUS_DEMO = '1'
-  const d = readDemo(plant({ worktrees: 'T-1', reviewing: { a: 1 }, cards: [1], running: 5, brain: 3 }))
-  expect(d).toEqual({ cards: {}, asks: [], running: null, reviewing: [], worktrees: [], brain: '' })
+  const d = readDemo(plant({ worktrees: 'T-1', reviewing: { a: 1 }, cards: [1], running: 5, brain: 3, stops: ['x'] }))
+  expect(d).toEqual({ cards: {}, asks: [], running: null, reviewing: [], worktrees: [], brain: '', stops: {} })
 })

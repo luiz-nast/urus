@@ -423,6 +423,37 @@ const mesaScene = (name, proj, id, agent, shows) => screen(name, async ({ app, t
 mesaScene('mesa', recipe, 'T-21', 'builder', 'Mesa: the builder of Busca por ingrediente, what it does now, E agora?, files, log, Mandar recado')
 mesaScene('mesa-lens', recipe, 'T-21', 'design', 'Mesa of a lens: lente, so olha, waiting for the screen, no note field')
 mesaScene('mesa-brain', atlas, 'T-18', 'brain', 'Mesa: the brain that still reads the code, no lines yet (ainda não); its turn is not running, so Mandar recado is enabled, apricot')
+// V1: a brain that stopped (the weekly limit) is a need of the owner. The stop is live chat state, so the scene lays it over the snapshot
+// through the demo file for the length of the scene and takes it away afterwards.
+async function withStop(app, f) {
+  const p = await atlas(app)
+  const file = join(app.projectsRoot, 'atlas-api', '.urus', 'demo-live.json')
+  const orig = readFileSync(file, 'utf8')
+  const board = join(app.projectsRoot, 'atlas-api', '.urus', 'board.json')
+  const push = () => { writeFileSync(board, readFileSync(board)); return p.evaluate(() => window.urus.boardAct('atlas-api', { a: 'previewOk', task: 'T-18', command: '' }).catch(() => {})).then(() => settle(p, 500)) } // the board file is touched, so a refused act makes main read it and push the snapshot
+  try {
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(orig), stops: { 'T-18': 'Sua conta do Claude bateu no limite da semana. Volta qui., 04:00. A sala espera e continua sozinha quando der.' } }))
+    await push()
+    await f(p)
+  } finally { writeFileSync(file, orig); await push() }
+}
+screen('sala-parada', async ({ app, theme }) => withStop(app, async (p) => {
+  await go(p, { tab: 'tasks', task: 'T-18' }, 'room:T-18')
+  await waitFor(p, '.rm-retry')
+  check(await p.evaluate(() => { const g = document.querySelector('.rm-guide').getBoundingClientRect(); return g.bottom + 40 <= innerHeight && !!document.querySelector('.rm-retry kbd') }), 'sala-parada: the guide fits above the status bar and the retry button shows its t hint')
+  await shot(p, 'sala-parada', theme, 'Sala: the brain hit the weekly limit; plaque Precisa de você, Agora says when it is back, Tentar de novo (apricot, t)')
+}))
+screen('andar-parada', async ({ app, theme }) => withStop(app, async (p) => {
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await waitFor(p, '.an-need [data-nk=stopped]')
+  check(await p.evaluate(() => { const r = document.querySelector('.an-room[data-task="T-18"]'); r?.scrollIntoView({ block: 'center' }); return r?.querySelector('.an-pill')?.textContent === 'Precisa de você' }), 'andar-parada: the plaque of the stopped room T-18 says Precisa de você')
+  await settle(p, 200)
+  await shot(p, 'andar-parada', theme, 'Andar: the stopped room T-18, its plaque says Precisa de você')
+  await p.evaluate(() => document.querySelector('.an-need [data-nk=stopped]')?.scrollIntoView({ block: 'center' }))
+  await settle(p, 200)
+  check(await p.evaluate(() => { const r = document.querySelector('.an-need [data-nk=stopped]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && /Resolver/.test(document.querySelector('.an-need [data-nk=stopped]').textContent) }), 'andar-parada-pedido: the stopped need row with Resolver is inside the frame')
+  await shot(p, 'andar-parada-pedido', theme, 'Andar: Precisa de você panel, the stopped row with its limit line and Resolver')
+}))
 screen('tasks', async ({ app, theme }) => {
   const p = await atlas(app)
   await tasksTab(p)
@@ -634,11 +665,11 @@ screen('keys', async ({ app }) => {
   const ar = await active(p)
   check(ar?.doo === 'accept', `a should arm Accept (focus the button), got ${JSON.stringify(ar)}`)
   check((await screenKey(p)) === 'task:T-12', 'a alone must not merge or leave the task')
-  check(/Press again/.test(await p.evaluate(() => document.querySelector('[data-do=accept]')?.textContent ?? '')), 'an armed Accept says Press again')
+  check(/Aperte de novo/.test(await p.evaluate(() => document.querySelector('[data-do=accept]')?.textContent ?? '')), 'an armed Accept says Press again')
   await press(p, 'Escape'); await settle(p, 250)
   check((await screenKey(p)) === 'task:T-12', 'first Esc only disarms')
   await click(p, '[data-do=accept]'); await settle(p, 250) // one mouse click arms, it never merges
-  check((await screenKey(p)) === 'task:T-12' && /Press again/.test(await p.evaluate(() => document.querySelector('[data-do=accept]')?.textContent ?? '')), 'one click must only arm Accept')
+  check((await screenKey(p)) === 'task:T-12' && /Aperte de novo/.test(await p.evaluate(() => document.querySelector('[data-do=accept]')?.textContent ?? '')), 'one click must only arm Accept')
   await press(p, 'Escape'); await settle(p, 250)
   await press(p, 'Escape'); await settle(p, 400)
   check((await screenKey(p)) === 'tasks', 'second Esc goes back to the list')

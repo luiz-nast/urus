@@ -4,7 +4,7 @@
 import './room.css'
 import { buildRoom, speakerName, type Msg, type RoomView, type Speaker } from '../../shared/room'
 import type { Pip, Seat } from '../../shared/andar'
-import { av, esc } from '../kit'
+import { av, esc, kbdHTML } from '../kit'
 import type { Ctx, ScreenHandle } from './ctx'
 import { PIP } from './andar'
 import { clock } from './parts'
@@ -37,7 +37,7 @@ export function roomHTML(r: RoomView, shotSrc = '', missed = false): string {
   const n = r.seats.length
   const done = r.pips.filter((p) => p === 'ok').length
   const pg = r.pips.map((p) => `<i data-s="${p}" role="img" title="${WORD[p]}" aria-label="${WORD[p]}">${PIP[p][0]}</i>`).join('')
-  const lines = r.lines.length ? r.lines.map((l) => `<div class="l">${tk(l.st)}<span>${esc(l.text)}</span><em>${WORD[l.st]}</em></div>`).join('') : `<div class="l">${tk('todo')}<span>O cérebro ainda escreve as linhas.</span><em>${WORD.todo}</em></div>`
+  const lines = r.lines.length ? r.lines.map((l) => `<div class="l">${tk(l.st)}<span>${esc(l.text)}</span><em>${WORD[l.st]}</em></div>`).join('') : `<div class="l">${tk('todo')}<span>${r.retry ? 'O cérebro parou antes de escrever as linhas.' : 'O cérebro ainda escreve as linhas.'}</span><em>${WORD.todo}</em></div>`
   const b = r.balloon
   const bi = b ? r.seats.findIndex((s) => s.agent === b.from) : -1
   const bj = b ? r.seats.findIndex((s) => s.agent === b.to) : -1
@@ -50,7 +50,7 @@ export function roomHTML(r: RoomView, shotSrc = '', missed = false): string {
   </div>
   <div class="rm-flr"><div class="rm-desks" style="grid-template-columns:repeat(${n},1fr)">${b && link ? `<div class="rm-link" aria-hidden="true" ${link}></div><div class="rm-bal" aria-hidden="true" ${link}><p>${esc(b.text)}</p></div>` : ''}${r.seats.map(desk).join('')}</div>
     <div class="rm-sl"><b>Fatias</b>${r.slices.map((s, i) => `${i ? '<span class="arr" aria-hidden="true"></span>' : ''}<div class="sl" data-st="${s.st}"><span class="n">${s.n}</span>${esc(s.title)} <em>${s.tag}</em></div>`).join('')}</div>
-    <div class="rm-guide"><span><b>Agora:</b> ${esc(r.now)}</span><span><b>E agora?</b> ${esc(r.next)}</span></div></div></div>`
+    <div class="rm-guide"><span><b>Agora:</b> ${esc(r.now)}</span><span><b>E agora?</b> ${esc(r.next)}</span>${r.retry ? `<button type="button" class="an-btn pr rm-retry" data-do="retry">Tentar de novo ${kbdHTML('t')}</button>` : ''}</div></div></div>`
 }
 
 export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
@@ -63,7 +63,7 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
     const r = s && buildRoom(s, id)
     if (!r) return
     const sid = ctx.store.task(id)?.sessionId
-    if (sid && s.views[id]?.stage === 'shaping' && !ctx.store.threads.has(sid)) void ctx.store.openThread(sid) // a brain that stopped without a plan moves the room back to the Task view (index.ts)
+    if (sid && s.views[id]?.stage === 'shaping' && !ctx.store.threads.has(sid)) void ctx.store.openThread(sid) // a stopped brain is read from its thread by the store
     const key = r.tv ? `${id}/${r.tv.file}/${r.tv.at}` : ''
     if (key && !shots.has(key)) { shots.set(key, ''); void ctx.store.api.shotGet(ctx.store.slug, id, r.tv!.file).then((x) => { if (x.kind === 'ok' && x.value) { shots.set(key, x.value) } else shots.set(key, MISS); sig = ''; paint() }).catch(() => { shots.set(key, MISS); sig = ''; paint() }) }
     const got = shots.get(key) ?? ''
@@ -76,9 +76,11 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
     if (had) desks()[Number(had)]?.focus({ preventScroll: true })
     else if (back) el.querySelector<HTMLElement>('.rm-back')?.focus({ preventScroll: true })
   }
+  const retry = (): void => { void ctx.store.retryPlan(id) }
   const click = (e: Event): void => {
     const t = e.target as HTMLElement
     if (t.closest('[data-do=back]')) { ctx.go({ task: null }); return }
+    if (t.closest('[data-do=retry]')) { retry(); return }
     if (t.closest('[data-do=preview]')) { void ctx.store.act({ a: 'previewOk', task: id, command: t.closest<HTMLElement>('[data-do=preview]')!.dataset.cmd ?? '' }); return }
     const d = t.closest<HTMLElement>('button.rm-desk')
     if (d) { lastDesk = { id, a: d.dataset.a ?? '' }; ctx.go({ task: id, agent: lastDesk.a }) }
@@ -97,6 +99,7 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
   return {
     update() { paint() },
     keys(e) {
+      if (e.key === 't' && el.querySelector('[data-do=retry]')) { retry(); return true }
       const all = desks()
       if (!all.length) return false
       const on = (document.activeElement as HTMLElement | null)?.closest('.rm-desk')

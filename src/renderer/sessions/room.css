@@ -74,4 +74,5 @@
 .rm-sl .sl em{font-style:normal;font-size:13px;color:var(--text-2)}
 .rm-sl .arr{width:16px;border-top:4px dashed var(--line-ctl)}
 .rm-guide{display:flex;flex-wrap:wrap;gap:6px 18px;padding:9px 14px;font-size:15px;line-height:1.35;color:var(--text);background:var(--an-note);border:3px solid var(--an-edge)}
+.rm-guide .rm-retry{min-height:28px;padding:1px 14px;margin:-3px 0}
 @media (prefers-reduced-motion:reduce){.rm-desk{transition:none}}

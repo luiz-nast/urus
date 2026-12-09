@@ -19,6 +19,7 @@ export interface RoomView {
   mural: Msg[] // newest first
   balloon: Msg | null // the newest message between two seated agents
   now: string; next: string
+  retry: boolean // the brain stopped without a plan: the room offers "Tentar de novo"
 }
 
 const TAG: Record<Pip, string> = { ok: 'feita', run: 'agora', todo: 'depois' }
@@ -72,18 +73,20 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
     .map((x, i) => ({ ...x.m, hl: i === 0 }))
   if (!mural.length && t.brief) mural.push({ at: t.created, from: 'you', to: 'brain', text: oneLine(t.brief), hl: true }) // still planning: the brief is the first thing said
 
+  const stop = v.needs.find((n) => n.kind === 'stopped')
   const seated = new Set<string>(seats.map((x) => x.agent))
   const shot = mine.map((c, i) => ({ c, i })).reverse().find((x) => x.c.shots)
   const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: labelOf(t, v.room, night), seats, pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready', queue: [] }
   return {
     id, title: t.title, branch: room.branch, label: room.label, room: v.room,
-    sub: cur >= 0 ? `fatia ${cur + 1} de ${pips.length}` : shaping ? 'planejando' : '',
+    sub: cur >= 0 ? `fatia ${cur + 1} de ${pips.length}` : stop ? 'parou' : shaping ? 'planejando' : '',
     lines: v.steps.map((st, i) => ({ text: st.title, st: pips[i] })), pips, ready: room.ready,
     seats,
-    slices: v.steps.length ? v.steps.map((st, i) => ({ n: i + 1, title: st.title, st: pips[i], tag: TAG[pips[i]] })) : FUTURE.map(([title, st], i) => ({ n: i + 1, title, st, tag: TAG[st] })),
+    slices: v.steps.length ? v.steps.map((st, i) => ({ n: i + 1, title: st.title, st: pips[i], tag: TAG[pips[i]] })) : FUTURE.map(([title, s0], i) => { const st = stop ? 'todo' : s0; return { n: i + 1, title, st, tag: TAG[st] } }),
     tv: shot?.c.shots ? { file: shot.c.shots.after, cap: `Última foto, da fatia ${shot.i + 1}`, at: shot.c.shots.at } : null, previewAsk: t.preview && !t.preview.ok ? t.preview.command : '',
     mural, balloon: mural.find((m) => m.from !== m.to && seated.has(m.from) && seated.has(m.to)) ?? null,
-    now: room.now, next: nextOf(room, shaping, t.mode === 'quick', !!t.preview && !t.preview.ok),
+    now: room.now, next: stop ? (stop.detail.includes('continua sozinha') ? 'A sala volta sozinha na hora marcada, ou aperte Tentar de novo.' : 'Aperte Tentar de novo: o cérebro volta a escrever o plano.') : nextOf(room, shaping, t.mode === 'quick', !!t.preview && !t.preview.ok),
+    retry: !!stop,
   }
 }
 
@@ -128,17 +131,18 @@ export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const cur = doing >= 0 ? doing : r.pips.indexOf('run')
   const card = (cur >= 0 ? cards[cur] : undefined) ?? [...cards].reverse().find((c) => c?.diff)
   const shaping = v.stage === 'shaping'
+  const stopped = v.needs.some((n) => n.kind === 'stopped')
   const working = seat.state === 'working'
   const lens = !!seat.lens
   const worker = agent === 'builder' || agent === 'scout' // the plantão desk does the builder's job: same Mesa, same stop button
   const now = lens ? (working ? 'Olhando a tela da fatia' : seat.state === 'done' ? 'Olhou a fatia e mandou o que viu' : `Esperando a tela da fatia ${cur >= 0 ? cur + 1 : 1}`)
-    : agent === 'brain' ? (shaping ? 'Lê o código e monta o plano da sala' : IDLE.brain)
+    : agent === 'brain' ? (stopped ? 'Parou antes de escrever o plano' : shaping ? 'Lê o código e monta o plano da sala' : IDLE.brain)
     : worker ? (working ? nowOf(t, v) : seat.state === 'waiting' ? 'Espera a sua licença' : seat.state === 'done' ? seat.line[0].toUpperCase() + seat.line.slice(1) : shaping ? 'Espera o plano' : IDLE.builder)
     : working ? 'Lendo a diff da fatia' : seat.state === 'done' ? `Leu a diff: ${seat.line}` : IDLE.reviewer
   const climbed = !!card?.history.some((e) => e.from === 'scout' && /Sonnet/.test(e.note)) // the ladder said so in the history
   const model = agent === 'scout' ? (card ? (climbed ? 'Sonnet' : 'Haiku') : '') : agent === 'builder' && card?.model ? card.model[0].toUpperCase() + card.model.slice(1) : ''
   const chips: MesaView['chips'] = lens ? [{ text: 'lente, só olha' }, { text: seat.line }]
-    : agent === 'brain' ? [{ text: shaping ? 'planejando' : `planejou ${plural(r.lines.length, 'fatia')}` }]
+    : agent === 'brain' ? [{ text: stopped ? 'parou' : shaping ? 'planejando' : `planejou ${plural(r.lines.length, 'fatia')}` }]
     : agent === 'reviewer' ? [{ text: 'só lê o diff' }]
     : [{ text: agent === 'scout' ? 'Rápido' : cur >= 0 ? `fatia ${cur + 1} de ${r.pips.length}` : seat.line }, ...(model ? [{ text: model }] : []), ...(working && v.running && card?.started ? [{ text: 'de trabalho', since: card.started }] : []), ...(card?.costUsd ? [{ text: money(card.costUsd) }] : [])]
   const last = r.mural.find((m) => m.from === agent || m.to === agent) ?? null

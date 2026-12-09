@@ -75,7 +75,7 @@ export function roomState(stage: Stage, needs: Pick<NeedItem, 'kind'>[]): Room {
 }
 
 export function needVerb(kind: NeedKind): Verb {
-  return kind === 'plan' || kind === 'mold' ? 'Aprovar' : kind === 'review' || kind === 'failure' ? 'Ver' : kind === 'conflict' || kind === 'finding' || kind === 'timeout' ? 'Resolver' : 'Responder'
+  return kind === 'plan' || kind === 'mold' ? 'Aprovar' : kind === 'review' || kind === 'failure' ? 'Ver' : kind === 'conflict' || kind === 'finding' || kind === 'timeout' || kind === 'stopped' ? 'Resolver' : 'Responder'
 }
 
 // While Lapidar goes round the room is working, even between two rounds when no slice runs
@@ -125,8 +125,8 @@ function rollup(cs: StepView[]): { sum: CheckSummary; check: TaskCheck } {
 }
 
 export interface ViewOpts { worktreeReady(t: Task): boolean }
-export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[], o: ViewOpts): { views: Record<string, TaskView>; needs: NeedItem[] } {
-  const needs = buildNeeds(b, asks)
+export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[], o: ViewOpts, stops: Record<string, string> = {}): { views: Record<string, TaskView>; needs: NeedItem[] } {
+  const needs = buildNeeds(b, asks, stops)
   const per = stepCost(b)
   const views: Record<string, TaskView> = {}
   for (const t of b.tasks) {

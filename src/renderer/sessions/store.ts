@@ -5,9 +5,11 @@ import type { UrusApi } from '../../shared/api'
 import type { BoardAct, BoardSnap, Card, Task } from '../../shared/board'
 import type { AskDecision, ClaudeSettingsDto, SessionRow, SessionSnap } from '../../shared/claude'
 import type { MoldDto } from '../../shared/molds'
+import { emptyChat, stopOf } from '../../shared/chat'
 import { buildDesks, type Desk, type TaskView } from '../../shared/sessions'
 import { showToast } from '../kit'
 
+const REPLAN = 'Tente de novo: leia o código e escreva o plano.'
 export type Tab = 'tasks' | 'vitrine' | 'studio' | 'memory' | 'ask'
 export const TABS: readonly Tab[] = ['tasks', 'vitrine', 'studio', 'memory', 'ask']
 export const TAB_LABEL: Record<Tab, string> = { tasks: 'Escritório', vitrine: 'Vitrine', studio: 'Time', memory: 'Memória', ask: 'Pergunte' }
@@ -39,11 +41,12 @@ export class SessionsStore {
   private subs = new Set<(why: Why, id?: string) => void>()
   private started = false
   private opening = new Map<string, Promise<SessionSnap | null>>()
+  private armed = new Set<string>() // stops of a limit that already have their retry timer
 
   constructor(readonly api: UrusApi, readonly slug: string, readonly host: SessionsHost) {}
 
   on(fn: (why: Why, id?: string) => void): () => void { this.subs.add(fn); return () => this.subs.delete(fn) }
-  emit(why: Why, id?: string): void { for (const f of [...this.subs]) f(why, id) }
+  emit(why: Why, id?: string): void { for (const f of [...this.subs]) f(why, id); if (why === 'thread' || why === 'board') this.arm() }
   say(msg: string): void { this.live(msg) }
 
   // ---- loading ----
@@ -140,6 +143,37 @@ export class SessionsStore {
     const r = await this.api.claudeSend(this.slug, id, text)
     if (r.kind !== 'ok') this.say(r.message)
     return r.kind === 'ok' ? { ok: true, msg: '' } : { ok: false, msg: r.message }
+  }
+  /** The brain of a room that stopped without a plan tries again. */
+  retryPlan(taskId: string): Promise<ActResult> {
+    const sid = this.task(taskId)?.sessionId
+    if (sid && this.threads.get(sid)?.state.running) return Promise.resolve({ ok: true, msg: "" }) // already planning: a second press must not queue a second REPLAN
+    return sid ? this.send(sid, REPLAN) : Promise.resolve({ ok: false, msg: 'Essa sala não tem cérebro.' })
+  }
+  private limited(): { name: string; until: number } | null {
+    for (const s of this.threads.values()) { const x = stopOf(s.state); if (x?.why === 'limit' && x.resetsAt > Date.now()) return { name: s.state.limit, until: x.resetsAt } }
+    return null
+  }
+  /** when a limit that stopped a brain lifts (ms), 0 when none is in force */
+  limitUntil(): number { return this.limited()?.until ?? 0 }
+  limitName(): string { return this.limited()?.name || 'do plano' }
+  // A room whose brain hit a limit with a known return time tries again once, a minute after it.
+  // shortcut: only while this window is open and the thread is loaded; otherwise the owner has "Tentar de novo".
+  // Every open window of the project arms its own timer, so two windows send REPLAN twice; the second lands while the first runs. Dedupe in main if it bites.
+  private arm(): void {
+    for (const t of this.snap?.tasks ?? []) {
+      const th = t.sessionId ? this.threads.get(t.sessionId) : undefined
+      const x = th && t.state === 'shaping' && !t.ask ? stopOf(th.state) : null
+      if (x?.why !== 'limit' || !x.resetsAt) continue
+      const key = `${t.sessionId}@${x.resetsAt}`
+      const wait = Math.max(0, x.resetsAt + 60_000 - Date.now())
+      if (this.armed.has(key) || wait > 7 * 86_400_000) continue
+      this.armed.add(key)
+      setTimeout(() => {
+        const still = this.task(t.id)?.state === 'shaping' && stopOf(this.threads.get(t.sessionId)?.state ?? emptyChat())?.resetsAt === x.resetsAt
+        if (still) void this.retryPlan(t.id)
+      }, wait)
+    }
   }
   async stopThread(id: string): Promise<void> { await this.api.claudeStop(this.slug, id) }
   /** a permission ask of a thread or a card's worker */

@@ -26,7 +26,7 @@ type Src = Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'needs' | 'reviewing'>
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 export const oneLine = (s: string): string => s.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? ''
 export const NAME: Record<Who, string> = { brain: 'cérebro', builder: 'builder', reviewer: 'revisor', scout: 'plantão' }
-const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'reviewer', finding: 'reviewer', conflict: 'reviewer', failure: 'builder', timeout: 'builder', permission: 'builder' }
+const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'reviewer', finding: 'reviewer', conflict: 'reviewer', failure: 'builder', timeout: 'builder', stopped: 'brain', permission: 'builder' }
 
 export function pipsOf(v: TaskView): Pip[] {
   return v.steps.map((s) => (s.status === 'done' || (v.stage === 'review' && s.status === 'review') ? 'ok' : s.status === 'doing' || s.status === 'needs' ? 'run' : 'todo'))
@@ -47,6 +47,7 @@ function needLine(n: NeedItem, t: Task | undefined, v: TaskView | undefined): st
     case 'conflict': return 'A junção parou num conflito. Nada se perdeu.'
     case 'failure': return 'O check falhou nas tentativas.'
     case 'timeout': return 'Passou de 20 min sem check verde. Nada se perdeu.'
+    case 'stopped': return n.detail || 'O cérebro parou sem plano.'
     case 'permission': return 'Pede licença pra rodar um comando.'
     case 'mold': return 'Um agente novo espera o seu OK.'
     default: return 'Uma conversa espera a sua resposta.'
@@ -67,7 +68,7 @@ export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, said
   const ok = p.filter((x) => x === 'ok').length
   if (v.stage === 'shaping') {
     const brain: Seat = need
-      ? { agent: 'brain', name: NAME.brain, state: 'waiting', line: need.kind === 'question' ? `pergunta ${t.ask?.n ?? t.asked} de ${ASK_CAP}` : 'plano pronto' }
+      ? { agent: 'brain', name: NAME.brain, state: 'waiting', line: need.kind === 'question' ? `pergunta ${t.ask?.n ?? t.asked} de ${ASK_CAP}` : need.kind === 'stopped' ? 'parou' : 'plano pronto' }
       : { agent: 'brain', name: NAME.brain, state: 'working', line: 'planejando' }
     return [brain, { agent: 'builder', name: NAME.builder, state: 'idle', line: 'espera o plano' }]
   }

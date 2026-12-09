@@ -32,7 +32,7 @@ import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
-import { ACCEPT_GRACE_MS, answerAsk, approvePlan, approvePreview, askMore, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, polishing, redoTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
+import { ACCEPT_GRACE_MS, answerAsk, approvePlan, approvePreview, askMore, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, polishing, redoTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
 import { brainOpening, findingLines, midnight } from '../shared/sessions'
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
@@ -390,11 +390,14 @@ if (!app.requestSingleInstanceLock({ paths })) {
     const r = runners.get(slug)
     const dir = dirOf(slug)
     const st = staticsOf(slug)
+    const demo = app.isPackaged ? null : readDemo(dir) // the demo overlay is a screenshot tool: never in a packaged build
+    const stops: Record<string, string> = { ...demo?.stops }
+    for (const t of svc.board.tasks) { const x = t.state === 'shaping' && t.sessionId ? claude.stopText(slug, t.sessionId) : null; if (x) stops[t.id] = x }
     return buildSnap({
-      board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
+      stops, board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
       cardCap: readCardBudget(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
       commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
-      chatSpent: claude.spentSince(slug, midnight()), usage: readPlanUsage(), files: st.files, claudeMd: st.md, demo: app.isPackaged ? null : readDemo(dir), // the demo overlay is a screenshot tool: never in a packaged build
+      chatSpent: claude.spentSince(slug, midnight()), usage: readPlanUsage(), files: st.files, claudeMd: st.md, demo,
     })
   }
   // pushes are debounced: a worker's tool use can fire many changes a second
@@ -411,7 +414,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         w.title = `${w.project!.name}${n ? ` (${n})` : ''} — Urus`
         w.win.setTitle(w.title)
         // a new Needs you item reaches an owner who is looking elsewhere
-        const items = buildNeeds(boardOf(slug).board, snap.asks)
+        const items = snap.needs
         const seen = needSeen.get(slug)
         needSeen.set(slug, new Set(items.map(needKey)))
         const fresh = seen ? freshNeeds(seen, items) : []
@@ -874,10 +877,10 @@ if (!app.requestSingleInstanceLock({ paths })) {
       },
       ...(OFFSCREEN ? { x: -20000, y: -20000, show: false, skipTaskbar: true } : {}),
     })
+    if (OFFSCREEN) win.showInactive() // painted like a normal window, but off screen and never activated
     const wc = win.webContents
     const id = wc.id // webContents.id is gone once the window is destroyed
     const s: WinState = {
-    if (OFFSCREEN) win.showInactive() // painted like a normal window, but off screen and never activated
       win, project, workspace, closeAllowed: false, title, answerTimer: null, search: null,
       term: new Terminal((ch, ...a) => { if (!win.isDestroyed()) wc.send(ch, ...a) }),
     }

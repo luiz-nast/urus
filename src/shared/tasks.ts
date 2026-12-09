@@ -271,14 +271,15 @@ export const resetDue = (c: Pick<Card, 'sendBacks'>): boolean => c.sendBacks.len
 
 // ---- the Needs you queue ----
 export const TIMEOUT = 'Tempo limite: 20 min sem verde.'
-export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat' | 'question' | 'finding' | 'timeout' // finding: the reviewer found something grave; timeout: the slice hit the 20 min limit
+export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat' | 'question' | 'finding' | 'timeout' | 'stopped' // finding: the reviewer found something grave; timeout: the slice hit the 20 min limit; stopped: the brain stopped without a plan
 // at: when it began waiting (ms), the tie-breaker inside a kind: oldest first
 export interface NeedItem { kind: NeedKind; taskId: string; cardId: string; askId: string; title: string; detail: string; at: number }
 // by how much it blocks: a merge that stopped, a failed check, a permission that stalls a desk, a review, a plan, a question
-const RANK: Record<NeedKind, number> = { conflict: 0, failure: 1, finding: 1, timeout: 1, permission: 2, chat: 3, review: 4, plan: 5, question: 6, mold: 7 }
+const RANK: Record<NeedKind, number> = { conflict: 0, failure: 1, finding: 1, timeout: 1, stopped: 1, permission: 2, chat: 3, review: 4, plan: 5, question: 6, mold: 7 }
 
 // Everything that waits for the owner, in the order to answer it: asks, merge conflicts, failures, plans, reviews, agents.
-export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[]): NeedItem[] {
+// stops: the pt-BR line of a brain that stopped, by task id (main reads it from the chat thread)
+export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[], stops: Record<string, string> = {}): NeedItem[] {
   const out: NeedItem[] = []
   const title = (id: string) => b.tasks.find((t) => t.id === id)?.title ?? ''
   const asked = new Set<string>()
@@ -292,6 +293,7 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     if (t.state === 'shaping' && t.ask) out.push({ kind: 'question', taskId: t.id, cardId: '', askId: '', title: `${t.title}: ${t.ask.text}`, detail: t.ask.text, at: t.updated })
     const props = b.cards.filter((c) => c.taskId === t.id && c.proposed && c.status === 'inbox')
     if (props.length) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plano de ${props.length} ${props.length === 1 ? 'fatia' : 'fatias'} para aprovar`, detail: t.summary, at: Math.min(...props.map((c) => c.created)) })
+    else if (t.state === 'shaping' && !t.ask && stops[t.id]) out.push({ kind: 'stopped', taskId: t.id, cardId: '', askId: '', title: `${t.title}: o cérebro parou sem plano`, detail: stops[t.id], at: t.updated })
     else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && !b.cards.some((c) => c.taskId === t.id && c.status === 'review')) out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: aceitar e mesclar`, detail: t.summary, at: t.updated })
   }
   for (const c of b.cards) {

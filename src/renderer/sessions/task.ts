@@ -28,7 +28,7 @@ const ST_CHIP: Partial<Record<Status, string>> = { done: 'ok', failed: 'bad', bl
 
 interface SB { step: string; note: string; dirty: boolean; learnOn: boolean; learn: string; learnDirty: boolean; drafted: string; leaving: boolean }
 
-// the brain is not replying and left no plan and no question: it stopped (login expired, an error, or it only talked). The shell also asks it: a stopped brain keeps the Task view, which has "Try again".
+// the brain is not replying and left no plan and no question: it stopped (login expired, an error, or it only talked). The shell also asks it: a stopped brain shows in the Sala, which has "Tentar de novo".
 export function brainStopOf(store: Pick<Ctx['store'], 'threads'>, sessionId: string): string | null {
   const s = store.threads.get(sessionId)
   if (!s || s.state.running || !s.state.items.some((it) => it.k !== 'user')) return null
@@ -530,7 +530,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       case 'stop': void ctx.act({ a: 'stop', id: d.id! }); break
       case 'retry': void ctx.act({ a: 'retry', id: d.id! }); break
       case 'initgit': void ctx.act({ a: 'initGit' }).then(() => ctx.act({ a: 'retry', id: d.id! })); break
-      case 'replan': void store.send(T()!.sessionId, 'Tente de novo: leia o código e escreva o plano.'); break
+      case 'replan': void store.retryPlan(id); break
       case 'ask': void store.answer(d.ask!, d.ans as 'allow' | 'always' | 'deny'); break
       case 'open': ctx.openFile(d.file!, d.line && d.line !== '0' ? Number(d.line) : undefined); break
       case 'accept': if (b.dataset.armed !== '1') arm(b, `${reviewState().all ? 'Mesclar na main não dá para desfazer aqui.' : 'Aceita esta fatia agora.'} Aperte de novo para seguir, Esc cancela.`, mergeLabel()); else { disarm(); void acceptAll() } break

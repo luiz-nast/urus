@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { McpSdkServerConfigWithInstance, Options, PermissionMode, PermissionResult, SDKMessage, SDKSessionInfo, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk'
-import { askDetail, emptyChat, reduce, type ChatEvent, type ChatState } from '../../shared/chat'
+import { askDetail, emptyChat, reduce, stopOf, type ChatEvent, type ChatState } from '../../shared/chat'
 import { EFFORTS, MODELS, PERM_MODES, type AskDecision, type Badge, type Effort, type Model, type PermMode, type SessionRow, type SessionSnap } from '../../shared/claude'
 import { AskRegistry } from './asks'
 import { SessionMetaStore, type SessionMeta } from './meta'
@@ -116,6 +116,13 @@ export class SessionManager {
     return { id, title: m.title ?? 'New chat', badge: this.badge(slug, id), started: m.started, mode: m.mode, model: m.model, effort: m.effort, cap: this.d.budget(slug), state: this.states.get(`${slug}/${id}`) ?? emptyChat() }
   }
 
+  /** the pt-BR line of a brain thread that stopped without a plan, null while it works or was never read */
+  stopText(slug: string, id: string): string | null {
+    // shortcut: after a restart the thread is read from disk only when someone opens it, so a stopped room shows as working until then; upgrade by hydrating shaping brains at board load
+    const s = this.states.get(`${slug}/${id}`)
+    return (s && stopOf(s)?.text) || null
+  }
+
   private badge(slug: string, id: string): Badge {
     if (this.asks.count(slug, id) > 0) return 'need'
     return this.states.get(`${slug}/${id}`)?.running ? 'work' : 'idle'
@@ -142,7 +149,7 @@ export class SessionManager {
       }
       st = { ...st, running: false }
     }
-    if (!this.states.has(key)) this.states.set(key, st)
+    if (!this.states.has(key)) { this.states.set(key, st); this.d.onCost?.(slug) }
   }
 
   // ---- sending ----
@@ -219,7 +226,7 @@ export class SessionManager {
         if (m.type === 'result') { l.lastUsed = Date.now(); this.armIdle(l); this.addCost(l, Number(m.total_cost_usd) || 0) }
       }
     } catch (e) {
-      if (!l.closing) this.apply(l.key, { t: 'notice', level: 'error', text: `Claude stopped: ${errText(e)}${l.stderr.trim() ? '\n' + l.stderr.trim().split('\n').slice(-3).join('\n') : ''}` })
+      if (!l.closing) this.apply(l.key, { t: 'notice', level: 'error', text: `O Claude parou: ${errText(e)}${l.stderr.trim() ? '\n' + l.stderr.trim().split('\n').slice(-3).join('\n') : ''}` })
     } finally {
       if (this.live.get(l.key) === l) this.live.delete(l.key)
       clearTimeout(l.idle)
@@ -344,7 +351,7 @@ export class SessionManager {
     const was = this.badge(slug, id)
     this.states.set(key, reduce(this.states.get(key) ?? emptyChat(), e))
     this.push(slug, id)
-    if (was !== this.badge(slug, id)) this.pushList(slug)
+    if (was !== this.badge(slug, id)) { this.pushList(slug); if (was === 'work' || this.badge(slug, id) === 'work') this.d.onCost?.(slug) } // a thread that stopped can be a room that needs the owner
   }
 
   private push(slug: string, id: string): void {

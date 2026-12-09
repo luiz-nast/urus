@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
+import { SessionsStore } from '../src/renderer/sessions/store'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { askDetail, emptyChat, reduce, toolSummary, type ChatEvent, type ChatState } from '../src/shared/chat'
+import { askDetail, emptyChat, limitText, reduce, stopOf, toolSummary, type ChatEvent, type ChatState } from '../src/shared/chat'
 
 // Fixtures follow the shapes in sdk.d.ts (SDKSystemMessage init, SDKPartialAssistantMessage, SDKAssistantMessage, SDKUserMessage, SDKResultSuccess/Error).
 const sdk = (m: Record<string, unknown>): ChatEvent => ({ t: 'sdk', m: { uuid: 'u', session_id: 's', parent_tool_use_id: null, ...m } as unknown as SDKMessage })
@@ -67,9 +68,9 @@ test('result: cost is the latest cumulative total (not summed), turns and time a
 
 test('error results say why; Stop is reported as stopped by you', () => {
   const budget = run([{ t: 'user', text: 'a' }, result({ subtype: 'error_max_budget_usd', is_error: true })])
-  expect(budget.items.at(-1)).toMatchObject({ ok: false, text: 'The budget for this session is used up.' })
+  expect(budget.items.at(-1)).toMatchObject({ ok: false, text: 'O orçamento desta sessão acabou.' })
   const stopped = run([{ t: 'user', text: 'a' }, { t: 'stopping' }, result({ subtype: 'error_during_execution', is_error: true })])
-  expect(stopped.items.at(-1)).toMatchObject({ ok: false, text: 'Stopped by you.' })
+  expect(stopped.items.at(-1)).toMatchObject({ ok: false, text: 'Parado por você.' })
   expect(stopped.stopping).toBe(false)
 })
 
@@ -77,13 +78,13 @@ test('a sign-in failure shows the clear hint instead of the raw text', () => {
   const s = run([{ t: 'user', text: 'a' }, assistant([{ type: 'text', text: 'Not logged in' }], { error: 'authentication_failed' })])
   expect(s.items.some((i) => i.k === 'text')).toBe(false)
   expect(s.items.at(-1)).toMatchObject({ k: 'notice', level: 'error' })
-  expect((s.items.at(-1) as { text: string }).text).toContain('Sign in with `claude` in a terminal, or add an API key in Settings.')
+  expect((s.items.at(-1) as { text: string }).text).toContain('Rode `claude` num terminal e entre de novo')
 })
 
 test('subagent messages are left to the Agents tab; plan-limit events set the rate note', () => {
   const s = run([assistant([{ type: 'text', text: 'inner' }], { parent_tool_use_id: 'toolu_x' })])
   expect(s.items).toHaveLength(0)
-  expect(run([sdk({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning' } })]).rate).toBe('near the plan limit')
+  expect(run([sdk({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning' } })]).rate).toBe('perto do limite do plano')
   expect(run([sdk({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })]).rate).toBe('')
 })
 
@@ -106,6 +107,39 @@ test('summaries and ask details', () => {
 
 test('a rejected plan limit is explained, with its window and reset time', () => {
   const s = run([{ t: 'user', text: 'a' }, sdk({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1900000000 } }), assistant([{ type: 'text', text: 'x' }], { error: 'rate_limit' })])
-  expect(s.rate).toMatch(/^plan limit reached \(five hour\), resets /)
-  expect((s.items.at(-1) as { text: string }).text).toContain("plan limit is reached")
+  expect(s.rate).toBe('limite das 5 horas atingido')
+  expect(s.resetsAt).toBe(1900000000 * 1000)
+  expect((s.items.at(-1) as { text: string }).text).toMatch(/^Sua conta do Claude bateu no limite das 5 horas\. Volta .*:\d\d\./)
+})
+
+test('a brain that hit the weekly limit stops with the return time and waits on its own', () => {
+  const at = Date.parse('2026-12-10T07:00:00Z')
+  const s = run([{ t: 'user', text: 'a' }, sdk({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt: at / 1000 } }), assistant([], { error: 'rate_limit' }), result({ subtype: 'error_during_execution', is_error: true })])
+  const stop = stopOf(s)
+  expect(stop).toMatchObject({ why: 'limit', resetsAt: at })
+  expect(stop!.text).toMatch(/^Sua conta do Claude bateu no limite da semana\. Volta .*\. A sala espera e continua sozinha quando der\.$/)
+  expect(limitText('da semana', 0)).toBe('Sua conta do Claude bateu no limite da semana.')
+})
+
+test('store.limitUntil and limitName come from a brain thread stopped by a limit', () => {
+  const at = Date.now() + 3_600_000
+  const state = run([{ t: 'user', text: 'a' }, sdk({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt: at / 1000 } }), assistant([], { error: 'rate_limit' }), result({ subtype: 'error_during_execution', is_error: true })])
+  const store = new SessionsStore({} as never, 'p', {} as never)
+  expect(store.limitUntil()).toBe(0)
+  store.threads.set('s1', { id: 's1', state } as never)
+  expect(store.limitUntil()).toBe(at)
+  expect(store.limitName()).toBe('da semana')
+})
+
+test('stopOf: running or no failure after the last word is not a stop; login and other errors are told in pt-BR', () => {
+  expect(stopOf(run([{ t: 'user', text: 'a' }]))).toBeNull()
+  expect(stopOf(run([{ t: 'user', text: 'a' }, { t: 'running', on: true }, assistant([{ type: 'text', text: 'x' }])]))).toBeNull() // still replying
+  expect(stopOf(run([{ t: 'user', text: 'a' }, assistant([{ type: 'text', text: 'Not logged in' }], { error: 'authentication_failed' }), result({ is_error: true })]))).toMatchObject({ why: 'login' })
+  expect(stopOf(run([{ t: 'user', text: 'a' }, result({ subtype: 'error_during_execution', is_error: true })]))?.text).toBe('O cérebro parou: Parou por um erro.')
+  // a brain that only talked about login or rate limits stopped for no such cause
+  const talked = (text: string) => stopOf(run([{ t: 'user', text: 'a' }, assistant([{ type: 'text', text }]), result({})]))
+  expect(talked('Você prefere o login com Google via OAuth ou NextAuth?')).toMatchObject({ why: 'other' })
+  expect(talked('Add rate limits to the public API: bateu no limite do plano?')).toMatchObject({ why: 'other' })
+  // an old failure before the owner's retry is not today's stop
+  expect(stopOf(run([{ t: 'user', text: 'a' }, result({ subtype: 'error_during_execution', is_error: true }), { t: 'user', text: 'de novo' }, result({})]))?.text).toBe('O cérebro parou sem escrever o plano.')
 })

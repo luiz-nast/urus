@@ -26,6 +26,7 @@ export interface SnapInput {
   demo: DemoLive | null // test-only, see demo.ts
   chatSpent?: number // dollars of chats today (Ask and task brains)
   usage?: PlanUsage | null
+  stops?: Record<string, string> // pt-BR line of each brain that stopped without a plan, by task id
   now?: number
 }
 
@@ -34,7 +35,7 @@ export function buildSnap(i: SnapInput): BoardSnap {
   const cards = d ? withDemo(i.board.cards, d) : i.board.cards
   const asks = d ? [...i.asks, ...d.asks] : i.asks
   const b = { tasks: i.board.tasks, cards, molds: i.board.molds }
-  const { views, needs } = buildViews(b, asks, { worktreeReady: (t) => !!t.worktree && (i.worktreeReady(t.id) || !!d?.worktrees.includes(t.id)) })
+  const { views, needs } = buildViews(b, asks, { worktreeReady: (t) => !!t.worktree && (i.worktreeReady(t.id) || !!d?.worktrees.includes(t.id)) }, i.stops)
   return {
     tasks: i.board.tasks, loop: loopNumbers(b), cards, molds: i.board.molds, suggestions: i.board.suggestions, asks, corrupt: i.corrupt,
     running: d?.running ?? i.running, queued: i.queued, cardCap: i.cardCap, parallel: i.parallel, reviewer: i.reviewer, autonomy: i.autonomy,
