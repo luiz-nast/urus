@@ -273,6 +273,7 @@ ${prompt}` : prompt
         if (!r.ok) failed = r
       }
       if (failed) fails++
+      if (failed && left() <= 0) { await this.diff(id, o.cwd); return this.ev(id, { t: 'fail', reason: TIMEOUT }) } // past the limit a red check is a request to resolve, not a Review
       if (failed && round < MAX_FIX_ROUNDS && left() > 0) {
         // a new process that knows only this run's own prompt (card, owner's note, reasons) and the error summary, not the old conversation
         prompt = `${o.retryBase.split(EXPLAIN_ASK).join('').trimEnd()}

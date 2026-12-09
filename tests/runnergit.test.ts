@@ -10,7 +10,7 @@ import { RepoGit, git } from '../src/main/board/git'
 import { TaskLifecycle } from '../src/main/board/lifecycle'
 import { runCheck } from '../src/main/board/checkrun'
 import { addCard, approve, sendBack, type Board } from '../src/shared/board'
-import { createTask, checkFailed } from '../src/shared/tasks'
+import { createTask, checkFailed, TIMEOUT } from '../src/shared/tasks'
 
 vi.setConfig({ testTimeout: 90_000 })
 
@@ -143,7 +143,7 @@ test('time spent waiting for the owner does not count toward the limit', async (
   expect(h.svc.board.cards[0].status).toBe('review')
 })
 
-test('past the 20 minute limit a red check is not retried: the card goes to Review marked check failed', async () => {
+test('past the 20 minute limit a red check is not retried: the card fails with Tempo limite (Precisa de você)', async () => {
   let t = 0
   // the fake clock jumps past the limit while the first worker runs
   const h2 = await setup({ 'C-1': [() => { t = 21 * 60_000 }, result()] }, { now: () => t, limitMs: 20 * 60_000 })
@@ -151,7 +151,7 @@ test('past the 20 minute limit a red check is not retried: the card goes to Revi
   h2.runner.kick()
   await h2.idle()
   expect(h2.calls).toHaveLength(1)
-  expect(checkFailed(h2.svc.board.cards[0])).toBe(true)
+  expect(h2.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: TIMEOUT })
 })
 
 test('a worker that never ends is stopped at the limit and the card fails with Tempo limite', async () => {
