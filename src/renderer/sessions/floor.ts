@@ -11,7 +11,7 @@ import { STAGE_LABEL } from '../../shared/tasks'
 export type FloorVariant = 'band' | 'mini' | 'strip'
 
 const SKY = '<svg class="sky" viewBox="0 0 1400 84" preserveAspectRatio="none" aria-hidden="true"><path d="M0 84V60h60V44h40v22h50V52h70v14h60V38h40v28h80V56h60v10h90V46h50v20h70V58h60V40h40v26h80V54h60v12h70V48h50v36h40V62h60V44h30v22h80V52h60v14h70V40h50v44z"/></svg>'
-const IDLE: Record<Desk['agent'], string> = { brain: 'Idle', builder: 'Free desk', reviewer: 'Idle', scout: 'Idle' }
+const IDLE: Record<Desk['agent'], string> = { brain: 'Parado', builder: 'Mesa livre', reviewer: 'Parado', scout: 'Parado' }
 
 const aria = (d: Desk, line: string) => `${d.name}: ${line}`
 const lineOf = (d: Desk, last: string): string => d.line || (d.agent === 'scout' && last ? last : IDLE[d.agent])
@@ -20,8 +20,8 @@ const lineOf = (d: Desk, last: string): string => d.line || (d.agent === 'scout'
 export function deskTile(d: Desk, o: { last?: string; now?: number; keyed?: boolean } = {}): string {
   const line = lineOf(d, o.last ?? '')
   const wait = d.state === 'waiting'
-  const board = d.board.length ? `<div class="wbs" aria-label="The brain's board"><b>The brain's board</b>${d.board.map((b) => `<span data-k="${b.kind}">${esc(b.text)}</span>`).join('')}</div>` : ''
-  const stks = d.stickies.length ? `<div class="stks" aria-label="Steps">${d.stickies.map((s) => `<i class="${s === 'done' ? 'd' : s === 'cur' ? 'c' : ''}"></i>`).join('')}</div>` : ''
+  const board = d.board.length ? `<div class="wbs" aria-label="O quadro do cérebro"><b>O quadro do cérebro</b>${d.board.map((b) => `<span data-k="${b.kind}">${esc(b.text)}</span>`).join('')}</div>` : ''
+  const stks = d.stickies.length ? `<div class="stks" aria-label="Fatias">${d.stickies.map((s) => `<i class="${s === 'done' ? 'd' : s === 'cur' ? 'c' : ''}"></i>`).join('')}</div>` : ''
   const tm = d.since ? `<span class="tm"><span data-since="${d.since}">${mmss((o.now ?? Date.now()) - d.since)}</span></span>` : ''
   return `<div class="fl-bk" data-a="${d.agent}" data-s="${d.state}" data-desk="${esc(d.key)}" data-task="${esc(d.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(d, line))}">
     <div class="st">${board}${av(d.agent, d.state, 56, { label: false })}${lamp(42)}<span class="tbl"></span>${stks}<span class="mug"></span></div>
@@ -42,18 +42,18 @@ function strip(desks: Desk[], task: string, need: number, last: string, now: num
   const home = !real && idle ? desks.find((d) => d.agent === idle.agent) : undefined
   const mine: Desk | undefined = real ?? (home && idle ? { ...home, taskId: task, state: idle.waiting ? 'waiting' : 'idle', line: idle.line, since: idle.since, stickies: [], cost: 0, board: [] } : undefined)
   const line = mine ? lineOf(mine, last) : ''
-  const dots = mine?.stickies.length ? `<span class="fl-stk" role="img" aria-label="Steps">${mine.stickies.map((s) => `<i class="${s === 'done' ? 'd' : s === 'cur' ? 'c' : ''}"></i>`).join('')}</span>` : ''
+  const dots = mine?.stickies.length ? `<span class="fl-stk" role="img" aria-label="Fatias">${mine.stickies.map((s) => `<i class="${s === 'done' ? 'd' : s === 'cur' ? 'c' : ''}"></i>`).join('')}</span>` : ''
   const cast = desks.filter((d) => d.key !== mine?.key).map((d) => `<span class="fl-sm" data-a="${d.agent}" data-s="${d.state}" data-desk="${esc(d.key)}" data-task="${esc(d.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(d, lineOf(d, last)))}">${av(d.agent, d.state, 28, { label: false })}</span>`).join('')
-  return `<div class="fl-strip" role="group" aria-label="The studio">${mine ? `<div class="fl-me" data-a="${mine.agent}" data-s="${mine.state}" data-desk="${esc(mine.key)}" data-task="${esc(mine.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(mine, line))}">${av(mine.agent, mine.state, 44, { label: false })}<div class="col"><span class="mt"><span class="nm">${esc(mine.name)}</span>${mine.since ? `<span class="tm" data-since="${mine.since}">${mmss(now - mine.since)}</span>` : ''}</span><span class="lb${mine.state === 'waiting' ? ' w' : ''}">${esc(line)}</span></div></div>` : '<span class="fl-none">Nobody is working on this task</span>'}${dots}<span class="fl-cast" aria-label="The rest of the studio">${cast}</span>${need ? `<button type="button" class="k-btn sm ow" data-fl="wall">${sicon('wall', 14)}${need} need${need === 1 ? 's' : ''} you${kbd('w')}</button>` : ''}</div>`
+  return `<div class="fl-strip" role="group" aria-label="O estúdio">${mine ? `<div class="fl-me" data-a="${mine.agent}" data-s="${mine.state}" data-desk="${esc(mine.key)}" data-task="${esc(mine.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(mine, line))}">${av(mine.agent, mine.state, 44, { label: false })}<div class="col"><span class="mt"><span class="nm">${esc(mine.name)}</span>${mine.since ? `<span class="tm" data-since="${mine.since}">${mmss(now - mine.since)}</span>` : ''}</span><span class="lb${mine.state === 'waiting' ? ' w' : ''}">${esc(line)}</span></div></div>` : '<span class="fl-none">Ninguém está trabalhando nesta sala</span>'}${dots}<span class="fl-cast" aria-label="O resto do estúdio">${cast}</span>${need ? `<button type="button" class="k-btn sm ow" data-fl="wall">${sicon('wall', 14)}${need} ${need === 1 ? 'precisa' : 'precisam'} de você${kbd('w')}</button>` : ''}</div>`
 }
 
-/** Pure markup of the floor. `last`: the line of the idle scout ("Last chat 12 min ago"). */
+/** Pure markup of the floor. `last`: the line of the idle scout ("Última conversa há 12 min"). */
 export function floorHTML(desks: Desk[], v: FloorVariant, o: { task?: string; need?: number; last?: string; now?: number; idle?: Idle } = {}): string {
   const now = o.now ?? Date.now()
   const last = o.last ?? ''
   if (v === 'strip') return strip(desks, o.task ?? '', o.need ?? 0, last, now, o.idle)
-  if (v === 'mini') return `<div class="fl-band mini" role="group" aria-label="The studio">${desks.map((d) => miniDesk(d, last, now)).join('')}</div>`
-  return `<div class="fl-band" role="group" aria-label="The studio">${SKY}${desks.map((d) => deskTile(d, { last, now })).join('')}</div>`
+  if (v === 'mini') return `<div class="fl-band mini" role="group" aria-label="O estúdio">${desks.map((d) => miniDesk(d, last, now)).join('')}</div>`
+  return `<div class="fl-band" role="group" aria-label="O estúdio">${SKY}${desks.map((d) => deskTile(d, { last, now })).join('')}</div>`
 }
 
 export interface FloorHandle {
@@ -70,7 +70,7 @@ export function mountFloor(el: HTMLElement, ctx: Ctx, o: { onWall(): void }): Fl
   let sig = ''
   const lastChat = (): string => {
     const r = ctx.store.askRows()[0]
-    return r ? `Last chat ${ago(r.modified)}` : ''
+    return r ? `Última conversa ${ago(r.modified)}` : ''
   }
   function idleOf(): Idle | undefined {
     const v = task ? ctx.store.view(task) : undefined

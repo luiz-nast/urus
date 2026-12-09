@@ -10,8 +10,8 @@ const norm = (s: string): string => s.toLowerCase().replace(/^\s*-\s+/, '').repl
 const isHead = (t: string): boolean => /^#{1,6}\s/.test(t)
 
 function lineHTML(l: MdLine, i: number): string {
-  const from = l.learned ? (l.taskId ? `<button type="button" class="k-btn sm sx-mm-from" tabindex="-1" data-task="${esc(l.taskId)}" aria-label="Open ${esc(l.taskId)}, where this line came from">${ic('branch', 14)}From ${esc(l.taskId)}</button>` : '<span class="sx-mm-from dim">Learned</span>') : ''
-  const label = `Line ${l.n}${l.learned ? `, learned${l.taskId ? ` from ${l.taskId}` : ''}` : ''}: ${l.text.trim() || 'blank'}`
+  const from = l.learned ? (l.taskId ? `<button type="button" class="k-btn sm sx-mm-from" tabindex="-1" data-task="${esc(l.taskId)}" aria-label="Abrir ${esc(l.taskId)}, de onde veio esta linha">${ic('branch', 14)}De ${esc(l.taskId)}</button>` : '<span class="sx-mm-from dim">Aprendida</span>') : ''
+  const label = `Linha ${l.n}${l.learned ? `, aprendida${l.taskId ? ` de ${l.taskId}` : ''}` : ''}: ${l.text.trim() || 'vazia'}`
   return `<li class="sx-mm-ln${l.learned ? ' learned' : ''}${isHead(l.text) ? ' head' : ''}" data-fk="l${l.n}" data-l="${l.n}"${l.taskId ? ` data-task="${esc(l.taskId)}"` : ''} tabindex="${i === 0 ? 0 : -1}" aria-label="${esc(label)}"><span class="n" aria-hidden="true">${l.n}</span><span class="tx">${l.text ? esc(l.text) : '&nbsp;'}</span>${from}</li>`
 }
 
@@ -28,16 +28,16 @@ export function mountMemory(ctx: Ctx): ScreenHandle {
     const md = store.snap?.claudeMd
     if (!md) return
     const top = sugs()[0]
-    const preview = top ? `<li class="sx-mm-prev" aria-label="Preview of the first suggestion at line ${md.landsAt}"><span class="n" aria-hidden="true">+</span><span class="tx">${esc(`- ${top.line}`)}</span><span class="k-chip">Preview, line ${md.landsAt}</span></li>` : ''
+    const preview = top ? `<li class="sx-mm-prev" aria-label="Prévia da primeira sugestão na linha ${md.landsAt}"><span class="n" aria-hidden="true">+</span><span class="tx">${esc(`- ${top.line}`)}</span><span class="k-chip">Prévia, linha ${md.landsAt}</span></li>` : ''
     const learned = md.lines.filter((l) => l.learned).length
-    const head = `<header class="sx-mm-head"><h2>CLAUDE.md</h2>${md.exists ? `<span class="k-chip mono">${plural(md.lines.length, 'line')}${md.truncated ? ' shown' : ''}</span><span class="k-chip ok">${learned} learned</span><button type="button" class="k-btn sm ghost" data-fk="edit" data-edit>Open in the editor</button>` : ''}</header>`
+    const head = `<header class="sx-mm-head"><h2>CLAUDE.md</h2>${md.exists ? `<span class="k-chip mono">${plural(md.lines.length, 'linha')}${md.truncated ? ' mostradas' : ''}</span><span class="k-chip ok">${learned} aprendida${learned === 1 ? '' : 's'}</span><button type="button" class="k-btn sm ghost" data-fk="edit" data-edit>Abrir no editor</button>` : ''}</header>`
     let body: string
     if (!md.exists) {
-      body = `<div class="sx-mm-none"><h3>No CLAUDE.md yet</h3><p>This project has no CLAUDE.md. Accepting a suggestion creates the file with a "Learned in Urus" section.</p>${preview ? `<ol class="sx-mm-lines" aria-label="What the file would start with">${preview}</ol>` : ''}</div>`
+      body = `<div class="sx-mm-none"><h3>Ainda sem CLAUDE.md</h3><p>Este projeto não tem CLAUDE.md. Aceitar uma sugestão cria o arquivo com uma seção "Learned in Urus".</p>${preview ? `<ol class="sx-mm-lines" aria-label="Como o arquivo começaria">${preview}</ol>` : ''}</div>`
     } else {
       const at = md.landsAt <= md.lines.length ? md.landsAt : 0
       const items = md.lines.map((l, i) => (l.n === at ? preview : '') + lineHTML(l, i)).join('') + (at ? '' : preview)
-      body = `<ol class="sx-mm-lines" aria-label="Lines of CLAUDE.md">${items}</ol>${md.truncated ? `<p class="sx-mm-trunc" role="note">Showing the first ${md.lines.length} lines. Open the editor to read the rest.</p>` : ''}`
+      body = `<ol class="sx-mm-lines" aria-label="Linhas do CLAUDE.md">${items}</ol>${md.truncated ? `<p class="sx-mm-trunc" role="note">Mostrando as primeiras ${md.lines.length} linhas. Abra o editor para ler o resto.</p>` : ''}`
     }
     renderKeep(doc, head + body)
   }
@@ -51,14 +51,14 @@ export function mountMemory(ctx: Ctx): ScreenHandle {
     const sg = list.map((x, i) => {
       const dup = learned.find((l) => norm(l.text) === norm(x.line))
       return `<li class="sx-mm-sg" data-sug="${esc(x.id)}"><p class="ln">${esc(x.line)}</p>
-        <p class="mt">${x.taskId ? `<button type="button" class="sx-link" data-fk="from${esc(x.id)}" data-task="${esc(x.taskId)}">From ${esc(x.taskId)}</button>, ` : ''}${esc(ago(x.at))}.</p>
-        <p class="mt${dup ? ' dup' : ''}">${dup ? `Already covered by line ${dup.n}, so adding it would repeat it.` : `If you add it now, it lands as line ${s.claudeMd.landsAt}.`}</p>
-        <div class="sx-row"><button type="button" class="k-btn sm${i === first ? ' pri' : ' ow'}" data-fk="add${esc(x.id)}" data-add="${esc(x.id)}">Add${i === first ? kbd('a') : ''}</button><button type="button" class="k-btn sm ghost" data-fk="drop${esc(x.id)}" data-drop="${esc(x.id)}">Drop${i === first ? kbd('d') : ''}</button></div></li>`
+        <p class="mt">${x.taskId ? `<button type="button" class="sx-link" data-fk="from${esc(x.id)}" data-task="${esc(x.taskId)}">De ${esc(x.taskId)}</button>, ` : ''}${esc(ago(x.at))}.</p>
+        <p class="mt${dup ? ' dup' : ''}">${dup ? `Já coberta pela linha ${dup.n}; adicionar repetiria.` : `Se você adicionar agora, entra como linha ${s.claudeMd.landsAt}.`}</p>
+        <div class="sx-row"><button type="button" class="k-btn sm${i === first ? ' pri' : ' ow'}" data-fk="add${esc(x.id)}" data-add="${esc(x.id)}">Adicionar${i === first ? kbd('a') : ''}</button><button type="button" class="k-btn sm ghost" data-fk="drop${esc(x.id)}" data-drop="${esc(x.id)}">Descartar${i === first ? kbd('d') : ''}</button></div></li>`
     }).join('')
-    renderKeep(side, `<section class="sx-card" aria-labelledby="sx-mm-h-loop"><h2 id="sx-mm-h-loop">${ic('loop', 16)}The loop in numbers</h2>${loopHTML(s.loop)}</section>
+    renderKeep(side, `<section class="sx-card" aria-labelledby="sx-mm-h-loop"><h2 id="sx-mm-h-loop">${ic('loop', 16)}O ciclo em números</h2>${loopHTML(s.loop)}</section>
       <section class="sx-card sx-mm-queue${list.length ? ' warm' : ''}" aria-labelledby="sx-mm-h-q">
-        <h2 id="sx-mm-h-q">${ic('note', 16)}Pending suggestions${list.length ? `<span class="k-chip need" aria-label="${plural(list.length, 'suggestion')}">${list.length}</span>` : ''}</h2>
-        ${list.length ? `<ul class="sx-mm-sgs">${sg}</ul>` : '<p class="sx-mm-empty">No suggestions. They show up after you send something back.</p>'}
+        <h2 id="sx-mm-h-q">${ic('note', 16)}Sugestões pendentes${list.length ? `<span class="k-chip need" aria-label="${plural(list.length, 'sugestão', 'sugestões')}">${list.length}</span>` : ''}</h2>
+        ${list.length ? `<ul class="sx-mm-sgs">${sg}</ul>` : '<p class="sx-mm-empty">Nenhuma sugestão. Elas aparecem depois que você devolve algo.</p>'}
       </section>`)
   }
 
@@ -99,7 +99,7 @@ export function mountMemory(ctx: Ctx): ScreenHandle {
       const a = document.activeElement as HTMLElement | null
       if (e.key === 'a' || e.key === 'd') { // only on the suggestion that has focus: a stray key must not write CLAUDE.md. Elsewhere it moves focus to the filled one.
         const sug = a?.closest<HTMLElement>('[data-sug]')
-        if (!sug) { const first = side.querySelector<HTMLElement>('[data-add].pri') ?? adds()[0]; if (!first) return false; first.focus(); ctx.say('Press Enter to add this suggestion to CLAUDE.md.'); return true }
+        if (!sug) { const first = side.querySelector<HTMLElement>('[data-add].pri') ?? adds()[0]; if (!first) return false; first.focus(); ctx.say('Aperte Enter para adicionar esta sugestão ao CLAUDE.md.'); return true }
         void decide(sug.dataset.sug!, e.key === 'a')
         return true
       }

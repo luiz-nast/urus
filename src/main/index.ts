@@ -477,8 +477,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const claudeIpc = <T>(ch: string, fn: (slug: string, id: string, ...a: unknown[]) => Promise<T> | T, needId = true) =>
     ipcMain.handle(ch, async (e, slug: unknown, id: unknown, ...a: unknown[]) => {
       const s = stateOf(e)
-      if (!s?.project || !validSlug(slug) || s.project.slug !== slug) return { kind: 'error', message: 'Sessions are only available inside their project window' }
-      if (needId && (typeof id !== 'string' || !UUID.test(id))) return { kind: 'error', message: 'Invalid session' }
+      if (!s?.project || !validSlug(slug) || s.project.slug !== slug) return { kind: 'error', message: 'As sessões só existem dentro da janela do projeto' }
+      if (needId && (typeof id !== 'string' || !UUID.test(id))) return { kind: 'error', message: 'Sessão inválida' }
       try { return { kind: 'ok', value: await fn(slug, id as string, ...a) } } catch (err) { return { kind: 'error', message: msg(err) } }
     })
   claudeIpc('claudeList', (slug) => claude.list(slug), false)
@@ -527,13 +527,13 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const boardIpc = <T>(ch: string, fn: (slug: string, ...a: unknown[]) => Promise<T> | T) =>
     ipcMain.handle(ch, async (e, slug: unknown, ...a: unknown[]) => {
       const s = stateOf(e)
-      if (!s?.project || !validSlug(slug) || s.project.slug !== slug) return { kind: 'error', message: 'The board is only available inside its project window' }
+      if (!s?.project || !validSlug(slug) || s.project.slug !== slug) return { kind: 'error', message: 'O quadro só existe dentro da janela do projeto' }
       try { return { kind: 'ok', value: await fn(slug, ...a) } } catch (err) { return { kind: 'error', message: msg(err) } }
     })
   const CARD_ID = /^C-\d+$/
-  const cardId = (v: unknown): string => { if (typeof v !== 'string' || !CARD_ID.test(v)) throw new Error('Invalid card'); return v }
-  const taskId = (v: unknown): string => { if (typeof v !== 'string' || !/^T-\d+$/.test(v)) throw new Error('Invalid task'); return v }
-  const suggestionId = (v: unknown): string => { if (typeof v !== 'string' || !/^S-\d+$/.test(v)) throw new Error('Invalid suggestion'); return v }
+  const cardId = (v: unknown): string => { if (typeof v !== 'string' || !CARD_ID.test(v)) throw new Error('Fatia inválida'); return v }
+  const taskId = (v: unknown): string => { if (typeof v !== 'string' || !/^T-\d+$/.test(v)) throw new Error('Sala inválida'); return v }
+  const suggestionId = (v: unknown): string => { if (typeof v !== 'string' || !/^S-\d+$/.test(v)) throw new Error('Sugestão inválida'); return v }
   // a photo of a room, read from its worktree; the file name must be one Urus wrote (see SHOT_FILE)
   boardIpc('shotGet', async (slug, task, file) => {
     if (typeof file !== 'string' || !SHOT_FILE.test(file)) return null
@@ -570,19 +570,19 @@ if (!app.requestSingleInstanceLock({ paths })) {
     switch (a.a) {
       case 'approve': {
         const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
-        if (ids.length === 0) throw new Error('Pick at least one card')
+        if (ids.length === 0) throw new Error('Escolha ao menos uma fatia')
         svc.mutate((b) => approve(b, ids))
         const next = nextCard(svc.board.cards)?.id ?? ids[0] // read before kick(): the runner takes it at once
         const busy = run.running !== null
         await kick()
-        return `Plan approved. ${ids.length} card${ids.length === 1 ? ' is' : 's are'} Ready, ${next} starts ${busy ? 'next' : 'now'}.`
+        return `Plano aprovado. ${ids.length} ${ids.length === 1 ? 'fatia pronta' : 'fatias prontas'}, ${next} começa ${busy ? 'em seguida' : 'agora'}.`
       }
-      case 'discard': { const n = svc.mutate((b) => discardPlan(b, a.task === undefined ? undefined : taskId(a.task))); return `Plan discarded. ${n} card${n === 1 ? '' : 's'} removed.` }
-      case 'accept': { const id = cardId(a.id); await lifeOf(slug).acceptStep(id); return `${id} is Done and committed.` }
+      case 'discard': { const n = svc.mutate((b) => discardPlan(b, a.task === undefined ? undefined : taskId(a.task))); return `Plano descartado. ${n} ${n === 1 ? 'fatia removida' : 'fatias removidas'}.` }
+      case 'accept': { const id = cardId(a.id); await lifeOf(slug).acceptStep(id); return `${id} está pronta e commitada.` }
       case 'sendback': {
         const id = cardId(a.id)
-        if (typeof a.note !== 'string') throw new Error('Tell the agent what to change')
-        if (a.learn !== undefined && typeof a.learn !== 'string') throw new Error('Invalid request')
+        if (typeof a.note !== 'string') throw new Error('Diga ao agente o que mudar')
+        if (a.learn !== undefined && typeof a.learn !== 'string') throw new Error('Pedido inválido')
         const picked = Array.isArray(a.findings) ? a.findings.filter((n): n is number => typeof n === 'number') : []
         const fixes = findingLines(findCard(svc.board, id).findings, picked)
         const note = ((a.note as string).trim() + (fixes ? `\n\nReviewer findings to fix:\n${fixes}` : '')).slice(0, 2000)
@@ -591,78 +591,78 @@ if (!app.requestSingleInstanceLock({ paths })) {
         await kick()
         // the line for CLAUDE.md: the owner's own (written now), none, or one the brain offers later in Memory
         if (typeof a.learn === 'string' && a.learn.trim()) {
-          try { helpersOf(slug).learnNow(id, a.learn.trim().replace(/\s+/g, ' ')); statics.delete(slug) } catch { return `${id} went back to Doing with your note, but the CLAUDE.md line was not saved.` } // the step already went back: do not report a failure
+          try { helpersOf(slug).learnNow(id, a.learn.trim().replace(/\s+/g, ' ')); statics.delete(slug) } catch { return `${id} voltou ao builder com sua nota, mas a linha do CLAUDE.md não foi salva.` } // the step already went back: do not report a failure
         } else if (a.learn === undefined) void loadSdk().then(() => helpersOf(slug).learn(id, reason)).catch(() => {})
-        return `${id} went back to Doing with your note.`
+        return `${id} voltou ao builder com sua nota.`
       }
       case 'learnDraft': {
         const id = cardId(a.id)
-        if (typeof a.note !== 'string') throw new Error('Invalid request')
+        if (typeof a.note !== 'string') throw new Error('Pedido inválido')
         await loadSdk()
         return helpersOf(slug).draftLine(id, (a.note as string).slice(0, 600))
       }
       case 'dismissFinding': {
         const id = cardId(a.id)
-        if (!Number.isInteger(a.i) || typeof a.on !== 'boolean') throw new Error('Invalid request')
+        if (!Number.isInteger(a.i) || typeof a.on !== 'boolean') throw new Error('Pedido inválido')
         const i = a.i as number
         const on = a.on
-        svc.mutate((b) => { const f = findCard(b, id).findings[i]; if (!f) throw new Error('That finding is gone'); if (on) f.dismissed = true; else delete f.dismissed })
-        return on ? 'Marked as not a problem.' : 'Back on the list.'
+        svc.mutate((b) => { const f = findCard(b, id).findings[i]; if (!f) throw new Error('Esse achado não existe mais'); if (on) f.dismissed = true; else delete f.dismissed })
+        return on ? 'Marcado como não-problema.' : 'De volta à lista.'
       }
-      case 'retry': { const id = cardId(a.id); svc.mutate((b) => retry(b, id)); await kick(); return `${id} is Ready again and starts next.` }
-      case 'stop': { const id = cardId(a.id); if (!(await run.stop(id))) throw new Error(`${id} is not running`); return `Stopping ${id}.` }
+      case 'retry': { const id = cardId(a.id); svc.mutate((b) => retry(b, id)); await kick(); return `${id} está pronta de novo e começa em seguida.` }
+      case 'stop': { const id = cardId(a.id); if (!(await run.stop(id))) throw new Error(`${id} não está rodando`); return `Parando ${id}.` }
       case 'task': {
-        if (!TASK_MODES.includes(a.mode as TaskMode) || typeof a.title !== 'string' || typeof a.brief !== 'string') throw new Error('Invalid request')
-        if (a.check !== undefined && typeof a.check !== 'string') throw new Error('Invalid request')
+        if (!TASK_MODES.includes(a.mode as TaskMode) || typeof a.title !== 'string' || typeof a.brief !== 'string') throw new Error('Pedido inválido')
+        if (a.check !== undefined && typeof a.check !== 'string') throw new Error('Pedido inválido')
         const mode = a.mode as TaskMode
         const given = a.check as string | undefined // given, even empty, is the owner's word; only a missing one falls back to the project's default
         const check = mode === 'quick' ? (given !== undefined ? given.trim().slice(0, 300) : projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : '') : ''
         const t = svc.mutate((b) => createTask(b, { title: a.title!.slice(0, 120), brief: (a.brief as string).slice(0, 4000), mode, check }))
-        if (mode === 'quick') { await kick(); return `${t.id} created.` }
+        if (mode === 'quick') { await kick(); return `${t.id} criada.` }
         // plan and interview: the task gets its own brain thread, whose card_create calls attach to it (see boardServer)
         const sid = claude.create(slug)
         svc.mutate((b) => { setSession(b, t.id, sid) })
-        try { await claude.send(slug, sid, brainOpening(t)) } catch (e) { return `${t.id} created, but the brain did not start: ${msg(e)}` }
+        try { await claude.send(slug, sid, brainOpening(t)) } catch (e) { return `${t.id} criada, mas o cérebro não começou: ${msg(e)}` }
         if (mode === 'plan') openRoom(t.id, sid)
-        return `${t.id} created.`
+        return `${t.id} criada.`
       }
       case 'answer': {
         const id = taskId(a.task)
-        if (typeof a.text !== 'string') throw new Error('Write an answer or pick one')
+        if (typeof a.text !== 'string') throw new Error('Escreva uma resposta ou escolha uma')
         const t = findTask(svc.board, id)
-        if (!t.ask || !t.sessionId) throw new Error(`${id} asks nothing right now`)
+        if (!t.ask || !t.sessionId) throw new Error(`${id} não pergunta nada agora`)
         const text = (a.text as string).trim().slice(0, 1000)
-        if (!text) throw new Error('Write an answer or pick one')
+        if (!text) throw new Error('Escreva uma resposta ou escolha uma')
         await claude.send(slug, t.sessionId, t.deep ? `${text}
 (I want more questions: keep asking one at a time until you understand what I want.)` : text, { interrupt: true }) // first: a refusal (the brain is still replying) leaves the question in place
         svc.mutate((b) => answerAsk(b, id, text))
-        return 'Answer sent.'
+        return 'Resposta enviada.'
       }
       case 'startNow': {
         const id = taskId(a.task)
         const t = findTask(svc.board, id)
-        if (!t.ask || !t.sessionId) throw new Error(`${id} asks nothing right now`)
+        if (!t.ask || !t.sessionId) throw new Error(`${id} não pergunta nada agora`)
         await claude.send(slug, t.sessionId, 'Start now: stop asking. For every open point take the answer you recommended, list those with task_update assumptions, then write the plan.', { interrupt: true })
         svc.mutate((b) => startNow(b, id))
         const sid = t.sessionId
         openRoom(id, sid)
-        return 'Started.'
+        return 'Começou.'
       }
-      case 'askMore': { const id = taskId(a.task); svc.mutate((b) => askMore(b, id)); return 'The brain may ask more questions.' }
+      case 'askMore': { const id = taskId(a.task); svc.mutate((b) => askMore(b, id)); return 'O cérebro pode fazer mais perguntas.' }
       case 'approvePlan': {
         const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
         const n = svc.mutate((b) => approvePlan(b, taskId(a.task), ids))
         await kick()
-        return `Plan approved. ${n} step${n === 1 ? '' : 's'} Ready.`
+        return `Plano aprovado. ${n} ${n === 1 ? 'fatia pronta' : 'fatias prontas'}.`
       }
-      case 'setcheck': { const id = cardId(a.id); if (typeof a.command !== 'string') throw new Error('Invalid request'); svc.mutate((b) => setCheck(b, id, a.command as string)); return `Check of ${id} saved.` }
+      case 'setcheck': { const id = cardId(a.id); if (typeof a.command !== 'string') throw new Error('Pedido inválido'); svc.mutate((b) => setCheck(b, id, a.command as string)); return `Check de ${id} salvo.` }
       case 'previewOk': { const id = taskId(a.task); svc.mutate((b) => { approvePreview(b, id, typeof a.command === 'string' ? a.command : '') }); return `${id}: o Urus pode subir o app pra tirar foto.` }
-      case 'park': { const id = taskId(a.task); svc.mutate((b) => parkTask(b, id, a.on === true)); return a.on === true ? `${id} is parked.` : `${id} is back.` }
+      case 'park': { const id = taskId(a.task); svc.mutate((b) => parkTask(b, id, a.on === true)); return a.on === true ? `${id} guardada.` : `${id} voltou.` }
       case 'acceptTask': {
         const id = taskId(a.task)
         const r = await lifeOf(slug).acceptTask(id)
-        if (r.kind === 'conflict') return `${id} stopped on a merge conflict in ${r.files.join(', ') || 'some files'}. Resolve it in your editor, or abort the merge.`
-        return r.warning ?? `${id} is merged.`
+        if (r.kind === 'conflict') return `${id} parou num conflito de mesclagem em ${r.files.join(', ') || 'alguns arquivos'}. Resolva no editor ou cancele a mesclagem.`
+        return r.warning ?? `${id} mesclada.`
       }
       case 'acceptLater': {
         const id = taskId(a.task)
@@ -678,43 +678,43 @@ if (!app.requestSingleInstanceLock({ paths })) {
       case 'acceptUndo': { const id = taskId(a.task); return lifeOf(slug).undoAccept(id) ? `Desfeito. ${id} continua esperando você.` : `${id} já entrou na main.` }
       case 'redo': {
         const id = taskId(a.task)
-        if (typeof a.note !== 'string') throw new Error('Invalid request')
+        if (typeof a.note !== 'string') throw new Error('Pedido inválido')
         lifeOf(slug).undoAccept(id) // a pending accept must not merge the old slices while the new one is worked
         svc.mutate((b) => { redoTask(b, id, a.note as string) })
         await kick()
         return `Virou uma fatia nova de ${id}. A sala voltou a trabalhar.`
       }
-      case 'abortMerge': { const id = taskId(a.task); await lifeOf(slug).abortMerge(id); return `The merge of ${id} was aborted.` }
+      case 'abortMerge': { const id = taskId(a.task); await lifeOf(slug).abortMerge(id); return `A mesclagem de ${id} foi cancelada.` }
       case 'discardTask': {
         const id = taskId(a.task)
         lifeOf(slug).undoAccept(id) // the timer must not hit a removed task
         const sid = findTask(svc.board, id).sessionId
         await lifeOf(slug).discardTask(id, a.keep === true)
         if (sid) { await claude.stop(slug, sid).catch(() => {}); await claude.archive(slug, sid, true) } // its brain thread must not keep working, or show up in Ask
-        return a.keep === true ? `${id} descartada. A branch fica guardada por 7 dias como urus/kept/${id}-<hora>.` : `${id} was discarded.`
+        return a.keep === true ? `${id} descartada. A branch fica guardada por 7 dias como urus/kept/${id}-<hora>.` : `${id} descartada.`
       }
-      case 'initGit': { await gitOf(slug).ensureCommit(); await refreshCommits(slug); return 'The project has its first commit.' }
+      case 'initGit': { await gitOf(slug).ensureCommit(); await refreshCommits(slug); return 'O projeto tem o primeiro commit.' }
       case 'parallel': {
-        if (typeof a.n !== 'number' || !Number.isInteger(a.n) || a.n < 1 || a.n > MAX_PARALLEL) throw new Error(`Parallel tasks: 1 to ${MAX_PARALLEL}`)
+        if (typeof a.n !== 'number' || !Number.isInteger(a.n) || a.n < 1 || a.n > MAX_PARALLEL) throw new Error(`Salas em paralelo: de 1 a ${MAX_PARALLEL}`)
         writeParallel(dirOf(slug), a.n)
         await kick() // more room: a waiting task can start now
-        return `Up to ${a.n} task${a.n === 1 ? '' : 's'} run at once.`
+        return `Até ${a.n} ${a.n === 1 ? 'sala roda' : 'salas rodam'} ao mesmo tempo.`
       }
       case 'settings': {
-        if (a.reviewer !== undefined && !REVIEW_POLICIES.includes(a.reviewer as ReviewPolicy)) throw new Error('Invalid reviewer policy')
-        if (a.autonomy !== undefined && !AUTONOMY.includes(a.autonomy as Autonomy)) throw new Error('Invalid autonomy')
-        if (a.parallel !== undefined && (typeof a.parallel !== 'number' || !Number.isInteger(a.parallel) || a.parallel < 1 || a.parallel > MAX_PARALLEL)) throw new Error(`Parallel tasks: 1 to ${MAX_PARALLEL}`)
+        if (a.reviewer !== undefined && !REVIEW_POLICIES.includes(a.reviewer as ReviewPolicy)) throw new Error('Política de revisor inválida')
+        if (a.autonomy !== undefined && !AUTONOMY.includes(a.autonomy as Autonomy)) throw new Error('Autonomia inválida')
+        if (a.parallel !== undefined && (typeof a.parallel !== 'number' || !Number.isInteger(a.parallel) || a.parallel < 1 || a.parallel > MAX_PARALLEL)) throw new Error(`Salas em paralelo: de 1 a ${MAX_PARALLEL}`)
         const dir = dirOf(slug)
         if (a.reviewer !== undefined) writeReviewer(dir, a.reviewer as ReviewPolicy)
         if (a.autonomy !== undefined) writeAutonomy(dir, a.autonomy as Autonomy)
         if (a.parallel !== undefined) { writeParallel(dir, a.parallel); await kick() }
         pushBoard(slug)
-        return a.autonomy !== undefined && !projects.isTrusted(slug) ? 'Saved, but autonomy stays on Ask until you trust this project.' : 'Settings saved.'
+        return a.autonomy !== undefined && !projects.isTrusted(slug) ? 'Salvo, mas a autonomia fica em Perguntar até você confiar neste projeto.' : 'Configurações salvas.'
       }
-      case 'suggestAccept': { const line = helpersOf(slug).acceptSuggestion(suggestionId(a.id)); statics.delete(slug); return `Added to CLAUDE.md: ${line}` }
-      case 'suggestDrop': { helpersOf(slug).dropSuggestion(suggestionId(a.id)); return 'Suggestion dropped.' }
-      case 'run': { await kick(); return svc.board.cards.some((c) => c.status === 'ready') ? 'Running the Ready cards one at a time.' : 'No card is Ready.' }
-      default: throw new Error('Invalid request')
+      case 'suggestAccept': { const line = helpersOf(slug).acceptSuggestion(suggestionId(a.id)); statics.delete(slug); return `Adicionado ao CLAUDE.md: ${line}` }
+      case 'suggestDrop': { helpersOf(slug).dropSuggestion(suggestionId(a.id)); return 'Sugestão descartada.' }
+      case 'run': { await kick(); return svc.board.cards.some((c) => c.status === 'ready') ? 'Rodando as fatias prontas, uma de cada vez.' : 'Nenhuma fatia está pronta.' }
+      default: throw new Error('Pedido inválido')
     }
   })
   boardIpc('moldsList', (slug) => moldList(slug))
@@ -726,23 +726,23 @@ if (!app.requestSingleInstanceLock({ paths })) {
     return r.name
   })
   boardIpc('moldToggle', (slug, name, on) => {
-    if (!validMoldName(name)) throw new Error('Invalid agent name')
+    if (!validMoldName(name)) throw new Error('Nome de agente inválido')
     const dir = dirOf(slug)
     const off = new Set(readMoldsOff(dir))
     if (on === true) off.delete(name); else off.add(name)
     writeMoldsOff(dir, [...off])
   })
   boardIpc('moldProposal', (slug, name, decision) => {
-    if (!validMoldName(name)) throw new Error('Invalid agent name')
+    if (!validMoldName(name)) throw new Error('Nome de agente inválido')
     const svc = boardOf(slug)
     const p = svc.board.molds.find((m) => m.name === name)
-    if (!p) throw new Error('That proposal is gone')
+    if (!p) throw new Error('Essa proposta não existe mais')
     if (decision === 'approve') {
       const r = saveMold(dirOf(slug), p, true)
       if (!r.ok) throw new Error(r.message)
-    } else if (decision !== 'reject') throw new Error('Invalid request')
+    } else if (decision !== 'reject') throw new Error('Pedido inválido')
     svc.mutate((b) => { b.molds = b.molds.filter((m) => m.name !== name) })
-    return decision === 'approve' ? `${name} is saved in .claude/agents.` : `${name} was rejected.`
+    return decision === 'approve' ? `${name} salvo em .claude/agents.` : `${name} recusado.`
   })
   // Allow once from the home strip: only for a permission ask that is still pending in a live session
   ipcMain.handle('stripAllow', (_e, slug: unknown, askId: unknown) => validSlug(slug) && typeof askId === 'string' && /^ask\d+$/.test(askId) && claude.answer(slug, askId, 'allow'))

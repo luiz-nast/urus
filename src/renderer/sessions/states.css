@@ -37,7 +37,7 @@
 .cf-tries{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
 .cf-tries li{display:flex;align-items:center;gap:12px;min-height:36px;padding:4px 12px;font-size:var(--t-sm)}
 .cf-tries li+li{border-top:1px solid var(--line)}
-.cf-tries li b{flex:none;width:44px}
+.cf-tries li b{flex:none;min-width:76px;white-space:nowrap}
 .cf-tries li .sx-grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);font-family:var(--font-mono)}
 .cf-say{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--r-md);background:var(--s2)}
 .cf-say>div{min-width:0}

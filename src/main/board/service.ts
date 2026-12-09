@@ -31,7 +31,7 @@ export class BoardService extends EventEmitter {
     this.mtime = this.stamp()
     let text: string
     try { text = readFileSync(boardFile(this.dir), 'utf8') } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.corrupt = `board.json cannot be read (${(e as Error).message})`
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.corrupt = `board.json não pôde ser lido (${(e as Error).message})`
       return
     }
     const r = parseBoard(text)
@@ -43,7 +43,7 @@ export class BoardService extends EventEmitter {
 
   mutate<R>(fn: (b: Board) => R, o: { persist?: boolean } = {}): R {
     if (this.stamp() !== this.mtime) { this.corrupt = null; this.load(false); this.emit('change') } // git pull or an editor changed it
-    if (this.corrupt) throw new BoardError(`The board file is damaged: ${this.corrupt}. Fix or remove .urus/board.json; Urus will not write over it.`)
+    if (this.corrupt) throw new BoardError(`O arquivo do quadro está danificado: ${this.corrupt}. Conserte ou apague .urus/board.json; o Urus não vai escrever por cima.`)
     const draft = structuredClone(this.board)
     const r = fn(draft)
     if (o.persist !== false) { saveBoard(this.dir, draft); this.mtime = this.stamp() }

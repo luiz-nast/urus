@@ -30,7 +30,7 @@ export function msgOf(c: Pick<Card, 'title'>, e: { at: number; status: string; n
   const m = (from: Speaker, to: Speaker | 'all', text: string): Omit<Msg, 'hl'> => ({ at: e.at, from, to, text })
   if (e.from && e.to) return m(e.from, e.to, e.note) // a real recado
   switch (e.status) {
-    case 'inbox': return /by you/.test(e.note) ? m('you', 'brain', c.title) : m('brain', 'builder', `Fatia ${n}: ${c.title}.`)
+    case 'inbox': return /por você|by you/.test(e.note) ? m('you', 'brain', c.title) : m('brain', 'builder', `Fatia ${n}: ${c.title}.`)
     case 'ready': return m('brain', 'builder', `Fatia ${n} liberada: ${c.title}.`)
     case 'doing': return m('builder', 'brain', `Começo a fatia ${n}.`)
     case 'needs': return m('builder', 'you', oneLine(e.note) || `A fatia ${n} espera você.`)
@@ -65,7 +65,7 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const shaping = v.stage === 'shaping'
   const mine = v.steps.map((st) => s.cards.find((c) => c.id === st.id)).filter((c): c is Card => !!c)
   const mural = mine
-    .flatMap((c, i) => c.history.filter((e) => e.from || !['inbox', 'ready', 'doing'].includes(e.status) || /by you/.test(e.note) || !c.history.some((h) => h.from === 'brain')).map((e, k) => ({ m: msgOf(c, e, i + 1), at: e.at, k: i * 1000 + k })))
+    .flatMap((c, i) => c.history.filter((e) => e.from || !['inbox', 'ready', 'doing'].includes(e.status) || /por você|by you/.test(e.note) || !c.history.some((h) => h.from === 'brain')).map((e, k) => ({ m: msgOf(c, e, i + 1), at: e.at, k: i * 1000 + k })))
     .filter((x): x is { m: Omit<Msg, 'hl'>; at: number; k: number } => !!x.m)
     .sort((a, b) => b.at - a.at || b.k - a.k)
     .slice(0, 4)

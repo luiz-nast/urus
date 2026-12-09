@@ -20,7 +20,7 @@ export class TaskLifecycle {
   // Accept a step: its work becomes one commit on the task branch
   async acceptStep(id: string): Promise<void> {
     const c = find(this.board, id)
-    if (c.status !== 'review') throw new BoardError(`${c.id} is not waiting for review`)
+    if (c.status !== 'review') throw new BoardError(`${c.id} não está esperando revisão`)
     const t = findTask(this.board, c.taskId)
     if (this.hasWorktree(t)) {
       // another step of the task that is not accepted yet owns the rest of the changes: commit only this step's files; what is left goes with the last step
@@ -65,7 +65,7 @@ export class TaskLifecycle {
       const r = await this.git.merge(t.branch, t.base, `Merge ${t.branch}: ${t.title}`, changelogLine(t.id, sc.at, sc))
       if (r.kind === 'conflict') {
         const list = r.files.length ? r.files.join(', ') : 'some files'
-        this.svc.mutate((b) => { markConflict(b, taskId, `The merge into ${t.base} stopped on a conflict in ${list}. Resolve it in your editor and commit, or abort the merge.`, Date.now(), r.files) })
+        this.svc.mutate((b) => { markConflict(b, taskId, `A mesclagem em ${t.base} parou num conflito em ${list}. Resolva no editor e faça o commit, ou cancele a mesclagem.`, Date.now(), r.files) })
         return r
       }
     }
@@ -74,7 +74,7 @@ export class TaskLifecycle {
       await this.git.remove(this.git.worktreePath(t.id), t.branch)
       this.svc.mutate((b) => { setWorktree(b, taskId, { branch: '', worktree: '' }) })
       return { kind: 'merged' }
-    } catch (e) { return { kind: 'merged', warning: `Merged, but the work folder was not removed: ${(e as Error).message}` } }
+    } catch (e) { return { kind: 'merged', warning: `Mesclada, mas a pasta de trabalho não foi apagada: ${(e as Error).message}` } }
   }
 
   // Accept with a grace period: nothing touches git until `ms` has passed, so undo only cancels the timer.
@@ -83,7 +83,7 @@ export class TaskLifecycle {
   acceptLater(taskId: string, ms: number, done: (r: AcceptTaskResult | Error) => void): void {
     const t = findTask(this.board, taskId)
     const cs = stepsOf(this.board, t).filter((c) => c.status !== 'inbox')
-    if (t.state !== 'open' || t.conflict || !cs.length || cs.some((c) => c.status !== 'review' && c.status !== 'done')) throw new BoardError(`${t.id} is not ready to accept`)
+    if (t.state !== 'open' || t.conflict || !cs.length || cs.some((c) => c.status !== 'review' && c.status !== 'done')) throw new BoardError(`${t.id} não está pronta para aceitar`)
     this.undoAccept(taskId)
     this.later.set(taskId, { timer: null, left: ms, since: 0, done })
     this.arm(taskId)
@@ -120,7 +120,7 @@ export class TaskLifecycle {
 
   async abortMerge(taskId: string): Promise<void> {
     const t = findTask(this.board, taskId)
-    if (!t.conflict) throw new BoardError(`${t.id} has no merge to abort`)
+    if (!t.conflict) throw new BoardError(`${t.id} não tem mesclagem para cancelar`)
     await this.git.abortMerge(t.branch)
     this.svc.mutate((b) => { clearConflict(b, taskId) })
   }

@@ -49,10 +49,10 @@ export function runCheck(command: string, cwd: string, o: { timeoutMs?: number; 
     if (o.signal?.aborted) kill(); else o.signal?.addEventListener('abort', kill, { once: true })
     p.stdout?.on('data', add)
     p.stderr?.on('data', add)
-    p.on('error', (e) => done({ ok: false, output: `Could not run the check: ${e.message}`, timedOut: false }))
+    p.on('error', (e) => done({ ok: false, output: `Não deu para rodar o check: ${e.message}`, timedOut: false }))
     const finish = (code: number | null = null) => {
       const text = out.trim().slice(-cap)
-      done({ ok: code === 0 && !timedOut && !o.signal?.aborted, output: timedOut ? `${text}\n[The check ran out of time and was stopped.]`.trim() : text, timedOut })
+      done({ ok: code === 0 && !timedOut && !o.signal?.aborted, output: timedOut ? `${text}\n[O check estourou o tempo e foi parado.]`.trim() : text, timedOut })
     }
     p.on('close', (code) => finish(code))
   })

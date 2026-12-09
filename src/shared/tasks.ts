@@ -7,11 +7,11 @@ const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' 
 
 export const STAGES = ['shaping', 'ready', 'running', 'needs', 'review', 'done', 'parked'] as const
 export type Stage = (typeof STAGES)[number]
-export const STAGE_LABEL: Record<Stage, string> = { shaping: 'Shaping', ready: 'Ready', running: 'Running', needs: 'Needs you', review: 'Review', done: 'Done', parked: 'Parked' }
+export const STAGE_LABEL: Record<Stage, string> = { shaping: 'Planejando', ready: 'Pronta', running: 'Rodando', needs: 'Precisa de você', review: 'Revisão', done: 'Feita', parked: 'Guardada' }
 
 export function findTask(b: Board, id: string): Task {
   const t = b.tasks.find((x) => x.id === id)
-  if (!t) throw new BoardError(`There is no task ${id}`)
+  if (!t) throw new BoardError(`Não existe a sala ${id}`)
   return t
 }
 export const stepsOf = (b: Pick<Board, 'cards'>, t: Pick<Task, 'id'>): Card[] => b.cards.filter((c) => c.taskId === t.id)
@@ -43,7 +43,7 @@ export function taskProgress(b: Pick<Board, 'cards'>, t: Task): { done: number; 
 export function createTask(b: Board, i: { title: string; brief: string; mode: TaskMode; check?: string }, at = Date.now()): Task {
   const title = i.title.trim()
   const brief = i.brief.trim()
-  if (!title && !brief) throw new BoardError('Say what you want done')
+  if (!title && !brief) throw new BoardError('Diga o que você quer feito')
   const t = addTask(b, { title: title || cut(brief, 80), brief, mode: i.mode, state: i.mode === 'quick' ? 'open' : 'shaping' }, at)
   if (i.mode === 'quick') {
     const c = addCard(b, { title: t.title, goal: brief || t.title, taskId: t.id, check: i.check }, 'human', at)
@@ -55,18 +55,18 @@ export function createTask(b: Board, i: { title: string; brief: string; mode: Ta
 // Approve the plan of a task still being shaped: the chosen steps go Ready, the task opens.
 export function approvePlan(b: Board, taskId: string, ids: string[], at = Date.now()): number {
   const t = findTask(b, taskId)
-  if (t.state !== 'shaping') throw new BoardError(`${t.id} has no plan waiting`)
-  if (!ids.length) throw new BoardError('Pick at least one step')
-  for (const id of ids) if (find(b, id).taskId !== t.id) throw new BoardError(`${id} is not a step of ${t.id}`)
+  if (t.state !== 'shaping') throw new BoardError(`${t.id} não tem plano esperando`)
+  if (!ids.length) throw new BoardError('Escolha ao menos uma fatia')
+  for (const id of ids) if (find(b, id).taskId !== t.id) throw new BoardError(`${id} não é uma fatia de ${t.id}`)
   return approve(b, ids, at)
 }
 
 // the merge worked (the caller ran git): the task is Done
 export function acceptTask(b: Board, taskId: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
-  if (t.state !== 'open') throw new BoardError(`${t.id} is ${STAGE_LABEL[taskStage(b, t)]}. Only an open task can be accepted.`)
+  if (t.state !== 'open') throw new BoardError(`${t.id} está em "${STAGE_LABEL[taskStage(b, t)]}". Só uma sala aberta pode ser aceita.`)
   const cs = live(b, t)
-  if (!cs.length || cs.some((c) => c.status !== 'done')) throw new BoardError(`Every step of ${t.id} must be accepted first`)
+  if (!cs.length || cs.some((c) => c.status !== 'done')) throw new BoardError(`Toda fatia de ${t.id} precisa ser aceita antes`)
   t.state = 'merged'
   t.conflict = ''
   t.conflictFiles = []
@@ -80,9 +80,9 @@ export const ACCEPT_GRACE_MS = 18_000
 // "Refazer com nota": the note becomes a new slice of the same room, ready now, with the check of the last slice that had one
 export function redoTask(b: Board, taskId: string, note: string, at = Date.now()): Card {
   const t = findTask(b, taskId)
-  if (t.state !== 'open') throw new BoardError(`${t.id} is not open`)
+  if (t.state !== 'open') throw new BoardError(`${t.id} não está aberta`)
   const n = note.trim()
-  if (!n) throw new BoardError('Write what should change first')
+  if (!n) throw new BoardError('Escreva primeiro o que deve mudar')
   const prev = [...stepsOf(b, t)].reverse().find((c) => c.check && c.status !== 'inbox') // an inbox card is the brain's, not approved: its check never runs unseen
   const c = addCard(b, { title: cut(n, 80), goal: n, taskId: t.id, check: prev?.check?.command }, 'human', at)
   approve(b, [c.id], at)
@@ -95,9 +95,9 @@ export const polishing = (t: Pick<Task, 'polish'>): boolean => !!t.polish && !t.
 export function startPolish(b: Board, taskId: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
   const cs = stepsOf(b, t)
-  if (t.state !== 'open' || t.conflict) throw new BoardError(`${t.id} is not open`)
-  if (polishing(t)) throw new BoardError(`${t.id} is already being polished`)
-  if (!cs.length || !cs.every((c) => c.status === 'review' || c.status === 'done')) throw new BoardError('Lapidar starts when every slice is done')
+  if (t.state !== 'open' || t.conflict) throw new BoardError(`${t.id} não está aberta`)
+  if (polishing(t)) throw new BoardError(`${t.id} já está sendo lapidada`)
+  if (!cs.length || !cs.every((c) => c.status === 'review' || c.status === 'done')) throw new BoardError('O Lapidar começa quando toda fatia está pronta')
   t.polish = { round: 0, max: POLISH_MAX, stop: '', rounds: [] }
   t.updated = at
   return t
@@ -113,7 +113,7 @@ export function stopPolish(b: Board, taskId: string, why: PolishStop, at = Date.
 // A new round: each point becomes a slice of the room (the same way as "Refazer com nota"); returns the slices
 export function polishRound(b: Board, taskId: string, points: string[], at = Date.now()): Card[] {
   const t = findTask(b, taskId)
-  if (!t.polish || t.polish.stop) throw new BoardError(`${t.id} is not being polished`)
+  if (!t.polish || t.polish.stop) throw new BoardError(`${t.id} não está sendo lapidada`)
   const cards = points.slice(0, 3).map((p) => redoTask(b, taskId, p, at))
   t.polish.round++
   t.polish.rounds.push({ points: points.slice(0, 3), cards: cards.map((c) => c.id) })
@@ -122,8 +122,8 @@ export function polishRound(b: Board, taskId: string, points: string[], at = Dat
 
 export function markConflict(b: Board, taskId: string, message: string, at = Date.now(), files: string[] = []): Task {
   const t = findTask(b, taskId)
-  if (t.state !== 'open') throw new BoardError(`${t.id} is not open`)
-  t.conflict = cut(message.trim() || 'The merge stopped on a conflict.', 500)
+  if (t.state !== 'open') throw new BoardError(`${t.id} não está aberta`)
+  t.conflict = cut(message.trim() || 'A mesclagem parou num conflito.', 500)
   t.conflictFiles = files.slice(0, 20)
   t.updated = at
   return t
@@ -159,7 +159,7 @@ export function parkTask(b: Board, taskId: string, on: boolean, at = Date.now())
   const t = findTask(b, taskId)
   if (on) {
     if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} cannot be parked`)
-    if (stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs')) throw new BoardError(`${t.id} is being worked on. Stop it first.`)
+    if (stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs')) throw new BoardError(`${t.id} está em andamento. Pare primeiro.`)
     t.state = 'parked'
   } else if (t.state === 'parked') t.state = stepsOf(b, t).some((c) => c.status !== 'inbox') ? 'open' : 'shaping'
   t.updated = at
@@ -169,8 +169,8 @@ export function parkTask(b: Board, taskId: string, on: boolean, at = Date.now())
 // Remove a task and its steps. The caller removes the worktree and the branch (after the owner confirms) and gets them back here.
 export function discardTask(b: Board, taskId: string): Task {
   const t = findTask(b, taskId)
-  if (t.state === 'merged') throw new BoardError(`${t.id} is already merged`)
-  if (stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs')) throw new BoardError(`${t.id} is being worked on. Stop it first.`)
+  if (t.state === 'merged') throw new BoardError(`${t.id} já foi mesclada`)
+  if (stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs')) throw new BoardError(`${t.id} está em andamento. Pare primeiro.`)
   b.cards = b.cards.filter((c) => c.taskId !== t.id)
   b.tasks = b.tasks.filter((x) => x.id !== t.id)
   return t
@@ -179,7 +179,7 @@ export function discardTask(b: Board, taskId: string): Task {
 // the fields the brain may set on its own task
 export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[]; assumptions?: string[]; preview?: { command: string; url: string }; lenses?: string[] }, at = Date.now()): Task {
   const t = findTask(b, taskId)
-  if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} is closed`)
+  if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} está encerrada`)
   if (f.summary !== undefined) t.summary = cut(f.summary.trim(), 1000)
   if (f.risks !== undefined) t.risks = f.risks.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
   if (f.assumptions !== undefined) t.assumptions = f.assumptions.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
@@ -193,7 +193,7 @@ export function setTaskFields(b: Board, taskId: string, f: { summary?: string; r
 // the owner lets Urus run the preview command of the room
 export function approvePreview(b: Board, taskId: string, command: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
-  if (!t.preview) throw new BoardError(`${t.id} has no preview`)
+  if (!t.preview) throw new BoardError(`${t.id} não tem prévia`)
   if (t.preview.command !== command) throw new BoardError(`${t.id}: the command changed, look at the new one first`) // the yes is for the command the owner saw
   t.preview.ok = true
   t.updated = at
@@ -237,7 +237,7 @@ export function answerAsk(b: Board, taskId: string, answer: string, at = Date.no
   const t = findTask(b, taskId)
   if (!t.ask) throw new BoardError(`${t.id} asks nothing right now`)
   const a = answer.trim().slice(0, 1000)
-  if (!a) throw new BoardError('Write an answer or pick one')
+  if (!a) throw new BoardError('Escreva uma resposta ou escolha uma')
   t.ask = null
   t.updated = at
   return a
@@ -246,7 +246,7 @@ export function answerAsk(b: Board, taskId: string, answer: string, at = Date.no
 export function addLearned(b: Board, taskId: string, line: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
   const l = line.trim().replace(/\s+/g, ' ')
-  if (!l) throw new BoardError('The line is empty')
+  if (!l) throw new BoardError('A linha está vazia')
   if (!t.learned.includes(l)) t.learned.push(cut(l, 300))
   t.updated = at
   return t
@@ -255,9 +255,9 @@ export function addLearned(b: Board, taskId: string, line: string, at = Date.now
 // the owner (or the brain) sets or clears the check of a step; a new command starts as "not run yet"
 export function setCheck(b: Board, cardId: string, command: string, at = Date.now()): Card {
   const c = find(b, cardId)
-  if (c.status === 'done') throw new BoardError(`${c.id} is Done`)
+  if (c.status === 'done') throw new BoardError(`${c.id} já está feita`)
   const cmd = command.trim()
-  if (cmd.length > 300) throw new BoardError('The check is up to 300 characters')
+  if (cmd.length > 300) throw new BoardError('O check tem no máximo 300 caracteres')
   c.check = cmd ? { command: cmd, output: '', ok: null, at: 0 } : null
   c.updated = at
   return c
@@ -288,25 +288,25 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     out.push({ kind: a.cardId ? 'permission' : 'chat', taskId: c?.taskId ?? '', cardId: a.cardId ?? '', askId: a.id, title: c ? `${c.title}: ${a.title}` : a.title, detail: a.detail, at: a.at })
   }
   for (const t of b.tasks) {
-    if (t.state === 'open' && t.conflict) out.push({ kind: 'conflict', taskId: t.id, cardId: '', askId: '', title: `${t.title}: merge conflict`, detail: t.conflict, at: t.updated })
+    if (t.state === 'open' && t.conflict) out.push({ kind: 'conflict', taskId: t.id, cardId: '', askId: '', title: `${t.title}: conflito de mesclagem`, detail: t.conflict, at: t.updated })
     if (t.state === 'shaping' && t.ask) out.push({ kind: 'question', taskId: t.id, cardId: '', askId: '', title: `${t.title}: ${t.ask.text}`, detail: t.ask.text, at: t.updated })
     const props = b.cards.filter((c) => c.taskId === t.id && c.proposed && c.status === 'inbox')
-    if (props.length) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plan of ${props.length} step${props.length === 1 ? '' : 's'} to approve`, detail: t.summary, at: Math.min(...props.map((c) => c.created)) })
-    else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && !b.cards.some((c) => c.taskId === t.id && c.status === 'review')) out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: accept and merge`, detail: t.summary, at: t.updated })
+    if (props.length) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plano de ${props.length} ${props.length === 1 ? 'fatia' : 'fatias'} para aprovar`, detail: t.summary, at: Math.min(...props.map((c) => c.created)) })
+    else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && !b.cards.some((c) => c.taskId === t.id && c.status === 'review')) out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: aceitar e mesclar`, detail: t.summary, at: t.updated })
   }
   for (const c of b.cards) {
     const t = b.tasks.find((x) => x.id === c.taskId)
     if (t?.state === 'parked') continue
-    if (c.status === 'failed') out.push({ kind: c.reason === TIMEOUT ? 'timeout' : 'failure', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.reason || 'failed'}`, detail: c.reason, at: c.updated })
-    else if (c.status === 'needs' && !asked.has(c.id)) out.push({ kind: 'permission', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.now || 'waits for you'}`, detail: '', at: c.updated })
+    if (c.status === 'failed') out.push({ kind: c.reason === TIMEOUT ? 'timeout' : 'failure', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.reason || 'falhou'}`, detail: c.reason, at: c.updated })
+    else if (c.status === 'needs' && !asked.has(c.id)) out.push({ kind: 'permission', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.now || 'espera você'}`, detail: '', at: c.updated })
     else if (c.status === 'review') {
       const grave = c.findings.filter(isGrave)
       const kind: NeedKind = checkFailed(c) ? 'failure' : grave.length ? 'finding' : 'review'
       if (kind === 'review' && t && polishing(t)) continue // Lapidar goes round: the owner sees only the end
-      out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check failed' : kind === 'finding' ? 'the reviewer found a serious problem' : 'ready to review'}`, detail: kind === 'failure' ? c.check!.output : kind === 'finding' ? grave.map((f) => f.summary).join('\n') : c.summary, at: c.updated })
+      out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check falhou' : kind === 'finding' ? 'o revisor achou um problema grave' : 'pronta para revisar'}`, detail: kind === 'failure' ? c.check!.output : kind === 'finding' ? grave.map((f) => f.summary).join('\n') : c.summary, at: c.updated })
     }
   }
-  for (const m of b.molds) out.push({ kind: 'mold', taskId: '', cardId: '', askId: '', title: `New agent "${m.name}" waits for approval`, detail: m.description, at: m.at })
+  for (const m of b.molds) out.push({ kind: 'mold', taskId: '', cardId: '', askId: '', title: `Novo agente "${m.name}" espera aprovação`, detail: m.description, at: m.at })
   return out.map((x, i) => ({ x, i })).sort((p, q) => RANK[p.x.kind] - RANK[q.x.kind] || p.x.at - q.x.at || p.i - q.i).map((p) => p.x)
 }
 
@@ -342,7 +342,7 @@ export function addSuggestion(b: Board, i: { cardId: string; line: string }, at 
 }
 export function findSuggestion(b: Pick<Board, 'suggestions'>, id: string): Suggestion {
   const s = b.suggestions.find((x) => x.id === id)
-  if (!s) throw new BoardError(`There is no suggestion ${id}`)
+  if (!s) throw new BoardError(`Não existe a sugestão ${id}`)
   return s
 }
 export function dropSuggestion(b: Board, id: string): void {
@@ -361,5 +361,5 @@ export function takeSuggestion(b: Board, id: string, at = Date.now()): Suggestio
 export const needKey = (n: NeedItem): string => `${n.kind}:${n.taskId}:${n.cardId}:${n.askId}`
 export const freshNeeds = (seen: ReadonlySet<string>, now: NeedItem[]): NeedItem[] => now.filter((n) => !seen.has(needKey(n)))
 export function needNotice(project: string, fresh: NeedItem[]): { title: string; body: string } {
-  return { title: `${project} needs you`, body: fresh.length > 1 ? `${fresh[0].title} (and ${fresh.length - 1} more)` : fresh[0].title }
+  return { title: `${project} precisa de você`, body: fresh.length > 1 ? `${fresh[0].title} (e mais ${fresh.length - 1})` : fresh[0].title }
 }

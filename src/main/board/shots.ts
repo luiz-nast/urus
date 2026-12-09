@@ -28,7 +28,7 @@ export function findBrowser(): string | null {
 
 export const capturePage: Capture = async (url, file) => {
   const exe = findBrowser()
-  if (!exe) throw new Error('No Chrome or Edge found for the photo')
+  if (!exe) throw new Error('Nenhum Chrome ou Edge para tirar a foto')
   const pptr = await import('puppeteer-core')
   const browser = await pptr.launch({ executablePath: exe, headless: true, args: ['--no-sandbox', '--hide-scrollbars'] })
   try {

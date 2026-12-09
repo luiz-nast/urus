@@ -12,11 +12,11 @@ export { esc, money, kbdHTML as kbd, sicon as ic }
 // ---- time and money ----
 export const mmss = (ms: number): string => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 /** "11 min", "3 h" */
-export const age = (since: number, now = Date.now()): string => ageText(since, now)
-/** "11 min ago", or "just now" */
-export const ago = (since: number, now = Date.now()): string => { const a = age(since, now); return a === 'just now' ? a : `${a} ago` }
-/** "waiting 11 min" */
-export const waiting = (since: number, now = Date.now()): string => `waiting ${age(since, now)}`
+export const age = (since: number, now = Date.now()): string => { const a = ageText(since, now); return a === 'just now' ? 'agora' : a }
+/** "há 11 min", or "agora" */
+export const ago = (since: number, now = Date.now()): string => { const a = age(since, now); return a === 'agora' ? a : `há ${a}` }
+/** "esperando há 11 min" */
+export const waiting = (since: number, now = Date.now()): string => `esperando ${ago(since, now)}`
 export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 /** a running time that tickTimers keeps fresh: <span data-since="1700000000000">2:14</span> */
 export const timerHTML = (since: number, now = Date.now()): string => `<span class="sx-tm" data-since="${since}">${mmss(now - since)}</span>`
@@ -30,14 +30,14 @@ const STAGE_ICON: Record<Stage, string> = { shaping: 'pencil', ready: 'play', ru
 export function stageChip(stage: Stage, o: { label?: string; icon?: boolean } = {}): string {
   return `<span class="sx-st" data-st="${stage}">${o.icon === false ? '' : sicon(STAGE_ICON[stage], 14)}${esc(o.label ?? STAGE_LABEL[stage])}</span>`
 }
-export const stageText = (v: TaskView): string => (v.stage === 'running' && v.progress.total ? `Running, step ${Math.min(v.progress.done + 1, v.progress.total)} of ${v.progress.total}` : STAGE_LABEL[v.stage])
+export const stageText = (v: TaskView): string => (v.stage === 'running' && v.progress.total ? `Rodando, fatia ${Math.min(v.progress.done + 1, v.progress.total)} de ${v.progress.total}` : STAGE_LABEL[v.stage])
 
 // ---- checks ----
-const CHECK_LABEL: Record<TaskCheck, string> = { none: 'No check yet', pending: 'Check not run yet', running: 'Check running', passed: 'Check passed', failed: 'Check failed', partial: 'Some steps have no check' }
+const CHECK_LABEL: Record<TaskCheck, string> = { none: 'Sem check', pending: 'Check não rodou', running: 'Check rodando', passed: 'Check passou', failed: 'Check falhou', partial: 'Algumas fatias sem check' }
 const CHECK_ICON: Record<TaskCheck, string> = { none: 'warn', pending: 'clock', running: 'spark', passed: 'check', failed: 'xmark', partial: 'warn' }
 /** One chip for a step (CheckState) or for a task (TaskCheck); a task with some steps proven reads "2 of 3 checks". */
 export function checkChip(c: TaskCheck | CheckState, v?: Pick<TaskView['checks'], 'passed' | 'steps'>): string {
-  const label = c === 'partial' && v ? `${v.passed} of ${v.steps} checks` : CHECK_LABEL[c]
+  const label = c === 'partial' && v ? `${v.passed} de ${v.steps} checks` : CHECK_LABEL[c]
   return `<span class="sx-ck" data-ck="${c}">${sicon(CHECK_ICON[c], 14)}${esc(label)}</span>`
 }
 
@@ -46,7 +46,7 @@ export function checkChip(c: TaskCheck | CheckState, v?: Pick<TaskView['checks']
 export function stepDots(steps: Pick<StepView, 'status'>[], o: { text?: boolean } = {}): string {
   const done = steps.filter((s) => s.status === 'done').length
   const dots = steps.map((s) => `<i class="${s.status === 'done' ? 'd' : s.status === 'doing' || s.status === 'needs' ? 'c' : ''}"></i>`).join('')
-  return `<span class="sx-dots" role="img" aria-label="${done} of ${steps.length} steps done">${dots}</span>${o.text === false ? '' : `<span class="sx-frac">${done}/${steps.length}</span>`}`
+  return `<span class="sx-dots" role="img" aria-label="${done} de ${steps.length} fatias prontas">${dots}</span>${o.text === false ? '' : `<span class="sx-frac">${done}/${steps.length}</span>`}`
 }
 
 // ---- needs ----
@@ -61,7 +61,7 @@ export function needLine(n: NeedItem, o: { title?: string; now?: number; verb?: 
 }
 
 // ---- the verdict of a review, one sentence everywhere ----
-export const verdictText = (v: Verdict): string => (v.open || v.noCheck || v.failed ? `Your call: ${v.line.toLowerCase()}` : v.line)
+export const verdictText = (v: Verdict): string => (v.open || v.noCheck || v.failed ? `Cabe a você: ${v.line.toLowerCase()}` : v.line)
 
 // ---- faces ----
 /** the kit face for a mold name: builder, reviewer, scout keep theirs, the brain is the brain, any other mold works like a builder */

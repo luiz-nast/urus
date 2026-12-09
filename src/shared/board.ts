@@ -9,7 +9,7 @@ import { parseFindings, parseExplain, SEVERITIES, type Autonomy, type Finding, t
 
 export const STATUSES = ['inbox', 'ready', 'doing', 'needs', 'review', 'done', 'blocked', 'failed'] as const
 export type Status = (typeof STATUSES)[number]
-export const STATUS_LABEL: Record<Status, string> = { inbox: 'Inbox', ready: 'Ready', doing: 'Doing', needs: 'Needs you', review: 'Review', done: 'Done', blocked: 'Blocked', failed: 'Failed' }
+export const STATUS_LABEL: Record<Status, string> = { inbox: 'Caixa de entrada', ready: 'Pronta', doing: 'Em andamento', needs: 'Precisa de você', review: 'Revisão', done: 'Feita', blocked: 'Travada', failed: 'Falhou' }
 
 export interface Evidence { command: string; output: string; ok: boolean; at: number }
 // The pass/fail command of a step. Urus runs it after the worker stops; ok is null until it has run.
@@ -105,7 +105,7 @@ export interface Board { v: 2; next: number; nextTask: number; nextSuggestion: n
 
 export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, nextSuggestion: 1, tasks: [], cards: [], molds: [], suggestions: [] })
 
-export const LEGACY_TITLE = 'Earlier work'
+export const LEGACY_TITLE = 'Trabalho anterior'
 export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
   const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, assumptions: [], created: at, updated: at, accepted: 0, preview: null, showcase: null, tests: {}, lenses: [], polish: null }
   b.tasks.push(t)
@@ -134,7 +134,7 @@ const oneLineOf = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 export function find(b: Board, id: string): Card {
   const c = b.cards.find((x) => x.id === id)
-  if (!c) throw new BoardError(`There is no card ${id}`)
+  if (!c) throw new BoardError(`Não existe a fatia ${id}`)
   return c
 }
 
@@ -147,12 +147,12 @@ function put(c: Card, to: Status, note: string, at: number): void {
 export interface NewCard { title: string; goal: string; acceptance?: string[]; agent?: string; model?: string; cheap?: boolean; dependsOn?: string[]; taskId?: string; check?: string }
 export function addCard(b: Board, i: NewCard, by: Card['createdBy'], at = now()): Card {
   const taskId = i.taskId ?? legacyTask(b, at).id
-  if (!b.tasks.some((t) => t.id === taskId)) throw new BoardError(`There is no task ${taskId}`)
+  if (!b.tasks.some((t) => t.id === taskId)) throw new BoardError(`Não existe a sala ${taskId}`)
   const check = i.check?.trim()
   const c: Card = {
     id: `C-${b.next++}`, title: i.title, goal: i.goal, acceptance: i.acceptance ?? [], status: 'inbox', agent: i.agent ?? '', model: i.model ?? '',
     dependsOn: i.dependsOn ?? [], files: [], evidence: [], costUsd: 0, createdBy: by, taskId, check: check ? { command: check, output: '', ok: null, at: 0 } : null, sendBacks: [], proposed: by === 'orchestrator', now: '', reason: '', summary: '', changed: '', why: '', findings: [],
-    notes: [], sendBack: '', diff: '', started: 0, history: [{ at, status: 'inbox', note: by === 'orchestrator' ? 'Proposed by the brain' : 'Created by you' }], cheap: i.cheap === true, shots: null, created: at, updated: at,
+    notes: [], sendBack: '', diff: '', started: 0, history: [{ at, status: 'inbox', note: by === 'orchestrator' ? 'Proposta pelo cérebro' : 'Criada por você' }], cheap: i.cheap === true, shots: null, created: at, updated: at,
   }
   b.cards.push(c)
   return c
@@ -160,7 +160,7 @@ export function addCard(b: Board, i: NewCard, by: Card['createdBy'], at = now())
 
 export function moveCard(b: Board, id: string, to: Status, note = '', at = now()): Card {
   const c = find(b, id)
-  if (!canMove(c.status, to)) throw new BoardError(`${c.id} is ${STATUS_LABEL[c.status]}. It cannot go to ${STATUS_LABEL[to]} from there.`)
+  if (!canMove(c.status, to)) throw new BoardError(`${c.id} está em "${STATUS_LABEL[c.status]}" e não pode ir para "${STATUS_LABEL[to]}".`)
   put(c, to, note, at)
   if (to !== 'blocked' && to !== 'failed') c.reason = ''
   return c
@@ -171,9 +171,9 @@ export function approve(b: Board, ids: string[], at = now()): number {
   let n = 0
   for (const id of ids) {
     const c = find(b, id)
-    if (c.status !== 'inbox') throw new BoardError(`${c.id} is already ${STATUS_LABEL[c.status]}`)
+    if (c.status !== 'inbox') throw new BoardError(`${c.id} já está em "${STATUS_LABEL[c.status]}"`)
     c.proposed = false
-    put(c, 'ready', 'Plan approved', at)
+    put(c, 'ready', 'Plano aprovado', at)
     n++
   }
   // the rest of that plan stays in the Inbox as ideas; a task still being shaped is open now
@@ -192,7 +192,7 @@ export function discardPlan(b: Board, taskId?: string): number {
 }
 
 export function accept(b: Board, id: string, at = now()): Card {
-  const c = moveCard(b, id, 'done', 'Accepted by you', at)
+  const c = moveCard(b, id, 'done', 'Aceita por você', at)
   c.now = ''
   c.started = 0
   return c
@@ -200,18 +200,18 @@ export function accept(b: Board, id: string, at = now()): Card {
 
 export function sendBack(b: Board, id: string, note: string, at = now()): Card {
   const n = note.trim()
-  if (!n) throw new BoardError('Tell the agent what to change')
-  const c = moveCard(b, id, 'doing', `Sent back: ${n}`, at)
+  if (!n) throw new BoardError('Diga ao agente o que mudar')
+  const c = moveCard(b, id, 'doing', `Devolvida: ${n}`, at)
   c.sendBack = cut(n, 2000)
   c.sendBacks.push(cut(n, 2000))
-  c.notes.push(`You: ${cut(n, 500)}`)
-  c.now = 'Waiting to start again'
+  c.notes.push(`Você: ${cut(n, 500)}`)
+  c.now = 'Esperando para recomeçar'
   c.summary = ''
   return c
 }
 
 export function retry(b: Board, id: string, at = now()): Card {
-  const c = moveCard(b, id, 'ready', 'Retry', at)
+  const c = moveCard(b, id, 'ready', 'Tentar de novo', at)
   c.reason = ''
   c.now = ''
   return c
@@ -248,24 +248,24 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
   const c = find(b, id)
   switch (e.t) {
     case 'start':
-      if (c.status === 'ready') { put(c, 'doing', 'Worker started', at); c.reason = '' } else if (c.status !== 'doing') throw new BoardError(`${c.id} cannot start from ${STATUS_LABEL[c.status]}`)
+      if (c.status === 'ready') { put(c, 'doing', 'Builder começou', at); c.reason = '' } else if (c.status !== 'doing') throw new BoardError(`${c.id} não pode começar de "${STATUS_LABEL[c.status]}"`)
       c.started = at
       c.sendBack = ''
       c.findings = [] // they judged the last run
       if (c.check) c.check = { ...c.check, ok: null } // a new run, the last verdict no longer counts
-      c.now = 'Starting'
+      c.now = 'Começando'
       break
     case 'now': if (c.status === 'doing' || c.status === 'ready') c.now = cut(e.text, 140); break
     case 'ask': if (c.status === 'doing') { put(c, 'needs', e.title, at); c.now = cut(e.title, 140) } else if (c.status === 'needs') { c.history.push({ at, status: 'needs', note: cut(e.title, 200) }); c.now = cut(e.title, 140) } break
     case 'answered':
       if (c.status === 'needs' && !e.left) {
-        if (e.ok) { put(c, 'doing', 'Allowed', at); c.now = 'Back to work' } else { put(c, 'doing', 'Denied; working on', at); c.now = 'Denied, looking for another way' }
+        if (e.ok) { put(c, 'doing', 'Permitido', at); c.now = 'De volta ao trabalho' } else { put(c, 'doing', 'Negado; seguindo', at); c.now = 'Negado, procurando outro jeito' }
       }
       break
     case 'file': if (!c.files.includes(e.path) && c.files.length < 200) c.files.push(e.path); break
     case 'cost': c.costUsd = Math.max(c.costUsd, Math.round(e.usd * 1e6) / 1e6); break
     case 'review':
-      if (c.status === 'doing') { put(c, 'review', 'Agent finished, evidence attached', at); if (e.evidence.length) c.evidence = e.evidence.slice(-5); c.summary = cut(e.summary, 4000); Object.assign(c, parseExplain(e.summary)); c.now = ''; c.started = 0; Object.assign(c.history[c.history.length - 1], { from: 'builder', to: 'reviewer', note: `Terminei${oneLineOf(c.changed || e.summary) ? ': ' + cut(oneLineOf(c.changed || e.summary), 280) : '.'}` }) } // the status entry is also the builder's recado
+      if (c.status === 'doing') { put(c, 'review', 'O agente terminou, com evidências', at); if (e.evidence.length) c.evidence = e.evidence.slice(-5); c.summary = cut(e.summary, 4000); Object.assign(c, parseExplain(e.summary)); c.now = ''; c.started = 0; Object.assign(c.history[c.history.length - 1], { from: 'builder', to: 'reviewer', note: `Terminei${oneLineOf(c.changed || e.summary) ? ': ' + cut(oneLineOf(c.changed || e.summary), 280) : '.'}` }) } // the status entry is also the builder's recado
       break
     case 'fail':
       if (c.status === 'doing' || c.status === 'needs') { put(c, 'failed', e.reason, at); c.reason = cut(e.reason, 500); c.now = ''; c.started = 0 }
@@ -291,8 +291,8 @@ export function recover(b: Board, at = now()): number {
   let n = 0
   for (const c of b.cards) {
     if (c.status === 'doing' || c.status === 'needs') {
-      put(c, 'failed', 'Urus closed while this card was running', at)
-      c.reason = 'Urus closed while this card was running. Retry to start it again.'
+      put(c, 'failed', 'O Urus fechou com esta fatia rodando', at)
+      c.reason = 'O Urus fechou com esta fatia rodando. Tente de novo para recomeçar.'
       c.now = ''
       c.started = 0
       n++
@@ -330,9 +330,9 @@ export function messageEvents(m: SDKMessage, track: RunTrack, cwd: string, at = 
       if (track.evidence.length > 8) track.evidence.shift()
     }
   } else if (msg.type === 'system') {
-    if (msg.subtype === 'task_started') out.push({ t: 'now', text: `Agent: ${cut(String(msg.description ?? ''), 100)}` })
+    if (msg.subtype === 'task_started') out.push({ t: 'now', text: `Agente: ${cut(String(msg.description ?? ''), 100)}` })
     else if (msg.subtype === 'task_progress') {
-      const text = String(msg.summary ?? '') || (msg.last_tool_name ? `Using ${String(msg.last_tool_name)}` : String(msg.description ?? ''))
+      const text = String(msg.summary ?? '') || (msg.last_tool_name ? `Usando ${String(msg.last_tool_name)}` : String(msg.description ?? ''))
       if (text) out.push({ t: 'now', text })
     }
   }
@@ -340,19 +340,19 @@ export function messageEvents(m: SDKMessage, track: RunTrack, cwd: string, at = 
 }
 
 const WHY: Record<string, string> = {
-  error_max_budget_usd: 'The budget for this card is used up.',
-  error_max_turns: 'Stopped at the turn limit.',
-  error_during_execution: 'Stopped because of an error.',
+  error_max_budget_usd: 'O orçamento desta fatia acabou.',
+  error_max_turns: 'Parou no limite de turnos.',
+  error_during_execution: 'Parou por causa de um erro.',
 }
 
 // The result message ends a run: cost always, then review (success) or failure.
 export function resultEvents(m: SDKMessage, track: RunTrack, o: { stopped: boolean; cap: number }): BoardEvent[] {
   const r = m as unknown as { subtype?: string; is_error?: boolean; total_cost_usd?: number; result?: string; errors?: string[] }
   const out: BoardEvent[] = [{ t: 'cost', usd: Number(r.total_cost_usd ?? 0) }]
-  if (o.stopped) out.push({ t: 'fail', reason: 'Stopped by you.' })
+  if (o.stopped) out.push({ t: 'fail', reason: 'Parado por você.' })
   else if (r.subtype === 'success' && r.is_error !== true) out.push({ t: 'review', evidence: track.evidence.slice(), summary: String(r.result || track.text || '') })
   else {
-    const base = r.subtype === 'error_max_budget_usd' ? `The budget for this card ($${o.cap}) is used up.` : WHY[String(r.subtype)] ?? (r.is_error ? String(r.result || 'Stopped because of an error.') : 'Stopped.')
+    const base = r.subtype === 'error_max_budget_usd' ? `O orçamento desta fatia ($${o.cap}) acabou.` : WHY[String(r.subtype)] ?? (r.is_error ? String(r.result || 'Parou por causa de um erro.') : 'Parou.')
     out.push({ t: 'fail', reason: `${base}${r.errors?.length ? ' ' + r.errors.join(' ') : ''}` })
   }
   return out
@@ -422,13 +422,13 @@ const askOf = (v: unknown): TaskAsk | null => {
 // Version 1 boards (cards only) and version 2 boards both load; a v1 board comes back as v2 and is saved as v2 on the next change.
 export function parseBoard(text: string): { ok: true; board: Board } | { ok: false; message: string } {
   let j: unknown
-  try { j = JSON.parse(text) } catch (e) { return { ok: false, message: `board.json is not valid JSON (${e instanceof Error ? e.message : String(e)})` } }
+  try { j = JSON.parse(text) } catch (e) { return { ok: false, message: `board.json não é um JSON válido (${e instanceof Error ? e.message : String(e)})` } }
   const o = j as { v?: unknown; next?: unknown; nextTask?: unknown; nextSuggestion?: unknown; tasks?: unknown; cards?: unknown; molds?: unknown; suggestions?: unknown }
-  if (!o || typeof o !== 'object' || (o.v !== 1 && o.v !== 2) || !Array.isArray(o.cards) || (o.v === 2 && !Array.isArray(o.tasks))) return { ok: false, message: 'board.json does not look like an Urus board (version 1 or 2)' }
+  if (!o || typeof o !== 'object' || (o.v !== 1 && o.v !== 2) || !Array.isArray(o.cards) || (o.v === 2 && !Array.isArray(o.tasks))) return { ok: false, message: 'board.json não parece um quadro do Urus (versão 1 ou 2)' }
   const tasks: Task[] = []
   const tseen = new Set<string>()
   for (const raw of (o.v === 2 ? o.tasks : []) as Record<string, unknown>[]) {
-    if (!raw || typeof raw !== 'object' || !isStr(raw.id) || !/^T-\d+$/.test(raw.id) || !isStr(raw.title) || tseen.has(raw.id)) return { ok: false, message: `board.json has a task that is not valid (${isStr(raw?.id) ? raw.id : 'no id'})` }
+    if (!raw || typeof raw !== 'object' || !isStr(raw.id) || !/^T-\d+$/.test(raw.id) || !isStr(raw.title) || tseen.has(raw.id)) return { ok: false, message: `board.json tem uma sala inválida (${isStr(raw?.id) ? raw.id : 'no id'})` }
     tseen.add(raw.id)
     tasks.push({
       id: raw.id, title: raw.title, brief: isStr(raw.brief) ? raw.brief : '', mode: TASK_MODES.find((m) => m === raw.mode) ?? 'plan', state: TASK_STATES.find((m) => m === raw.state) ?? 'open',
@@ -441,7 +441,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
   const seen = new Set<string>()
   for (const raw of o.cards as Record<string, unknown>[]) {
     if (!raw || typeof raw !== 'object' || !isStr(raw.id) || !/^C-\d+$/.test(raw.id) || !isStr(raw.title) || !STATUSES.includes(raw.status as Status) || seen.has(raw.id)) {
-      return { ok: false, message: `board.json has a card that is not valid (${isStr(raw?.id) ? raw.id : 'no id'})` }
+      return { ok: false, message: `board.json tem uma fatia inválida (${isStr(raw?.id) ? raw.id : 'sem id'})` }
     }
     seen.add(raw.id)
     cards.push({
@@ -500,12 +500,12 @@ export function buildStrip(src: StripSource[]): Strip {
     const b = s.board
     if (!b) continue
     for (const c of b.cards) {
-      if (c.status === 'needs' && !asked.has(c.id)) out.needs.push(row({ card: c.id, title: `${c.title}: ${c.now || 'waits for you'}` }))
+      if (c.status === 'needs' && !asked.has(c.id)) out.needs.push(row({ card: c.id, title: `${c.title}: ${c.now || 'espera você'}` }))
       else if (c.status === 'doing') out.working.push(row({ card: c.id, title: c.title, cost: c.costUsd, now: c.now }))
     }
     const plan = b.cards.filter((c) => c.proposed && c.status === 'inbox').length
-    if (plan) out.needs.push(row({ title: `A plan of ${plan} card${plan === 1 ? '' : 's'} waits for approval`, kind: 'plan' }))
-    for (const m of b.molds) out.needs.push(row({ title: `New agent "${m.name}" waits for approval`, kind: 'mold' }))
+    if (plan) out.needs.push(row({ title: `Um plano de ${plan} ${plan === 1 ? 'fatia espera' : 'fatias esperam'} aprovação`, kind: 'plan' }))
+    for (const m of b.molds) out.needs.push(row({ title: `Novo agente "${m.name}" espera aprovação`, kind: 'mold' }))
   }
   return out
 }

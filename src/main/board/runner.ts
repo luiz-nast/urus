@@ -52,7 +52,7 @@ export function ladder(c: Pick<Card, 'cheap' | 'model'>, t: Pick<Task, 'mode'> |
 }
 // a slice with no green check for this long stops and goes to Needs you (Resolver)
 export const LIMIT_MS = 20 * 60_000
-export const NO_COMMIT = 'This project has no git commit yet, so a task cannot get its own branch. Let Urus make the first commit, then retry.'
+export const NO_COMMIT = 'Este projeto ainda não tem nenhum commit, então a sala não pode ter a própria branch. Deixe o Urus fazer o primeiro commit e tente de novo.'
 const tail = (s: string, n: number) => (s.length > n ? '…' + s.slice(-(n - 1)) : s)
 
 interface Run { id: string; taskId: string; q: QueryLike | null; ac: AbortController; stopped: boolean; timedOut: boolean; waiting: number; waitedMs: number; waitSince: number }
@@ -115,7 +115,7 @@ export class ProjectRunner {
       while (live.size < Math.max(1, this.d.parallel?.() ?? 1)) {
         const card = this.pick()
         if (!card) break
-        if (!this.d.canStart()) { this.ev(card.id, { t: 'now', text: 'Waiting for a free slot' }); blocked = true; break }
+        if (!this.d.canStart()) { this.ev(card.id, { t: 'now', text: 'Esperando uma vaga livre' }); blocked = true; break }
         // runCard marks the card Doing before its first await, so the next pick cannot return it again
         const p: Promise<void> = this.runCard(card).catch(() => {}).finally(() => { live.delete(p) })
         live.add(p)
@@ -157,10 +157,10 @@ export class ProjectRunner {
     const t = this.task(card.taskId)
     if (!git || !t) return this.d.dir
     if (t.worktree && existsSync(git.worktreePath(t.id))) return git.worktreePath(t.id)
-    this.ev(card.id, { t: 'now', text: 'Preparing the work folder' })
+    this.ev(card.id, { t: 'now', text: 'Preparando a pasta de trabalho' })
     if (!(await git.hasCommits())) throw new BoardError(NO_COMMIT)
     const base = t.base || (await git.branch())
-    if (!base) throw new BoardError('The project is not on a branch. Switch to one (git switch <branch>), then retry.')
+    if (!base) throw new BoardError('O projeto não está numa branch. Mude para uma (git switch <branch>) e tente de novo.')
     const path = git.worktreePath(t.id)
     const branch = t.branch || taskBranch(t.id)
     await git.addWorktree(path, branch, !!t.branch)
@@ -176,15 +176,15 @@ export class ProjectRunner {
     const names = this.d.moldNames()
     if (card.agent && !names.includes(card.agent)) {
       // fail before any process starts
-      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Worker started') })
-      this.ev(id, { t: 'fail', reason: `The agent "${card.agent}" does not exist. Create it on the Agents tab, or retry after choosing another.` })
+      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Builder começou') })
+      this.ev(id, { t: 'fail', reason: `O agente "${card.agent}" não existe. Crie na aba Time ou escolha outro e tente de novo.` })
       void Promise.resolve(this.d.settled?.(id)).catch(() => {})
       return
     }
     const cap = this.d.budget()
     if (cap - card.costUsd <= 0) {
-      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Worker started') })
-      this.ev(id, { t: 'fail', reason: `The budget for this card ($${cap}) is used up.` })
+      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Builder começou') })
+      this.ev(id, { t: 'fail', reason: `O orçamento desta fatia ($${cap}) acabou.` })
       void Promise.resolve(this.d.settled?.(id)).catch(() => {})
       return
     }
@@ -203,7 +203,7 @@ export class ProjectRunner {
 ${prompt}` : prompt
       await this.rounds(id, run, { cwd, prompt, retryBase, resumeId, cap })
     } catch (e) {
-      this.ev(id, { t: 'fail', reason: run.stopped ? 'Stopped by you.' : errText(e) })
+      this.ev(id, { t: 'fail', reason: run.stopped ? 'Parado por você.' : errText(e) })
     } finally {
       this.runs.delete(id)
       this.d.onWorkers?.(-1)
@@ -237,9 +237,9 @@ ${prompt}` : prompt
     }
     try {
     for (let round = 0; ; round++) {
-      if (run.stopped) return this.ev(id, { t: 'fail', reason: 'Stopped by you.' })
+      if (run.stopped) return this.ev(id, { t: 'fail', reason: 'Parado por você.' })
       const spent = this.card(id)?.costUsd ?? 0 // a resumed worker starts a new process, so its cost adds to what the card already spent
-      if (round > 0 && o.cap - spent <= 0) return this.ev(id, { t: 'fail', reason: `The budget for this card ($${o.cap}) is used up.` })
+      if (round > 0 && o.cap - spent <= 0) return this.ev(id, { t: 'fail', reason: `O orçamento desta fatia ($${o.cap}) acabou.` })
       arm()
       const c0 = this.card(id)!
       const model = ladder(c0, this.task(c0.taskId), fails, quota || climbed)
@@ -252,18 +252,18 @@ ${prompt}` : prompt
       const review = verdict.find((e) => e.t === 'review')
       if (bad && bad.t === 'fail' && !quota && model === 'haiku' && cheapCard(c0, this.task(c0.taskId)) && !run.stopped && isQuota(bad.reason)) {
         // the cheap model hit a limit: the next rung takes the same card in a new process
-        if (o.cap - (this.card(id)?.costUsd ?? 0) <= 0) return this.ev(id, { t: 'fail', reason: `The budget for this card ($${o.cap}) is used up.` }) // round-- skips the guard above
+        if (o.cap - (this.card(id)?.costUsd ?? 0) <= 0) return this.ev(id, { t: 'fail', reason: `O orçamento desta fatia ($${o.cap}) acabou.` }) // round-- skips the guard above
         quota = true; climbed = true; round--; if (round < 0 || resume) prompt = o.retryBase; resume = undefined; sessionId = randomUUID()
         this.ev(id, { t: 'now', text: 'Plantão: limite no Haiku, sobe para o Sonnet' })
         continue
       }
-      if (bad || !review || review.t !== 'review') return this.ev(id, bad ?? { t: 'fail', reason: 'The worker ended without a result.' })
+      if (bad || !review || review.t !== 'review') return this.ev(id, bad ?? { t: 'fail', reason: 'O builder terminou sem resultado.' })
       const check = this.card(id)?.check
       let failed: CheckRun | null = null
       if (check && this.d.runCheck) {
-        this.ev(id, { t: 'now', text: `Running check: ${check.command}` })
+        this.ev(id, { t: 'now', text: `Rodando o check: ${check.command}` })
         const raw = await this.d.runCheck(check.command, o.cwd, { signal: run.ac.signal })
-        if (run.stopped) return this.ev(id, { t: 'fail', reason: 'Stopped by you.' })
+        if (run.stopped) return this.ev(id, { t: 'fail', reason: 'Parado por você.' })
         const t = this.task(this.card(id)?.taskId ?? '')
         const base = t && Object.hasOwn(t.tests, check.command) ? t.tests[check.command] : 0 // the base belongs to the command: each step may have its own narrow check
         const { run: r, count } = judgeCount(raw, base)
@@ -335,7 +335,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
         pending++
         if (run.waiting++ === 0) run.waitSince = (this.d.now ?? Date.now)() // overlapping asks count once
-        this.ev(id, { t: 'ask', title: ctx.title ?? `Wants to use ${tool}` })
+        this.ev(id, { t: 'ask', title: ctx.title ?? `Quer usar ${tool}` })
         const r = await this.d.ask(id, tool, input, { signal: ctx.signal, title: ctx.title, suggestions: ctx.suggestions })
         pending--
         if (--run.waiting === 0) run.waitedMs += (this.d.now ?? Date.now)() - run.waitSince
@@ -363,9 +363,9 @@ ${checkFailPrompt(check!.command, failed.output)}`
           }
         }
       }
-      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Stopped by you.' : why('The worker ended without a result.') }]
+      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Parado por você.' : why('O builder terminou sem resultado.') }]
     } catch (e) {
-      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Stopped by you.' : why(`The worker stopped: ${errText(e)}`) }]
+      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Parado por você.' : why(`O builder parou: ${errText(e)}`) }]
     } finally {
       try { run.q?.close() } catch { /* gone */ }
       run.q = null

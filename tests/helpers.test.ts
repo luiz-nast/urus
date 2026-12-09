@@ -79,7 +79,7 @@ test('a Feature always gets its reviewer: Sonnet, Opus for a big diff, even with
 test('a failing reviewer leaves a note and never throws', async () => {
   const { h, svc } = make(new Error('rate limited'))
   expect(await h.review('C-1')).toBe(false)
-  expect(svc.board.cards[0].notes.at(-1)).toContain('Reviewer did not run: rate limited')
+  expect(svc.board.cards[0].notes.at(-1)).toContain('O revisor não rodou: rate limited')
   expect(svc.board.cards[0].status).toBe('review')
 })
 
@@ -99,7 +99,7 @@ test('a Send back reason turns into one pending suggestion; accept appends it to
   await two.h.learn('C-1', 'r')
   two.h.dropSuggestion('S-1')
   expect(two.svc.board.suggestions).toEqual([])
-  expect(() => two.h.acceptSuggestion('S-1')).toThrow(/no suggestion/)
+  expect(() => two.h.acceptSuggestion('S-1')).toThrow(/Não existe a sugestão/)
 })
 
 test('NONE, an empty reply and a failed query offer nothing', async () => {
@@ -111,7 +111,7 @@ test('a reviewer reply that is not a list is a note, not a clean review', async 
   const { h, svc } = make('Looks fine to me, see src/[id].ts')
   expect(await h.review('C-1')).toBe(false)
   expect(svc.board.cards[0].findings).toEqual([])
-  expect(svc.board.cards[0].notes.join()).toContain('could not be read')
+  expect(svc.board.cards[0].notes.join()).toContain('Não deu para ler a resposta')
 })
 
 test('a query that throws at once gives the worker slot back', async () => {

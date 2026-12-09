@@ -274,7 +274,7 @@ test('accept step commits on the task branch; accept task merges --no-ff, remove
   const base = await h.g.branch()
   h.task('Two steps', [{}, {}])
   h.runner.kick(); await h.idle()
-  await expect(h.life.acceptTask('T-1')).rejects.toThrow(/accepted first/)
+  await expect(h.life.acceptTask('T-1')).rejects.toThrow(/precisa ser aceita/)
   await h.life.acceptStep('C-1')
   await h.life.acceptStep('C-2')
   const wt = h.svc.board.tasks[0].worktree
@@ -322,7 +322,7 @@ test('discard removes the worktree, the branch and the task, never the project n
   for (let i = 0; i < 600 && h.svc.board.cards[0].status !== 'doing' ; i++) await new Promise((r) => setTimeout(r, 10))
   await new Promise((r) => setTimeout(r, 1500)) // the worktree is made, the worker waits
   expect(h.svc.board.cards[0].status).toBe('doing')
-  await expect(h.life.discardTask('T-1')).rejects.toThrow(/being worked on/)
+  await expect(h.life.discardTask('T-1')).rejects.toThrow(/em andamento/)
   release()
   await h.idle()
   const wt = h.svc.board.tasks[0].worktree

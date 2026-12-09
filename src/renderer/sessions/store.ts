@@ -115,7 +115,7 @@ export class SessionsStore {
       const x = await this.api.boardAct(this.slug, a)
       r = x.kind === 'ok' ? { ok: true, msg: x.value } : { ok: false, msg: x.message }
     } catch (e) { r = { ok: false, msg: errText(e) } }
-    if (!o.quiet || !r.ok) showToast({ text: r.msg, undo: o.undo, ms: r.ok ? undefined : 7000 })
+    if (!o.quiet || !r.ok) showToast({ text: r.msg, undo: o.undo, undoText: 'Desfazer', ms: r.ok ? undefined : 7000 })
     this.say(r.msg)
     return r
   }
@@ -145,7 +145,7 @@ export class SessionsStore {
   /** a permission ask of a thread or a card's worker */
   async answer(askId: string, d: AskDecision, note?: string): Promise<boolean> {
     const r = await this.api.claudeAnswer(this.slug, askId, d, note)
-    if (r.kind !== 'ok' || !r.value) { this.say('That request is no longer waiting.'); return false }
+    if (r.kind !== 'ok' || !r.value) { this.say('Esse pedido não está mais esperando.'); return false }
     return true
   }
   async newAskChat(): Promise<string | null> {

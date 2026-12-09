@@ -21,7 +21,7 @@ const sdk = (m: unknown) => m as SDKMessage
 describe('transitions', () => {
   test('only the listed moves are allowed', () => {
     const b = two()
-    expect(() => moveCard(b, 'C-1', 'done')).toThrow(/Inbox/)
+    expect(() => moveCard(b, 'C-1', 'done')).toThrow(/Caixa de entrada/)
     expect(() => moveCard(b, 'C-1', 'doing')).toThrow()
     expect(canMove('review', 'done')).toBe(true)
     expect(canMove('done', 'doing')).toBe(false)
@@ -33,7 +33,7 @@ describe('transitions', () => {
     expect(b.cards.every((c) => c.proposed)).toBe(true)
     expect(approve(b, ['C-1'])).toBe(1)
     expect(b.cards.map((c) => [c.status, c.proposed])).toEqual([['ready', false], ['inbox', false]])
-    expect(() => approve(b, ['C-1'])).toThrow(/already/)
+    expect(() => approve(b, ['C-1'])).toThrow(/já está/)
   })
 
   test('discarding a plan removes only proposed cards', () => {
@@ -48,12 +48,12 @@ describe('transitions', () => {
     const b = two()
     approve(b, ['C-1', 'C-2'])
     for (const id of ['C-1', 'C-2']) { applyEvent(b, id, { t: 'start' }); applyEvent(b, id, { t: 'review', evidence: [], summary: 'x' }) }
-    expect(() => sendBack(b, 'C-2', '  ')).toThrow(/what to change/)
+    expect(() => sendBack(b, 'C-2', '  ')).toThrow(/o que mudar/)
     accept(b, 'C-1')
     sendBack(b, 'C-2', 'Use tabs')
     expect(b.cards[0].status).toBe('done')
     expect(b.cards[1]).toMatchObject({ status: 'doing', sendBack: 'Use tabs' })
-    expect(b.cards[1].notes).toEqual(['You: Use tabs'])
+    expect(b.cards[1].notes).toEqual(['Você: Use tabs'])
   })
 
   test('a resumed run with no new evidence keeps the earlier proof, and cost is rounded', () => {
@@ -130,8 +130,8 @@ describe('events to card state', () => {
     const ok = resultEvents(sdk({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.3, result: 'All done' }), t, { stopped: false, cap: 2 })
     expect(ok.map((e) => e.t)).toEqual(['cost', 'review'])
     const budget = resultEvents(sdk({ type: 'result', subtype: 'error_max_budget_usd', total_cost_usd: 2.1 }), t, { stopped: false, cap: 2 })
-    expect(budget[1]).toEqual({ t: 'fail', reason: 'The budget for this card ($2) is used up.' })
-    expect(resultEvents(sdk({ type: 'result', subtype: 'success', total_cost_usd: 0 }), t, { stopped: true, cap: 2 })[1]).toEqual({ t: 'fail', reason: 'Stopped by you.' })
+    expect(budget[1]).toEqual({ t: 'fail', reason: 'O orçamento desta fatia ($2) acabou.' })
+    expect(resultEvents(sdk({ type: 'result', subtype: 'success', total_cost_usd: 0 }), t, { stopped: true, cap: 2 })[1]).toEqual({ t: 'fail', reason: 'Parado por você.' })
   })
 
   test('a failed command makes the evidence badge say so', () => {
@@ -257,7 +257,7 @@ describe('BoardService file', () => {
     writeFileSync(boardFile(d), '{ "v": 1, "cards": [ oops')
     const s = new BoardService(d)
     expect(s.corrupt).toMatch(/not valid JSON/)
-    expect(() => s.mutate((b) => { addCard(b, { title: 'x', goal: 'y' }, 'human') })).toThrow(/will not write over/)
+    expect(() => s.mutate((b) => { addCard(b, { title: 'x', goal: 'y' }, 'human') })).toThrow(/não vai escrever por cima/)
     expect(readFileSync(boardFile(d), 'utf8')).toBe('{ "v": 1, "cards": [ oops')
   })
 

@@ -76,7 +76,7 @@ describe('urus_board tool handlers', () => {
   test('a damaged board makes the tools return an error, not crash', () => {
     const { svc, t } = setup()
     svc.corrupt = 'broken'
-    expect(text(t.card_create({ title: 'T', goal: 'g' }))).toMatch(/damaged/)
+    expect(text(t.card_create({ title: 'T', goal: 'g' }))).toMatch(/danificado/)
   })
 })
 

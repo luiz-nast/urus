@@ -45,7 +45,7 @@ export class RepoGit {
   // board.json is only a file in the repo: a path in it counts only when it sits under this project's worktree root
   private own(wt: string): string {
     const rel = relative(resolve(this.worktreeRoot), resolve(wt))
-    if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('That work folder is not one Urus made for this project.')
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('Essa pasta de trabalho não é uma que o Urus fez para este projeto.')
     return wt
   }
 
@@ -91,7 +91,7 @@ export class RepoGit {
       await git(this.dir, ['worktree', 'prune'])
       mkdirSync(dirname(path), { recursive: true })
       const have = (await git(this.dir, ['show-ref', '--verify', '-q', `refs/heads/${branch}`])).code === 0
-      if (have && !reuse) throw new Error(`The branch ${branch} already exists and holds work that is not on this board. Rename or delete it, then retry.`)
+      if (have && !reuse) throw new Error(`A branch ${branch} já existe e guarda trabalho que não está neste quadro. Renomeie ou apague e tente de novo.`)
       await must(this.dir, have ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path])
       this.link(path)
     })
@@ -164,14 +164,14 @@ export class RepoGit {
   merge(branch: string, base: string, message: string, changelog = ''): Promise<MergeResult> {
     return this.lock(async () => {
       const cur = await this.branch()
-      if (cur !== base) throw new Error(`Your project is on ${cur ? `"${cur}"` : 'no branch'}, but this task started from "${base}". Switch back to "${base}" and accept again.`)
-      if (await this.mergeInProgress()) throw new Error('A merge is already open in your project. Finish or abort it first, then accept again.')
-      if ((await git(this.dir, ['status', '--porcelain', '--untracked-files=no', '--', '.', ':(exclude).urus'])).out.trim()) throw new Error('Commit or stash your changes, then accept again.')
+      if (cur !== base) throw new Error(`Seu projeto está em ${cur ? `"${cur}"` : 'nenhuma branch'}, mas esta sala partiu de "${base}". Volte para "${base}" e aceite de novo.`)
+      if (await this.mergeInProgress()) throw new Error('Já há uma mesclagem aberta no seu projeto. Conclua ou cancele primeiro e aceite de novo.')
+      if ((await git(this.dir, ['status', '--porcelain', '--untracked-files=no', '--', '.', ':(exclude).urus'])).out.trim()) throw new Error('Faça commit ou stash das suas mudanças e aceite de novo.')
       const r = await git(this.dir, [...(await this.ident(this.dir)), 'merge', '--no-ff', ...(changelog ? ['--no-commit'] : []), '-m', message, branch])
       if (r.code === 0) { if (changelog) await this.finishMerge(changelog); return { kind: 'merged' } }
       const files = (await git(this.dir, ['diff', '--name-only', '--diff-filter=U'])).out.split('\n').map((l) => l.trim()).filter(Boolean)
       if (files.length || (await this.mergeInProgress())) return { kind: 'conflict', files }
-      throw new Error(`The merge did not start: ${(r.err || r.out).trim().slice(-400)}`)
+      throw new Error(`A mesclagem não começou: ${(r.err || r.out).trim().slice(-400)}`)
     })
   }
   // a merge that stopped before its commit (--no-commit): the CHANGELOG line joins it, then it is committed. A changelog that cannot be written leaves the merge as it is.
@@ -199,7 +199,7 @@ export class RepoGit {
       this.own(wt)
       this.unlink(wt)
       const r = await git(this.dir, ['worktree', 'remove', '--force', wt])
-      if (r.code && existsSync(wt)) { try { rmSync(wt, { recursive: true, force: true }) } catch (e) { throw new Error(`The work folder could not be removed: ${(e as Error).message}`) } }
+      if (r.code && existsSync(wt)) { try { rmSync(wt, { recursive: true, force: true }) } catch (e) { throw new Error(`Não deu para apagar a pasta de trabalho: ${(e as Error).message}`) } }
       await git(this.dir, ['worktree', 'prune'])
       if (keep) await git(this.dir, ['branch', '-m', branch, `urus/kept/${branch.split('/').pop()}-${Date.now()}`])
       else await git(this.dir, ['branch', '-D', branch]) // already gone is fine

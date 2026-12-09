@@ -100,7 +100,7 @@ export function nowOf(t: Task, v: TaskView): string {
   if (v.stage === 'shaping') return 'O cérebro lê o código e monta o plano.'
   if (v.stage === 'ready') return 'Espera uma mesa livre.'
   if (!v.running) return 'Entre uma fatia e outra.'
-  if (!v.now || /^Running check/.test(v.now)) return `Rodando o check.${t.mode === 'quick' ? ' Sem pergunta, sem plano.' : ''}`
+  if (!v.now || /^(?:Rodando o check|Running check)/.test(v.now)) return `Rodando o check.${t.mode === 'quick' ? ' Sem pergunta, sem plano.' : ''}`
   return oneLine(v.now)
 }
 

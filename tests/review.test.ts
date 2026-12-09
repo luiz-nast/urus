@@ -77,7 +77,7 @@ test('suggestions: one per line, taken into the task as learned, or dropped', ()
   expect(addSuggestion(b, { cardId: c.id, line: 'Run lint' })).toBeNull() // already learned
   dropSuggestion(b, s2.id)
   expect(b.suggestions).toEqual([])
-  expect(() => dropSuggestion(b, 'S-9')).toThrow(/no suggestion/)
+  expect(() => dropSuggestion(b, 'S-9')).toThrow(/Não existe a sugestão/)
   const back = parseBoard(JSON.stringify(b))
   expect(back.ok && back.board.nextSuggestion).toBe(3)
 })
@@ -93,7 +93,7 @@ test('only Needs you items that were not known before count as new, and the noti
   const now = buildNeeds(b, [{ id: 'ask1', sessionId: 'card:C-1', cardId: 'C-1', tool: 'Bash', title: 'Run ls', detail: '', at: 0 }])
   const fresh = freshNeeds(before, now)
   expect(fresh).toHaveLength(2)
-  expect(needNotice('Demo', fresh)).toEqual({ title: 'Demo needs you', body: `${fresh[0].title} (and 1 more)` })
+  expect(needNotice('Demo', fresh)).toEqual({ title: 'Demo precisa de você', body: `${fresh[0].title} (e mais 1)` })
   expect(needNotice('Demo', [fresh[0]]).body).toBe(fresh[0].title)
 })
 

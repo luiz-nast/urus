@@ -20,7 +20,7 @@ const gist = (out: string): string => {
 export function failNote(c: Card): string {
   const runs = c.evidence.filter((x) => x.command === c.check?.command)
   const last = runs[runs.length - 1] ?? (c.check && c.check.ok === false ? { output: c.check.output } : undefined)
-  return `The check "${plain(c.check?.command ?? '')}" still fails${last ? `: ${gist(last.output)}` : ''}. Fix the cause and keep the check as it is.`
+  return `O check "${plain(c.check?.command ?? '')}" ainda falha${last ? `: ${gist(last.output)}` : ''}. Corrija a causa e mantenha o check como está.`
 }
 const sk = (w: number, cls = ''): string => `<span class="k-skel w${w}${cls ? ' ' + cls : ''}"></span>`
 const live = (label: string): string => `<span class="sr-only" role="status">${esc(label)}</span>`
@@ -44,7 +44,7 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
   const el = ctx.el
   let busy = ''
   const row = (ok: 'ok' | 'warn', icon: string, title: string, detail: string, action = ''): string =>
-    `<li class="sx-setup-row" data-ok="${ok}"><span class="ico">${ic(icon, 16)}</span><div class="sx-grow"><b>${esc(title)}</b><span class="dim">${esc(detail)}</span></div>${action || (ok === 'ok' ? '<span class="k-chip ok">Ready</span>' : '')}</li>`
+    `<li class="sx-setup-row" data-ok="${ok}"><span class="ico">${ic(icon, 16)}</span><div class="sx-grow"><b>${esc(title)}</b><span class="dim">${esc(detail)}</span></div>${action || (ok === 'ok' ? '<span class="k-chip ok">Pronto</span>' : '')}</li>`
   const html = (): string => {
     const s = ctx.store.snap
     const set = ctx.store.settings
@@ -53,34 +53,34 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
     const checks = s?.checks ?? []
     const rows = [
       commits
-        ? row('ok', 'branch', 'Own copy of your project, with git', 'Each task works in its own folder and branch, so your files stay as they are.')
-        : row('warn', 'branch', 'This folder has no first snapshot yet', 'Save a first snapshot of this folder so tasks have something to work from. Files in .gitignore are left out.',
-          `<button type="button" class="k-btn pri${busy === 'git' ? ' load' : ''}" data-act="git" data-fk="fr-git"${busy ? ' disabled' : ''}>${busy === 'git' ? 'Saving the snapshot' : 'Save a first snapshot'}</button>`),
+        ? row('ok', 'branch', 'Cópia própria do projeto, com git', 'Cada sala trabalha na própria pasta e branch, então seus arquivos ficam como estão.')
+        : row('warn', 'branch', 'Esta pasta ainda não tem o primeiro registro', 'Salve um primeiro registro da pasta para as salas terem de onde partir. Arquivos do .gitignore ficam de fora.',
+          `<button type="button" class="k-btn pri${busy === 'git' ? ' load' : ''}" data-act="git" data-fk="fr-git"${busy ? ' disabled' : ''}>${busy === 'git' ? 'Salvando o registro' : 'Salvar o primeiro registro'}</button>`),
       checks.length
-        ? row(trusted ? 'ok' : 'warn', 'check', `Checks found: ${checks.map((c) => plain(c.command)).join(', ')}`, trusted ? 'Urus runs them after each step, so a step can prove it works.' : 'They stay off until you trust this project.',
-          trusted ? '' : `<button type="button" class="k-btn sm" data-act="trust" data-fk="fr-trust">Trust this project</button>`)
-        : row('warn', 'warn', 'No checks found', 'Without a check, you are the test suite. Add one command per task when you plan it.'),
+        ? row(trusted ? 'ok' : 'warn', 'check', `Checks encontrados: ${checks.map((c) => plain(c.command)).join(', ')}`, trusted ? 'O Urus roda depois de cada fatia, para a fatia provar que funciona.' : 'Ficam desligados até você confiar neste projeto.',
+          trusted ? '' : `<button type="button" class="k-btn sm" data-act="trust" data-fk="fr-trust">Confiar neste projeto</button>`)
+        : row('warn', 'warn', 'Nenhum check encontrado', 'Sem check, o teste é você. Adicione um comando por sala ao planejar.'),
       set && (set.mode === 'login' || set.hasKey)
-        ? row('ok', 'spark', set.mode === 'login' ? 'Uses your Claude Code login' : 'Uses your API key', 'The agents bill to that account. A budget keeps each task in check.')
-        : set ? row('warn', 'warn', 'No API key yet', 'Add a key in Settings, or switch to your Claude Code login.') : '',
+        ? row('ok', 'spark', set.mode === 'login' ? 'Usa seu login do Claude Code' : 'Usa sua chave de API', 'Os agentes cobram dessa conta. Um orçamento segura o gasto de cada sala.')
+        : set ? row('warn', 'warn', 'Ainda sem chave de API', 'Adicione uma chave em Configurações ou use seu login do Claude Code.') : '',
     ].join('')
     return `<section class="sx-first" aria-labelledby="fr-h">
       <div class="sx-card sx-first-main">
         <h2 id="fr-h">Descreva sua primeira tarefa</h2>
-        <p class="mut">Describe something small. Urus works in its own copy of your project, checks the result, and shows you what changed. Nothing reaches your files until you accept it.</p>
+        <p class="mut">Descreva algo pequeno. O Urus trabalha numa cópia própria do projeto, confere o resultado e mostra o que mudou. Nada chega aos seus arquivos até você aceitar.</p>
         <div class="sx-modes" role="group" aria-label="Começar por um modo">
           <button type="button" class="sx-mode" data-mode="plan" data-fk="fr-plan"><b>Feature</b><span>O cérebro lê o código e mostra um plano para você aprovar.</span></button>
           <button type="button" class="sx-mode" data-mode="quick" data-fk="fr-quick"><b>Rápido</b><span>Uma fatia, sem plano. Bom para um ajuste de uma linha.</span></button>
         </div>
-        <ul class="sx-setup" aria-label="Setup">${rows}</ul>
+        <ul class="sx-setup" aria-label="Preparação">${rows}</ul>
         <div class="sx-row sx-first-go"><span class="dim sx-grow">Nada muda até você aprovar o plano.</span><button type="button" class="k-btn${commits ? ' pri' : ''}" data-act="first" data-fk="fr-first">${ic('plus', 16)}Descrever a primeira tarefa${kbd('n')}</button></div>
       </div>
       <aside class="sx-card sx-first-how" aria-labelledby="fr-how">
-        <h3 id="fr-how">What Urus does</h3>
+        <h3 id="fr-how">O que o Urus faz</h3>
         <ol>
-          <li>${face('brain', 'idle', 32, false)}<div><b>The brain plans</b><span class="dim">It reads your code and writes steps, each with a check that proves it.</span></div></li>
-          <li>${face('builder', 'idle', 32, false)}<div><b>Builders do the work</b><span class="dim">Each step runs in its own folder. Your files are never touched.</span></div></li>
-          <li>${face('reviewer', 'idle', 32, false)}<div><b>A reviewer reads it</b><span class="dim">You see what changed and why, then accept or send it back.</span></div></li>
+          <li>${face('brain', 'idle', 32, false)}<div><b>O cérebro planeja</b><span class="dim">Lê seu código e escreve as fatias, cada uma com um check que prova.</span></div></li>
+          <li>${face('builder', 'idle', 32, false)}<div><b>Os builders fazem</b><span class="dim">Cada fatia roda na própria pasta. Seus arquivos nunca são tocados.</span></div></li>
+          <li>${face('reviewer', 'idle', 32, false)}<div><b>Um revisor lê</b><span class="dim">Você vê o que mudou e por quê, depois aceita ou devolve.</span></div></li>
         </ol>
         <p class="dim">Tudo que precisa de você aparece no Andar, em Precisa de você: planos, perguntas, revisões e problemas de mesclagem.</p>
       </aside>
@@ -99,7 +99,7 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
     } else if (t.dataset.act === 'trust') {
       const r = await ctx.store.api.projectTrust(ctx.store.slug)
       if (r.kind !== 'ok') { ctx.say(r.message); return }
-      ctx.say('Project trusted. New tasks load its .claude settings and run its checks.')
+      ctx.say('Projeto confiável. As novas salas carregam as configurações .claude e rodam os checks.')
       await ctx.store.refresh()
     }
   }
@@ -135,24 +135,24 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
     const last = runs[runs.length - 1]
     const rid = `cf-${esc(c.id)}`
     const cause = failedCheck
-      ? `The check <code>${esc(plain(cmd))}</code> still fails${runs.length ? ` after ${plural(runs.length, 'try', 'tries')}` : ''}. The builder stopped. Nothing was merged and your own files are untouched.`
-      : hold ? `The builder stopped: ${esc(plain(c.reason || 'it failed'))}. Nothing was merged and your own files are untouched.`
-      : working ? 'The builder is working on this step again.' : 'This step no longer has a failed check.'
+      ? `O check <code>${esc(plain(cmd))}</code> ainda falha${runs.length ? ` após ${plural(runs.length, 'tentativa')}` : ''}. O builder parou. Nada foi mesclado e seus arquivos estão intactos.`
+      : hold ? `O builder parou: ${esc(plain(c.reason || 'falhou'))}. Nada foi mesclado e seus arquivos estão intactos.`
+      : working ? 'O builder está trabalhando nesta fatia de novo.' : 'Esta fatia não tem mais check falho.'
     const said = c.changed || c.summary.replace(/#+\s*/g, '')
-    const note = said ? `<div class="cf-say">${face(c.agent, 'failed', 24, false)}<div><b>${esc(c.agent || 'builder')} says, not proven</b><p>${esc(plain(said))}</p></div></div>` : ''
+    const note = said ? `<div class="cf-say">${face(c.agent, 'failed', 24, false)}<div><b>${esc(c.agent || 'builder')} diz, sem prova</b><p>${esc(plain(said))}</p></div></div>` : ''
     const acts: string[] = []
-    if (hold) acts.push(`<div class="cf-act"><button type="button" class="k-btn${mode === '' ? ' pri' : ''}${busy ? ' load' : ''}" data-act="retry" data-fk="cf-retry"${busy ? ' disabled' : ''}>Try again${kbd('r')}</button><span class="dim">The builder starts this step again from the beginning.</span></div>`)
-    if (working) acts.push(`<div class="cf-act"><button type="button" class="k-btn ghost" data-act="stop" data-fk="cf-stop">Stop${kbd('s')}</button><span class="dim">Stops the builder. You can send it back or try again after.</span></div>`)
-    if (cmd && (failedCheck || hold)) acts.push(`<div class="cf-act"><button type="button" class="k-btn" data-act="edit" data-fk="cf-edit" aria-expanded="${mode === 'edit'}">Edit the check${kbd('e')}</button><span class="dim">If the test is what is wrong, change what counts as passing.</span></div>`)
+    if (hold) acts.push(`<div class="cf-act"><button type="button" class="k-btn${mode === '' ? ' pri' : ''}${busy ? ' load' : ''}" data-act="retry" data-fk="cf-retry"${busy ? ' disabled' : ''}>Tentar de novo${kbd('r')}</button><span class="dim">O builder recomeça esta fatia do início.</span></div>`)
+    if (working) acts.push(`<div class="cf-act"><button type="button" class="k-btn ghost" data-act="stop" data-fk="cf-stop">Parar${kbd('s')}</button><span class="dim">Para o builder. Depois você pode devolver ou tentar de novo.</span></div>`)
+    if (cmd && (failedCheck || hold)) acts.push(`<div class="cf-act"><button type="button" class="k-btn" data-act="edit" data-fk="cf-edit" aria-expanded="${mode === 'edit'}">Editar o check${kbd('e')}</button><span class="dim">Se o erro é do teste, mude o que conta como passar.</span></div>`)
     const form = mode === 'edit'
-        ? `<form class="cf-form" data-form="edit"><label for="${rid}-cmd">The command that must pass</label><input id="${rid}-cmd" class="sx-field mono" maxlength="300" value="${esc(cmd)}" data-keep data-fk="cf-cmd" autocomplete="off" spellcheck="false"><span class="dim">Urus runs it in the task's own copy after the builder stops. Up to 300 characters.</span><div class="sx-row"><button type="submit" class="k-btn pri${busy ? ' load' : ''}"${busy ? ' disabled' : ''}>Save the check${kbd('Enter')}</button><button type="button" class="k-btn ghost" data-act="cancel">Cancel${kbd('Esc')}</button></div></form>`
+        ? `<form class="cf-form" data-form="edit"><label for="${rid}-cmd">O comando que precisa passar</label><input id="${rid}-cmd" class="sx-field mono" maxlength="300" value="${esc(cmd)}" data-keep data-fk="cf-cmd" autocomplete="off" spellcheck="false"><span class="dim">O Urus roda na cópia própria da sala depois que o builder parar. Até 300 caracteres.</span><div class="sx-row"><button type="submit" class="k-btn pri${busy ? ' load' : ''}"${busy ? ' disabled' : ''}>Salvar o check${kbd('Enter')}</button><button type="button" class="k-btn ghost" data-act="cancel">Cancelar${kbd('Esc')}</button></div></form>`
       : ''
     return `<section class="sx-fail" data-state="check-failed" aria-labelledby="${rid}-h">
-      <header class="sx-row wrap">${face(c.agent, 'failed', 28, false)}<h3 id="${rid}-h">${esc(c.title)}: the check failed</h3>${failedCheck ? `<span class="k-chip bad">Stopped after ${plural(runs.length || 2, 'try', 'tries')}</span>` : ''}<span class="k-chip warm">${esc(waiting(c.updated))}</span></header>
+      <header class="sx-row wrap">${face(c.agent, 'failed', 28, false)}<h3 id="${rid}-h">${esc(c.title)}: o check falhou</h3>${failedCheck ? `<span class="k-chip bad">Parou após ${plural(runs.length || 2, 'tentativa')}</span>` : ''}<span class="k-chip warm">${esc(waiting(c.updated))}</span></header>
       <p class="cf-cause">${cause}</p>
-      ${runs.length ? `<ol class="cf-tries" aria-label="Tries">${runs.map((r, i) => `<li><b>Try ${i + 1}</b><span class="sx-grow">${esc(gist(r.output) || (r.ok ? 'Passed.' : 'No output.'))}</span><span class="k-chip ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'Passed' : 'Failed'}</span></li>`).join('')}</ol>` : ''}
+      ${runs.length ? `<ol class="cf-tries" aria-label="Tentativas">${runs.map((r, i) => `<li><b>Tentativa ${i + 1}</b><span class="sx-grow">${esc(gist(r.output) || (r.ok ? 'Passou.' : 'Sem saída.'))}</span><span class="k-chip ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'Passou' : 'Falhou'}</span></li>`).join('')}</ol>` : ''}
       ${note}
-      ${last?.output ? `<details class="cf-out"><summary>Show the failing output</summary><pre class="mono">${esc(plain(last.output))}</pre></details>` : ''}
+      ${last?.output ? `<details class="cf-out"><summary>Ver a saída que falhou</summary><pre class="mono">${esc(plain(last.output))}</pre></details>` : ''}
       <div class="cf-acts">${acts.join('')}</div>
       ${form}
     </section>`
@@ -165,7 +165,7 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
     if (!c || !form || busy) return
     const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-keep]')!
     const v = field.value.trim()
-    if (!v) { ctx.say('Type the command that must pass.'); field.focus(); return }
+    if (!v) { ctx.say('Digite o comando que precisa passar.'); field.focus(); return }
     busy = true; paint()
     const r = await ctx.act({ a: 'setcheck', id: c.id, command: v })
     busy = false
@@ -211,16 +211,16 @@ export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): {
     const files = t.conflictFiles
     const rid = `cx-${esc(t.id)}`
     const list = files.length
-      ? `<ul class="cx-files" aria-label="Files that conflict">${files.map((f) => `<li><span class="mono sx-grow">${esc(f)}</span><span class="dim">changed on both sides</span><button type="button" class="k-btn sm" data-open="${esc(f)}">Open</button></li>`).join('')}</ul>`
-      : `<p class="dim">Git did not list the files. ${esc(plain(t.conflict))}</p>`
+      ? `<ul class="cx-files" aria-label="Arquivos em conflito">${files.map((f) => `<li><span class="mono sx-grow">${esc(f)}</span><span class="dim">mudou nos dois lados</span><button type="button" class="k-btn sm" data-open="${esc(f)}">Abrir</button></li>`).join('')}</ul>`
+      : `<p class="dim">O git não listou os arquivos. ${esc(plain(t.conflict))}</p>`
     return `<section class="sx-conf" data-state="conflict" aria-labelledby="${rid}-h">
-      <header class="sx-row wrap">${ic('merge', 20)}<h3 id="${rid}-h">${esc(t.id)} cannot merge into ${esc(t.base || 'main')} yet</h3><span class="k-chip bad">Merge conflict</span><span class="k-chip warm">${esc(waiting(t.updated))}</span></header>
-      <p class="cx-lead">${files.length ? `${plural(files.length, 'file')} changed on both sides since this task started.` : 'Some files changed on both sides since this task started.'} <b>Nothing was lost.</b> The work is safe on its own branch${t.branch ? ` <span class="mono">${esc(t.branch)}</span>` : ''}.</p>
+      <header class="sx-row wrap">${ic('merge', 20)}<h3 id="${rid}-h">${esc(t.id)} ainda não mescla em ${esc(t.base || 'main')}</h3><span class="k-chip bad">Conflito de mesclagem</span><span class="k-chip warm">${esc(waiting(t.updated))}</span></header>
+      <p class="cx-lead">${files.length ? `${plural(files.length, 'arquivo')} ${files.length === 1 ? 'mudou' : 'mudaram'} nos dois lados desde que a sala começou.` : 'Alguns arquivos mudaram nos dois lados desde que a sala começou.'} <b>Nada se perdeu.</b> O trabalho está seguro na própria branch${t.branch ? ` <span class="mono">${esc(t.branch)}</span>` : ''}.</p>
       ${list}
       <div class="cx-acts">
-        <div class="cf-act"><button type="button" class="k-btn pri" data-act="open" data-fk="cx-open"${files.length ? '' : ' disabled'}>Open in editor${files.length ? kbd('o') : ''}</button><span class="dim">While the merge is open, your own project folder holds it (that is the one time Urus changes it). In each file, keep the lines you want where you see the markers <span class="mono">&lt;&lt;&lt;&lt;&lt;&lt;&lt;</span> and <span class="mono">&gt;&gt;&gt;&gt;&gt;&gt;&gt;</span>, save, and commit the result.</span></div>
-        <div class="cf-act"><button type="button" class="k-btn${busy === 'merge' ? ' load' : ''}" data-act="merge" data-fk="cx-merge"${busy ? ' disabled' : ''}>${armed ? 'Press again to finish the merge' : 'I fixed it, finish the merge'}${armed ? '' : kbd('m')}</button><span class="dim" role="status">${armed ? 'Urus checks the commit and closes the task. This cannot be undone here.' : 'Urus checks the commit and closes the task. A finished merge cannot be undone here.'}</span></div>
-        <div class="cf-act"><button type="button" class="k-btn ghost${busy === 'abort' ? ' load' : ''}" data-act="abort" data-fk="cx-abort"${busy ? ' disabled' : ''}>Abort merge${kbd('x')}</button><span class="dim">Your project folder goes back to how it was before the merge. The task returns to Review.</span></div>
+        <div class="cf-act"><button type="button" class="k-btn pri" data-act="open" data-fk="cx-open"${files.length ? '' : ' disabled'}>Abrir no editor${files.length ? kbd('o') : ''}</button><span class="dim">Com a mesclagem aberta, a pasta do seu projeto guarda o conflito (a única vez em que o Urus mexe nela). Em cada arquivo, deixe as linhas que quer onde estão os marcadores <span class="mono">&lt;&lt;&lt;&lt;&lt;&lt;&lt;</span> e <span class="mono">&gt;&gt;&gt;&gt;&gt;&gt;&gt;</span>, salve e faça o commit.</span></div>
+        <div class="cf-act"><button type="button" class="k-btn${busy === 'merge' ? ' load' : ''}" data-act="merge" data-fk="cx-merge"${busy ? ' disabled' : ''}>${armed ? 'Aperte de novo para concluir a mesclagem' : 'Resolvi, concluir a mesclagem'}${armed ? '' : kbd('m')}</button><span class="dim" role="status">${armed ? 'O Urus confere o commit e fecha a sala. Isso não dá para desfazer aqui.' : 'O Urus confere o commit e fecha a sala. Uma mesclagem concluída não dá para desfazer aqui.'}</span></div>
+        <div class="cf-act"><button type="button" class="k-btn ghost${busy === 'abort' ? ' load' : ''}" data-act="abort" data-fk="cx-abort"${busy ? ' disabled' : ''}>Cancelar a mesclagem${kbd('x')}</button><span class="dim">A pasta do projeto volta a como estava antes da mesclagem. A sala volta para Revisão.</span></div>
       </div>
     </section>`
   }
@@ -230,9 +230,9 @@ export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): {
     const t = ctx.store.task(p.task)
     if (!t) return
     const ov = openOverlay({
-      title: `Abort the merge of ${t.id}?`, width: 440,
-      body: `<div class="sx-dlg"><p>Your project folder goes back to how it was before the merge started. The task goes back to Review. Nothing in ${esc(t.base || 'main')} changes.</p><p class="dim">The work stays on <span class="mono">${esc(t.branch || t.id)}</span>, so you can merge it again later.</p></div>`,
-      footer: '<button type="button" class="k-btn sm" data-kclose data-first>Keep the merge open</button><button type="button" class="k-btn pri sm" data-confirm>Abort merge</button>',
+      title: `Cancelar a mesclagem de ${t.id}?`, width: 440,
+      body: `<div class="sx-dlg"><p>A pasta do projeto volta a como estava antes da mesclagem. A sala volta para Revisão. Nada em ${esc(t.base || 'main')} muda.</p><p class="dim">O trabalho fica em <span class="mono">${esc(t.branch || t.id)}</span>, então dá para mesclar de novo depois.</p></div>`,
+      footer: '<button type="button" class="k-btn sm" data-kclose data-first>Manter a mesclagem aberta</button><button type="button" class="k-btn pri sm" data-confirm>Cancelar a mesclagem</button>',
     })
     ov.scrim.dataset.sx = ''
     ov.box.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick = async () => {
@@ -275,11 +275,11 @@ export function confirmDiscard(ctx: Ctx, task: string): void {
   const cost = v?.cost ?? 0
   const steps = v?.steps.length ?? 0
   const ov = openOverlay({
-    title: `Discard ${t.id}?`, width: 460,
+    title: `Descartar ${t.id}?`, width: 460,
     body: `<div class="sx-dlg"><p><b>${esc(t.title)}</b></p>
-      <p>${running ? 'A step is still running. Stop it first, then discard.' : `This removes ${t.branch ? `the branch <span class="mono">${esc(t.branch)}</span> and ` : ''}its own copy of the project, with ${plural(steps, 'step')} and ${esc(money(cost))} of work. It cannot be undone.`}</p>
-      <p class="dim">Your own files and ${esc(t.base || 'main')} are not touched: nothing from this task was merged.</p></div>`,
-    footer: `<button type="button" class="k-btn sm" data-kclose data-first>Keep the task</button><button type="button" class="k-btn warn sm" data-confirm${running ? ' disabled' : ''}>Discard task</button>`,
+      <p>${running ? 'Uma fatia ainda está rodando. Pare primeiro, depois descarte.' : `Isso remove ${t.branch ? `a branch <span class="mono">${esc(t.branch)}</span> e ` : ''}a cópia própria do projeto, com ${plural(steps, 'fatia')} e ${esc(money(cost))} de trabalho. Não dá para desfazer.`}</p>
+      <p class="dim">Seus arquivos e ${esc(t.base || 'main')} não são tocados: nada desta sala foi mesclado.</p></div>`,
+    footer: `<button type="button" class="k-btn sm" data-kclose data-first>Manter a sala</button><button type="button" class="k-btn warn sm" data-confirm${running ? ' disabled' : ''}>Descartar a sala</button>`,
   })
   ov.box.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick = async (e) => {
     const b = e.currentTarget as HTMLButtonElement
@@ -294,18 +294,18 @@ export function confirmDiscard(ctx: Ctx, task: string): void {
 /** The notice on a step that restarted fresh after its second send back; '' when it did not. */
 export function restartNotice(step: StepView): string {
   return step.restarted
-    ? `<p class="sx-restart" role="note">${ic('loop', 16)}<span>Restarted fresh. After the second send back the builder began this step again with a rewritten brief that holds both of your reasons.</span></p>`
+    ? `<p class="sx-restart" role="note">${ic('loop', 16)}<span>Recomeçou do zero. Depois da segunda devolução, o builder retomou esta fatia com um brief reescrito que traz os dois motivos.</span></p>`
     : ''
 }
 
 /** board.json is damaged or main could not give the board. [data-retry] asks the shell to call store.refresh. */
 export function boardError(message: string): string {
-  return `<div class="sx-calm sx-boarderr" role="alert">${ic('warn', 28)}<h2>Urus could not read the tasks</h2><p><b>Your work is safe.</b> Tasks and their own copies of the project are not touched.</p><p class="dim">${esc(plain(message))}</p><button type="button" class="k-btn pri" data-retry>Try again</button></div>`
+  return `<div class="sx-calm sx-boarderr" role="alert">${ic('warn', 28)}<h2>O Urus não conseguiu ler as salas</h2><p><b>Seu trabalho está seguro.</b> As salas e as cópias próprias do projeto não foram tocadas.</p><p class="dim">${esc(plain(message))}</p><button type="button" class="k-btn pri" data-retry>Tentar de novo</button></div>`
 }
 
 /** Placeholder shapes while the first snapshot loads. */
 export function skeleton(kind: 'wall' | 'rows' | 'task'): string {
-  const lbl = live('Loading')
+  const lbl = live('Carregando')
   if (kind === 'wall') return `<div class="sx-skel" aria-hidden="true">${[0, 1, 2].map(() => `<div class="sx-card sk-note">${sk(30)}${sk(70, 'tall')}${sk(90)}<div class="sx-row">${sk(25, 'btn')}${sk(20, 'btn')}</div></div>`).join('')}</div>${lbl}`
   if (kind === 'rows') return `<div class="sx-skel" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(() => `<div class="sk-row"><span class="k-skel dot"></span><div class="sx-grow">${sk(60)}${sk(35, 'sub')}</div>${sk(10, 'pill')}${sk(6)}</div>`).join('')}</div>${lbl}`
   return `<div class="sx-skel sk-task" aria-hidden="true"><div class="sk-rail">${[0, 1, 2, 3, 4].map(() => `<div class="sx-row"><span class="k-skel dot"></span><div class="sx-grow">${sk(60)}${sk(40, 'sub')}</div></div>`).join('')}</div><div class="sk-main">${[0, 1, 2].map(() => `<div class="sx-card">${sk(35, 'tall')}${sk(90)}${sk(75)}</div>`).join('')}</div></div>${lbl}`

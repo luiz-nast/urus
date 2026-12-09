@@ -597,7 +597,7 @@ export class View implements EditorHost, NavHost {
       const chip = this.root.querySelector<HTMLElement>('#pchip .count')!
       chip.hidden = n === 0
       chip.textContent = String(n)
-      this.root.querySelector('#pchip')!.setAttribute('aria-label', `${this.project}, ${n ? `${n} need you` : 'nothing needs you'}`)
+      this.root.querySelector('#pchip')!.setAttribute('aria-label', `${this.project}, ${n ? `${n} ${n === 1 ? 'precisa' : 'precisam'} de você` : 'nada precisa de você'}`)
       return
     }
     const st = await window.urus.projectsState().catch(() => null)

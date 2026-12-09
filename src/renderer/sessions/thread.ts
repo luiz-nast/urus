@@ -1,7 +1,6 @@
 // A chat thread: the feed (messages, tool lines, permission asks, result footers) and an optional composer.
 // Extracted from the old sessions.ts. Used by Brief (the brain thread of a task) and Ask. The kit face replaces the letter avatar.
 import type { Item } from '../../shared/chat'
-import { SIGN_IN_HINT } from '../../shared/chat'
 import type { SessionSnap } from '../../shared/claude'
 import { esc, renderMarkdown } from '../../shared/markdown'
 import { isBrainOpening } from '../../shared/sessions'
@@ -40,7 +39,7 @@ const modelOf = (s: SessionSnap): string => (s.state.model.includes('haiku') || 
 
 function itemHTML(it: Item, prev: Item | undefined, s: SessionSnap, who: ThreadOpts['who'], open: Set<string>): string {
   switch (it.k) {
-    case 'user': return who === 'brain' && isBrainOpening(it.text) ? '<div class="sx-notice">Urus gave the brain your request.</div>' : `<div class="sx-msg me"><div class="tx">${esc(it.text)}</div></div>` // the brain's own instructions are not the owner's words
+    case 'user': return who === 'brain' && isBrainOpening(it.text) ? '<div class="sx-notice">O Urus entregou seu pedido ao cérebro.</div>' : `<div class="sx-msg me"><div class="tx">${esc(it.text)}</div></div>` // the brain's own instructions are not the owner's words
     case 'text': {
       const first = !prev || prev.k === 'user' || prev.k === 'result'
       const md = renderMarkdown(it.text)
@@ -48,34 +47,34 @@ function itemHTML(it: Item, prev: Item | undefined, s: SessionSnap, who: ThreadO
       const body = `<div class="tx">${!it.streaming ? md : md.endsWith('</p>') ? md.slice(0, -4) + caret + '</p>' : md + caret}</div>`
       const m = modelOf(s)
       return first
-        ? `<div class="sx-msg">${av(who, 'idle', 30, { label: false })}<div class="col"><div class="who">${who === 'brain' ? 'The brain' : 'Scout'} <span class="k-chip mono">${(MODELS as readonly string[]).includes(m) ? m : 'sonnet'}</span></div>${body}</div></div>`
+        ? `<div class="sx-msg">${av(who, 'idle', 30, { label: false })}<div class="col"><div class="who">${who === 'brain' ? 'O cérebro' : 'O scout'} <span class="k-chip mono">${(MODELS as readonly string[]).includes(m) ? m : 'sonnet'}</span></div>${body}</div></div>`
         : `<div class="sx-msg cont"><div class="col">${body}</div></div>`
     }
     case 'tool': {
       const out = [it.detail && it.detail !== it.summary.replace(/^\w+ /, '') ? `<li>${esc(it.detail)}</li>` : '', it.out ? `<li>${esc(it.out)}</li>` : ''].join('')
-      return `<details class="sx-tool ${it.status}" data-id="${esc(it.id)}"${open.has(it.id) ? ' open' : ''}><summary>${sicon('chev', 14, 'c')}<span class="sm">${esc(it.summary)}</span>${it.status === 'running' ? '<span class="dim">running</span>' : ''}</summary>${out ? `<ul>${out}</ul>` : ''}</details>`
+      return `<details class="sx-tool ${it.status}" data-id="${esc(it.id)}"${open.has(it.id) ? ' open' : ''}><summary>${sicon('chev', 14, 'c')}<span class="sm">${esc(it.summary)}</span>${it.status === 'running' ? '<span class="dim">rodando</span>' : ''}</summary>${out ? `<ul>${out}</ul>` : ''}</details>`
     }
     case 'ask': {
       const plan = it.tool === 'ExitPlanMode'
       const code = plan ? `<div class="ob tx">${renderMarkdown(it.detail)}</div>` : it.detail ? `<code class="sx-code">${esc(it.detail)}</code>` : ''
       if (it.status !== 'pending') {
-        const t = { allowed: 'Allowed once', always: 'Always allowed in this project', denied: 'Denied' }[it.status]
-        return `<div class="sx-obj done" role="group" aria-label="Permission request, answered"><div class="oh">${sicon(it.status === 'denied' ? 'xmark' : 'check', 16)}<span class="ot">${esc(it.title)}</span><span class="dim">${t}</span></div>${code}</div>`
+        const t = { allowed: 'Permitido uma vez', always: 'Sempre permitido neste projeto', denied: 'Negado' }[it.status]
+        return `<div class="sx-obj done" role="group" aria-label="Pedido de permissão, respondido"><div class="oh">${sicon(it.status === 'denied' ? 'xmark' : 'check', 16)}<span class="ot">${esc(it.title)}</span><span class="dim">${t}</span></div>${code}</div>`
       }
-      return `<div class="sx-obj need" role="group" aria-label="Permission request"><div class="oh">${sicon('lock', 16)}<span class="ot">${esc(plan ? 'The brain proposes a plan' : it.title)}</span></div>${code}
-        <div class="oa"><button type="button" class="k-btn sm pri" data-ask="${esc(it.id)}" data-ans="allow">${plan ? 'Approve plan' : 'Allow once'}${kbdHTML('y')}</button><button type="button" class="k-btn sm" data-ask="${esc(it.id)}" data-ans="always">Always for this project${kbdHTML('l')}</button><button type="button" class="k-btn sm ghost" data-ask="${esc(it.id)}" data-ans="deny">Deny${kbdHTML('n')}</button><input data-note="${esc(it.id)}" aria-label="Tell Claude why (optional)" placeholder="Tell Claude why (optional)" maxlength="200"><span class="tk-hint" role="status" hidden></span></div></div>`
+      return `<div class="sx-obj need" role="group" aria-label="Pedido de permissão"><div class="oh">${sicon('lock', 16)}<span class="ot">${esc(plan ? 'O cérebro propõe um plano' : it.title)}</span></div>${code}
+        <div class="oa"><button type="button" class="k-btn sm pri" data-ask="${esc(it.id)}" data-ans="allow">${plan ? 'Aprovar o plano' : 'Permitir uma vez'}${kbdHTML('y')}</button><button type="button" class="k-btn sm" data-ask="${esc(it.id)}" data-ans="always">Sempre neste projeto${kbdHTML('l')}</button><button type="button" class="k-btn sm ghost" data-ask="${esc(it.id)}" data-ans="deny">Negar${kbdHTML('n')}</button><input data-note="${esc(it.id)}" aria-label="Diga ao Claude por quê (opcional)" placeholder="Diga ao Claude por quê (opcional)" maxlength="200"><span class="tk-hint" role="status" hidden></span></div></div>`
     }
     case 'result': return it.ok
-      ? `<div class="sx-rfoot"><span>${esc(money(it.cost))} so far</span><span>${it.turns} turn${it.turns === 1 ? '' : 's'}</span><span>${secs(it.ms)}</span></div>`
-      : `<div class="sx-rfoot bad"><span>${esc(it.text)}</span><span>${esc(money(it.cost))} so far</span></div>`
+      ? `<div class="sx-rfoot"><span>${esc(money(it.cost))} até agora</span><span>${it.turns} ${it.turns === 1 ? 'turno' : 'turnos'}</span><span>${secs(it.ms)}</span></div>`
+      : `<div class="sx-rfoot bad"><span>${esc(it.text)}</span><span>${esc(money(it.cost))} até agora</span></div>`
     case 'notice': return `<div class="sx-notice${it.level === 'error' ? ' err' : ''}">${esc(it.text)}</div>`
   }
 }
 
 export function mountThread(el: HTMLElement, ctx: Ctx, o: ThreadOpts): ThreadHandle {
   el.classList.add('sx-th')
-  el.innerHTML = `<div class="sx-feed" tabindex="-1" aria-label="Conversation"><div class="fin"></div></div>${o.composer
-    ? `<div class="sx-compose"><div class="cin"><textarea rows="1" aria-label="Message" placeholder="${esc(o.placeholder ?? 'Write a message')}" data-fk="th-in"></textarea><span class="act"></span></div></div>`
+  el.innerHTML = `<div class="sx-feed" tabindex="-1" aria-label="Conversa"><div class="fin"></div></div>${o.composer
+    ? `<div class="sx-compose"><div class="cin"><textarea rows="1" aria-label="Mensagem" placeholder="${esc(o.placeholder ?? 'Escreva uma mensagem')}" data-fk="th-in"></textarea><span class="act"></span></div></div>`
     : ''}`
   const feed = el.querySelector<HTMLElement>('.sx-feed')!
   const fin = el.querySelector<HTMLElement>('.fin')!
@@ -97,7 +96,7 @@ export function mountThread(el: HTMLElement, ctx: Ctx, o: ThreadOpts): ThreadHan
     if (act.dataset.k === k) return
     act.dataset.k = k
     const had = act.contains(document.activeElement)
-    act.innerHTML = run ? `<button type="button" class="k-btn pri" data-th="stop">${sicon('stop', 16)}Stop</button>` : `<button type="button" class="k-btn pri" data-th="send">${sicon('send', 16)}Send${kbdHTML('Enter')}</button>`
+    act.innerHTML = run ? `<button type="button" class="k-btn pri" data-th="stop">${sicon('stop', 16)}Parar</button>` : `<button type="button" class="k-btn pri" data-th="send">${sicon('send', 16)}Enviar${kbdHTML('Enter')}</button>`
     if (had) inp?.focus()
   }
 
@@ -116,7 +115,7 @@ export function mountThread(el: HTMLElement, ctx: Ctx, o: ThreadOpts): ThreadHan
     if (!s.state.items.length) {
       const hint = document.createElement('div')
       hint.className = 'sx-calm'
-      hint.innerHTML = o.empty ?? `<p>Claude works inside this project's folder and cannot change anything from here.</p><p class="dim">Not signed in? ${esc(SIGN_IN_HINT.replace(/`/g, ''))}</p>`
+      hint.innerHTML = o.empty ?? `<p>O Claude trabalha dentro da pasta deste projeto e não muda nada a partir daqui.</p><p class="dim">Sem login? Entre com claude num terminal ou adicione uma chave de API em Configurações.</p>`
       order.push(hint)
     }
     if (!(fin.children.length === order.length && order.every((x, i) => fin.children[i] === x))) fin.replaceChildren(...order)
@@ -127,7 +126,7 @@ export function mountThread(el: HTMLElement, ctx: Ctx, o: ThreadOpts): ThreadHan
     if (!inp || !sid) return
     const text = inp.value.trim()
     if (!text) return
-    if (snap()?.state.running) { ctx.say('Claude is still replying. Press Stop to interrupt it.'); return }
+    if (snap()?.state.running) { ctx.say('O Claude ainda está respondendo. Aperte Parar para interromper.'); return }
     inp.value = ''
     drafts.delete(sid)
     grow()
@@ -181,7 +180,7 @@ export function mountThread(el: HTMLElement, ctx: Ctx, o: ThreadOpts): ThreadHan
       e.preventDefault()
       b.focus()
       const h = b.parentElement?.querySelector<HTMLElement>('.tk-hint')
-      const say = `Press Enter to ${ans === 'allow' ? 'allow once' : ans === 'always' ? 'always allow in this project' : 'deny'}. Esc cancels.`
+      const say = `Aperte Enter para ${ans === 'allow' ? 'permitir uma vez' : ans === 'always' ? 'permitir sempre neste projeto' : 'negar'}. Esc cancela.`
       if (h) { h.textContent = say; h.hidden = false; b.addEventListener('blur', () => { h.hidden = true }, { once: true }) }
       ctx.say(say)
       return true

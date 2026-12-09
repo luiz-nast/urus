@@ -19,9 +19,10 @@ import { openWallDrawer } from './tasks'
 const md = (s: string): string => renderMarkdown(s.replace(/^\s*-{3,}\s*$/gm, ''))
 const PASS_PT: Record<string, string> = { 'The code compiles with no type errors.': 'o código compila sem erro de tipo', 'The tests pass.': 'os testes passam', 'The linter reports nothing wrong.': 'o linter não acha problema', 'The project builds.': 'o projeto compila', 'The command succeeds.': 'o comando termina sem erro' }
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
-const REASONS: [string, string][] = [['Wrong approach', 'This is the wrong approach.'], ['Missing a case', 'It misses a case.'], ['Too big', 'This is too big. Keep it smaller.'], ['Does not match my style', 'This does not match my style.']]
+const REASONS: [string, string][] = [['Caminho errado', 'Este é o caminho errado.'], ['Falta um caso', 'Falta tratar um caso.'], ['Grande demais', 'Está grande demais. Faça menor.'], ['Fora do meu estilo', 'Não segue o meu estilo.']]
+const SEV_PT: Record<Finding['severity'], string> = { high: 'Grave', medium: 'Médio', low: 'Leve' }
 const SEV: Record<Finding['severity'], string> = { high: 'bad', medium: 'warm', low: '' }
-const ST_TEXT: Record<Status, string> = { inbox: 'Proposed', ready: 'Ready, waits for a desk', doing: 'Working', needs: 'Waits for you', review: 'Ready for review', done: 'Done', blocked: 'Blocked', failed: 'Failed' }
+const ST_TEXT: Record<Status, string> = { inbox: 'Proposta', ready: 'Pronta, espera uma mesa', doing: 'Trabalhando', needs: 'Espera você', review: 'Pronta pra revisar', done: 'Feita', blocked: 'Travada', failed: 'Falhou' }
 const ST_ICON: Record<Status, string> = { inbox: 'clock', ready: 'clock', doing: 'spark', needs: 'warn', review: 'eye', done: 'check', blocked: 'lock', failed: 'xmark' }
 const ST_CHIP: Partial<Record<Status, string>> = { done: 'ok', failed: 'bad', blocked: 'bad', needs: 'warm' }
 
@@ -39,7 +40,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   const el = ctx.el
   const store = ctx.store
   let stopped = false // the shaping section shows "the brain stopped"
-  const noCommit = (c: { reason?: string }): boolean => /no git commit yet/.test(c.reason ?? '')
+  const noCommit = (c: { reason?: string }): boolean => /nenhum commit|no git commit yet/.test(c.reason ?? '')
   const S = {
     off: new Set<string>(), // plan steps the owner unticked
     peek: new Set<string>(), // step ids whose Peek is open
@@ -157,8 +158,8 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const v = V()!
     const why = brainStop()
     stopped = why !== null
-    if (why !== null) return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plan"><div class="hd">${face('brain', 'idle', 30, false)}<h2>The brain stopped without a plan</h2></div>${why ? `<p class="why err">${esc(cut(why, 300))}</p>` : ''}<p class="dim">${/authenticat|OAuth|log ?in/i.test(why) ? 'Your Claude login expired. Run claude in a terminal and sign in again, then try again.' : 'Try again, or tell it below what you want.'}</p><div class="acts"><button type="button" class="k-btn pri" data-do="replan" data-fk="replan">Tentar de novo</button></div></section>`
-    return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plan"><div class="hd">${face('brain', 'working', 30, false)}<h2>The brain is writing a plan</h2></div><p class="dim">${esc(v.now || 'It reads your project. Nothing in it changes yet.')}</p></section>`
+    if (why !== null) return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plano"><div class="hd">${face('brain', 'idle', 30, false)}<h2>O cérebro parou sem plano</h2></div>${why ? `<p class="why err">${esc(cut(why, 300))}</p>` : ''}<p class="dim">${/authenticat|OAuth|log ?in/i.test(why) ? 'Seu login do Claude expirou. Rode claude num terminal, entre de novo e tente outra vez.' : 'Tente de novo, ou diga abaixo o que você quer.'}</p><div class="acts"><button type="button" class="k-btn pri" data-do="replan" data-fk="replan">Tentar de novo</button></div></section>`
+    return `<section class="tk-sec" id="tk-sec-plan" aria-label="Plano"><div class="hd">${face('brain', 'working', 30, false)}<h2>O cérebro está escrevendo o plano</h2></div><p class="dim">${esc(v.now || 'Ele lê seu projeto. Nada muda ainda.')}</p></section>`
   }
   function planSumHTML(): string {
     const t = T()!
@@ -167,42 +168,42 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   }
 
   function permHTML(c: Card, a: AskDto): string {
-    return `<div class="tk-perm" role="group" aria-label="Permission request"><p>${face(c.agent || 'builder', 'waiting', 22, false)}<span><b>${esc(c.agent ? c.agent[0].toUpperCase() + c.agent.slice(1) : 'Builder')} asks:</b> ${esc(a.title)}. It works in its own copy of the project, so your files are untouched.</span></p>
-      ${a.detail ? `<details class="tk-fold"><summary>Show command</summary><pre>${esc(a.detail)}</pre></details>` : ''}
-      <div class="acts"><button type="button" class="k-btn sm pri" data-do="ask" data-ask="${esc(a.id)}" data-ans="allow" data-fk="pa-${esc(c.id)}">Allow once${kbd('y')}</button><button type="button" class="k-btn sm" data-do="ask" data-ask="${esc(a.id)}" data-ans="always">Always for this project${kbd('l')}</button><button type="button" class="k-btn sm ghost" data-do="ask" data-ask="${esc(a.id)}" data-ans="deny">Deny${kbd('n')}</button><span class="tk-hint" role="status" hidden></span></div></div>`
+    return `<div class="tk-perm" role="group" aria-label="Pedido de permissão"><p>${face(c.agent || 'builder', 'waiting', 22, false)}<span><b>${esc(c.agent ? c.agent[0].toUpperCase() + c.agent.slice(1) : 'Builder')} pede:</b> ${esc(a.title)}. Ele trabalha numa cópia própria do projeto, então seus arquivos ficam intactos.</span></p>
+      ${a.detail ? `<details class="tk-fold"><summary>Ver o comando</summary><pre>${esc(a.detail)}</pre></details>` : ''}
+      <div class="acts"><button type="button" class="k-btn sm pri" data-do="ask" data-ask="${esc(a.id)}" data-ans="allow" data-fk="pa-${esc(c.id)}">Permitir uma vez${kbd('y')}</button><button type="button" class="k-btn sm" data-do="ask" data-ask="${esc(a.id)}" data-ans="always">Sempre neste projeto${kbd('l')}</button><button type="button" class="k-btn sm ghost" data-do="ask" data-ask="${esc(a.id)}" data-ans="deny">Negar${kbd('n')}</button><span class="tk-hint" role="status" hidden></span></div></div>`
   }
   function peekHTML(c: Card): string {
-    const files = c.files.length ? c.files.map((f) => `<button type="button" class="sx-link" data-do="open" data-file="${esc(f)}">${esc(f)}</button>`).join('') : '<span class="dim">None yet</span>'
+    const files = c.files.length ? c.files.map((f) => `<button type="button" class="sx-link" data-do="open" data-file="${esc(f)}">${esc(f)}</button>`).join('') : '<span class="dim">Nenhum ainda</span>'
     const ev = evidenceOf(c).filter((e) => e.ok != null)
-    return `<div class="tk-peek" role="region" aria-label="Peek at ${esc(c.title)}"><dl>
-      <dt>Doing now</dt><dd>${esc(c.now || 'Nothing running')}</dd>
-      <dt>Files</dt><dd class="fl">${files}</dd>
-      <dt>Notes</dt><dd>${c.notes.length ? c.notes.slice(-4).map((n) => `<p>${esc(n)}</p>`).join('') : '<span class="dim">No notes</span>'}</dd>
-      <dt>Evidence</dt><dd>${ev.length ? ev.map((e) => `<p><code>${esc(e.command)}</code> ${e.ok ? 'passed' : 'failed'}</p>`).join('') : '<span class="dim">None yet</span>'}</dd>
-      <dt>History</dt><dd>${c.history.slice(-5).map((h) => `<p><span class="mono dim">${esc(clock(h.at))}</span> ${esc(h.note || h.status)}</p>`).join('')}</dd></dl></div>`
+    return `<div class="tk-peek" role="region" aria-label="Espiar ${esc(c.title)}"><dl>
+      <dt>Fazendo agora</dt><dd>${esc(c.now || 'Nada rodando')}</dd>
+      <dt>Arquivos</dt><dd class="fl">${files}</dd>
+      <dt>Notas</dt><dd>${c.notes.length ? c.notes.slice(-4).map((n) => `<p>${esc(n)}</p>`).join('') : '<span class="dim">Sem notas</span>'}</dd>
+      <dt>Evidências</dt><dd>${ev.length ? ev.map((e) => `<p><code>${esc(e.command)}</code> ${e.ok ? 'passou' : 'falhou'}</p>`).join('') : '<span class="dim">Nenhum ainda</span>'}</dd>
+      <dt>Histórico</dt><dd>${c.history.slice(-5).map((h) => `<p><span class="mono dim">${esc(clock(h.at))}</span> ${esc(h.note || h.status)}</p>`).join('')}</dd></dl></div>`
   }
   function stepHTML(c: Card, sv: StepView, n: number, tab: boolean): string {
     const ask = c.status === 'needs' ? askOf(c.id) : undefined
     const doing = c.status === 'doing'
     const isOpen = S.peek.has(c.id)
-    return `<li class="tk-step" data-st="${c.status}" data-step="${esc(c.id)}" data-n="${n}" tabindex="${tab ? 0 : -1}" data-fk="step-${esc(c.id)}" role="group" aria-label="Step ${n}, ${esc(c.title)}, ${esc(ST_TEXT[c.status])}">
+    return `<li class="tk-step" data-st="${c.status}" data-step="${esc(c.id)}" data-n="${n}" tabindex="${tab ? 0 : -1}" data-fk="step-${esc(c.id)}" role="group" aria-label="Fatia ${n}, ${esc(c.title)}, ${esc(ST_TEXT[c.status])}">
       <span class="ic" aria-hidden="true">${ic(ST_ICON[c.status], 14)}</span>
-      <div class="bd"><div class="r1"><h3><span class="n">Step ${n}</span>${esc(c.title)}</h3>${doing ? `<span class="tk-tm">${timerHTML(sv.started)}</span>` : ''}<span class="k-cost">${esc(money(sv.cost))}</span></div>
+      <div class="bd"><div class="r1"><h3><span class="n">Fatia ${n}</span>${esc(c.title)}</h3>${doing ? `<span class="tk-tm">${timerHTML(sv.started)}</span>` : ''}<span class="k-cost">${esc(money(sv.cost))}</span></div>
         <div class="r2"><span class="k-chip ${ST_CHIP[c.status] ?? ''}">${esc(ST_TEXT[c.status])}</span>${checkChip(sv.check)}${sv.command ? `<code>${esc(sv.command)}</code>` : ''}${doing && c.agent ? `<span class="dim">${face(c.agent, 'working', 20, false)}${esc(c.agent)}</span>` : ''}</div>
-        ${sv.now && !ask ? `<p class="now">${ic(/^Running check/.test(sv.now) ? 'term' : 'pencil', 14)}${esc(sv.now)}</p>` : ''}
+        ${sv.now && !ask ? `<p class="now">${ic(/^(?:Rodando o check|Running check)/.test(sv.now) ? 'term' : 'pencil', 14)}${esc(sv.now)}</p>` : ''}
         ${restartNotice(sv)}
         ${c.reason && (c.status === 'failed' || c.status === 'blocked') ? `<p class="why err">${esc(c.reason)}</p>` : ''}
         ${ask ? permHTML(c, ask) : ''}
-        <div class="acts">${c.status !== 'ready' && c.status !== 'inbox' ? `<button type="button" class="k-btn sm" data-do="peek" data-id="${esc(c.id)}" data-fk="pk-${esc(c.id)}" aria-expanded="${isOpen}">${ic('eye', 14)}Peek${doing ? kbd('p') : ''}</button>` : ''}
-          ${doing ? `<button type="button" class="k-btn sm ghost" data-do="stop" data-id="${esc(c.id)}" data-fk="st-${esc(c.id)}">${ic('stop', 14)}Stop${kbd('s')}</button><span class="dim">Stopping ends this try. You can retry the step after.</span><span class="tk-hint" role="status" hidden></span>` : ''}
-          ${c.status === 'failed' || c.status === 'blocked' ? `<button type="button" class="k-btn sm${noCommit(c) ? ' pri' : ''}" data-do="${noCommit(c) ? 'initgit' : 'retry'}" data-id="${esc(c.id)}" data-fk="rt-${esc(c.id)}">${noCommit(c) ? 'Make the first commit and retry' : 'Retry this step'}</button>` : ''}</div>
+        <div class="acts">${c.status !== 'ready' && c.status !== 'inbox' ? `<button type="button" class="k-btn sm" data-do="peek" data-id="${esc(c.id)}" data-fk="pk-${esc(c.id)}" aria-expanded="${isOpen}">${ic('eye', 14)}Espiar${doing ? kbd('p') : ''}</button>` : ''}
+          ${doing ? `<button type="button" class="k-btn sm ghost" data-do="stop" data-id="${esc(c.id)}" data-fk="st-${esc(c.id)}">${ic('stop', 14)}Parar${kbd('s')}</button><span class="dim">Parar encerra esta tentativa. Depois dá para tentar a fatia de novo.</span><span class="tk-hint" role="status" hidden></span>` : ''}
+          ${c.status === 'failed' || c.status === 'blocked' ? `<button type="button" class="k-btn sm${noCommit(c) ? ' pri' : ''}" data-do="${noCommit(c) ? 'initgit' : 'retry'}" data-id="${esc(c.id)}" data-fk="rt-${esc(c.id)}">${noCommit(c) ? 'Fazer o primeiro commit e tentar de novo' : 'Tentar esta fatia de novo'}</button>` : ''}</div>
         ${isOpen ? peekHTML(c) : ''}</div></li>`
   }
   function stepsHTML(): string {
     const cs = cardsOf(); const v = V()!
     if (!cs.length) return ''
     const first = Math.max(0, cs.findIndex((c) => c.status === 'doing' || c.status === 'needs' || c.status === 'review' || c.status === 'failed'))
-    return `<section class="tk-sec" id="tk-sec-steps" aria-label="Steps"><div class="hd"><h2>Steps</h2><span class="k-chip">${v.progress.done} of ${v.progress.total}</span><span class="dim">Only you can merge. Nothing leaves its own copy.</span></div>
+    return `<section class="tk-sec" id="tk-sec-steps" aria-label="Fatias"><div class="hd"><h2>Fatias</h2><span class="k-chip">${v.progress.done} de ${v.progress.total}</span><span class="dim">Só você mescla. Nada sai da cópia própria.</span></div>
       <ol class="tk-steps" data-rove="steps">${cs.map((c, i) => stepHTML(c, v.steps.find((s) => s.id === c.id) ?? ({ id: c.id, title: c.title, status: c.status, agent: c.agent, check: 'none', command: '', now: c.now, cost: c.costUsd, started: c.started, sendBacks: c.sendBacks.length, restarted: false, findings: 0 } as StepView), i + 1, i === first)).join('')}</ol></section>`
   }
 
@@ -227,7 +228,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const reading = !!store.snap?.reviewing.includes(id)
     const policy = store.snap?.reviewer ?? 'off'
     const skipped = cs.length > 0 && cs.every((c) => !reviewDue(policy, diffSize(c.diff, c.files.length), t.mode !== 'quick'))
-    const reviewer = reading ? 'Reading now' : policy === 'off' && t.mode === 'quick' ? 'Off' : total ? `${plural(total, 'finding')}, ${vd?.open ?? 0} open` : skipped ? 'Skipped, small task' : 'Read it, nothing flagged'
+    const reviewer = reading ? 'Lendo agora' : policy === 'off' && t.mode === 'quick' ? 'Desligado' : total ? `${plural(total, 'achado')}, ${vd?.open ?? 0} ${vd?.open === 1 ? 'aberto' : 'abertos'}` : skipped ? 'Pulou, sala pequena' : 'Leu, nada apontado'
     const files = new Set(cs.flatMap((c) => filesOf(c).map((x) => x.file))).size // a step's diff holds the steps before it, so a file counts once
     const block = (c: Card, i: number): string => {
       const canSend = c.status === 'review'
@@ -237,16 +238,16 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       const del = rows.reduce((n, r) => n + r.del, 0)
       const max = Math.max(1, ...rows.map((r) => r.add + r.del))
       const ev = evidenceOf(c)
-      return `<article class="tk-rv" data-rv="${esc(c.id)}" aria-label="Step ${index(c.id)}, ${esc(c.title)}">
-        ${cs.length > 1 ? `<h3 class="tk-rt"><span class="n">Step ${index(c.id)}</span>${esc(c.title)}</h3>` : ''}
-        <dl class="tk-rows"><dt>What changed</dt><dd>${md(c.changed || c.summary || 'The worker did not explain this change.')}</dd>${c.why ? `<dt>Why</dt><dd>${md(c.why)}</dd>` : ''}${i === 0 && t.risks.length ? `<dt>Risk</dt><dd>${t.risks.map((x) => `<p>${esc(x)}</p>`).join('')}</dd>` : ''}</dl>
+      return `<article class="tk-rv" data-rv="${esc(c.id)}" aria-label="Fatia ${index(c.id)}, ${esc(c.title)}">
+        ${cs.length > 1 ? `<h3 class="tk-rt"><span class="n">Fatia ${index(c.id)}</span>${esc(c.title)}</h3>` : ''}
+        <dl class="tk-rows"><dt>O que mudou</dt><dd>${md(c.changed || c.summary || 'O builder não explicou esta mudança.')}</dd>${c.why ? `<dt>Por quê</dt><dd>${md(c.why)}</dd>` : ''}${i === 0 && t.risks.length ? `<dt>Risco</dt><dd>${t.risks.map((x) => `<p>${esc(x)}</p>`).join('')}</dd>` : ''}</dl>
         ${c.check?.ok === false && canSend ? hostDiv(`ckf:${c.id}`, `${c.updated}:${c.check.at}:${c.sendBacks.length}`, (h) => mountCheckFailed(h, ctx, { task: id, step: c.id })) : ''}
-        ${c.findings.length ? `<div class="tk-fnd"><h4>Reviewer found ${plural(c.findings.length, 'thing')}</h4><p class="dim">Fresh context, read-only.${canSend ? ' Tick what to send back.' : ''}</p><ul>${c.findings.map((f, k) => `<li class="fd${f.dismissed ? ' dis' : ''}">${canSend && !f.dismissed ? `<input type="checkbox" class="tk-ck" id="fd-${esc(c.id)}-${k}" data-do="tick" data-id="${esc(c.id)}" data-i="${k}"${fs.has(k) ? ' checked' : ''} aria-label="Send back: ${esc(cut(f.summary, 60))}">` : '<span></span>'}<div class="b"><div class="r1"><span class="k-chip ${f.dismissed ? '' : SEV[f.severity]}">${f.dismissed ? 'Not a problem' : f.severity[0].toUpperCase() + f.severity.slice(1)}</span>${f.file ? `<code>${esc(f.file)}${f.line ? `, line ${f.line}` : ''}</code>` : ''}${f.file ? `<button type="button" class="sx-link" data-do="open" data-file="${esc(f.file)}" data-line="${f.line}">Show${f.line ? ` line ${f.line}` : ' file'}</button>` : ''}${canSend ? `<button type="button" class="k-btn sm ghost sp" data-do="dismiss" data-id="${esc(c.id)}" data-i="${k}" data-on="${!f.dismissed}" data-fk="dm-${esc(c.id)}-${k}">${f.dismissed ? 'Put back' : 'Not a problem'}</button>` : ''}</div><p>${esc(f.summary)}</p></div></li>`).join('')}</ul></div>` : ''}
-        ${rows.length ? `<details class="tk-fold"><summary><b>Diff</b>${plural(rows.length, 'file')}${i > 0 ? ' so far' : ''}<span class="mono add">+${add}</span><span class="mono del">-${del}</span></summary><ul class="tk-diff">${rows.map((r) => `<li><button type="button" class="sx-link mono" data-do="open" data-file="${esc(r.file)}">${esc(r.file)}</button><span class="bar" style="--a:${Math.round((r.add / max) * 100)}%;--d:${Math.round((r.del / max) * 100)}%"><i class="a"></i><i class="d"></i></span><span class="mono add">+${r.add}</span><span class="mono del">-${r.del}</span></li>`).join('')}</ul></details>` : ''}
-        ${ev.length ? `<details class="tk-fold"><summary><b>Evidence</b>${ev.some((e) => e.ok === false) ? `${plural(ev.filter((e) => e.ok === false).length, 'command')} failed` : ev.every((e) => e.ok) ? (ev.length === 1 ? `<code>${esc(cut(ev[0].command, 40))}</code> passed` : `all ${ev.length} commands passed`) : plural(ev.length, 'command')}</summary><div class="tk-ev">${ev.map((e) => `<details><summary><code>${esc(e.command)}</code><span class="k-chip ${e.ok === false ? 'bad' : e.ok ? 'ok' : ''}">${e.ok === false ? 'Failed' : e.ok ? 'Passed' : 'Not run'}</span></summary>${e.output ? `<pre>${esc(cut(e.output, 1500))}</pre>` : ''}</details>`).join('')}</div></details>` : ''}</article>`
+        ${c.findings.length ? `<div class="tk-fnd"><h4>O revisor achou ${plural(c.findings.length, 'coisa')}</h4><p class="dim">Contexto novo, só leitura.${canSend ? ' Marque o que devolver.' : ''}</p><ul>${c.findings.map((f, k) => `<li class="fd${f.dismissed ? ' dis' : ''}">${canSend && !f.dismissed ? `<input type="checkbox" class="tk-ck" id="fd-${esc(c.id)}-${k}" data-do="tick" data-id="${esc(c.id)}" data-i="${k}"${fs.has(k) ? ' checked' : ''} aria-label="Devolver: ${esc(cut(f.summary, 60))}">` : '<span></span>'}<div class="b"><div class="r1"><span class="k-chip ${f.dismissed ? '' : SEV[f.severity]}">${f.dismissed ? 'Não é problema' : SEV_PT[f.severity]}</span>${f.file ? `<code>${esc(f.file)}${f.line ? `, linha ${f.line}` : ''}</code>` : ''}${f.file ? `<button type="button" class="sx-link" data-do="open" data-file="${esc(f.file)}" data-line="${f.line}">Ver${f.line ? ` linha ${f.line}` : ' arquivo'}</button>` : ''}${canSend ? `<button type="button" class="k-btn sm ghost sp" data-do="dismiss" data-id="${esc(c.id)}" data-i="${k}" data-on="${!f.dismissed}" data-fk="dm-${esc(c.id)}-${k}">${f.dismissed ? 'Recolocar' : 'Não é problema'}</button>` : ''}</div><p>${esc(f.summary)}</p></div></li>`).join('')}</ul></div>` : ''}
+        ${rows.length ? `<details class="tk-fold"><summary><b>Diff</b>${plural(rows.length, 'arquivo')}${i > 0 ? ' até agora' : ''}<span class="mono add">+${add}</span><span class="mono del">-${del}</span></summary><ul class="tk-diff">${rows.map((r) => `<li><button type="button" class="sx-link mono" data-do="open" data-file="${esc(r.file)}">${esc(r.file)}</button><span class="bar" style="--a:${Math.round((r.add / max) * 100)}%;--d:${Math.round((r.del / max) * 100)}%"><i class="a"></i><i class="d"></i></span><span class="mono add">+${r.add}</span><span class="mono del">-${r.del}</span></li>`).join('')}</ul></details>` : ''}
+        ${ev.length ? `<details class="tk-fold"><summary><b>Evidências</b>${ev.some((e) => e.ok === false) ? `${ev.filter((e) => e.ok === false).length === 1 ? '1 comando falhou' : `${ev.filter((e) => e.ok === false).length} comandos falharam`}` : ev.every((e) => e.ok) ? (ev.length === 1 ? `<code>${esc(cut(ev[0].command, 40))}</code> passou` : `os ${ev.length} comandos passaram`) : plural(ev.length, 'comando')}</summary><div class="tk-ev">${ev.map((e) => `<details><summary><code>${esc(e.command)}</code><span class="k-chip ${e.ok === false ? 'bad' : e.ok ? 'ok' : ''}">${e.ok === false ? 'Falhou' : e.ok ? 'Passou' : 'Não rodou'}</span></summary>${e.output ? `<pre>${esc(cut(e.output, 1500))}</pre>` : ''}</details>`).join('')}</div></details>` : ''}</article>`
     }
-    return `<section class="tk-sec you" id="tk-sec-review" aria-label="Review" tabindex="-1"><div class="tk-vc${vd && !vd.open && !vd.noCheck && !vd.failed ? ' ok' : ''}" role="status"><h2>${ic(vd && !vd.open && !vd.noCheck && !vd.failed ? 'check' : 'warn', 20)}${esc(vd ? verdictText(vd) : 'Ready to review')}.</h2>
-      <div class="strip"><span><b>Tests</b>${esc(`${v.checks.passed} of ${v.checks.steps} passed`)}</span><span><b>Reviewer</b>${esc(reviewer)}</span><span><b>Not checked</b>${esc(vd?.noCheck ? plural(vd.noCheck, 'step') + ' without a check' : 'Nothing')}</span>${files ? `<span><b>Diff</b>${esc(plural(files, 'file'))}</span>` : ''}</div></div>
+    return `<section class="tk-sec you" id="tk-sec-review" aria-label="Revisão" tabindex="-1"><div class="tk-vc${vd && !vd.open && !vd.noCheck && !vd.failed ? ' ok' : ''}" role="status"><h2>${ic(vd && !vd.open && !vd.noCheck && !vd.failed ? 'check' : 'warn', 20)}${esc(vd ? verdictText(vd) : 'Pronta pra revisar')}.</h2>
+      <div class="strip"><span><b>Testes</b>${esc(`${v.checks.passed} de ${v.checks.steps} passaram`)}</span><span><b>Revisor</b>${esc(reviewer)}</span><span><b>Sem checar</b>${esc(vd?.noCheck ? plural(vd.noCheck, 'fatia') + ' sem check' : 'Nada')}</span>${files ? `<span><b>Diff</b>${esc(plural(files, 'arquivo'))}</span>` : ''}</div></div>
       ${cs.map(block).join('')}</section>`
   }
 
@@ -265,7 +266,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   }
   function closeSB(force = true): void {
     const had = S.sb
-    if (had && !force && had.dirty && !had.leaving) { had.leaving = true; ctx.say('Your note is not sent. Press Esc again to drop it.'); ctx.toast({ text: 'Your note is not sent. Press Esc again to drop it.' }); return }
+    if (had && !force && had.dirty && !had.leaving) { had.leaving = true; ctx.say('Sua nota não foi enviada. Aperte Esc de novo para descartar.'); ctx.toast({ text: 'Sua nota não foi enviada. Aperte Esc de novo para descartar.' }); return }
     S.sb = null
     paint()
     if (had) q<HTMLElement>('[data-do=sendback]')?.focus()
@@ -280,7 +281,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     if (S.sb !== sb || !r.ok || sb.learnDirty || sb.drafted !== asked) return
     sb.learn = r.msg.trim()
     sb.learnOn = !!sb.learn
-    if (!sb.learn) ctx.say('No line proposed for CLAUDE.md.')
+    if (!sb.learn) ctx.say('Nenhuma linha proposta para o CLAUDE.md.')
     paint()
   }
   function sendBackHTML(): string {
@@ -290,15 +291,15 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const sv = V()!.steps.find((s) => s.id === sb.step)
     const n = index(sb.step)
     const picks = ticksOf(store.card(sb.step)!).size
-    return `<section class="tk-sec sbp" data-panel="sendback" role="group" aria-labelledby="sb-h"><div class="hd"><h2 id="sb-h">Send back ${esc(id)}</h2><span class="dim">${picks ? `${plural(picks, 'finding')} ticked` : 'No finding ticked'}</span>
-      ${rev.length > 1 ? `<span class="sp"></span>${groupHTML({ id: 'sb-step', label: 'Which step', items: rev.map((c) => ({ value: c.id, label: `Step ${index(c.id)}` })), value: sb.step })}` : ''}</div>
-      <textarea class="sx-field" rows="4" data-keep data-fk="sb-note" aria-label="What should change" placeholder="What should change?">${esc(sb.note)}</textarea>
-      <div class="tk-reasons" role="group" aria-label="Add a reason, it writes a phrase into your note"><span class="dim">Add a reason:</span>${REASONS.map(([l, p], i) => `<button type="button" class="k-btn sm" data-do="reason" data-i="${i}" title="${esc(p)}">${l}</button>`).join('')}</div>
-      <p class="dim">${sv && sv.sendBacks >= 1 ? `Second send back of step ${n}: it starts fresh, with a rewritten brief and both reasons.` : `First time for step ${n}: the builder carries on from where it stopped. Send the same step back a second time and it starts fresh, with a rewritten brief and both reasons.`}</p>
-      <div class="tk-learn"><div class="r1">${switchHTML({ id: 'sb-learn', label: 'Add a line to CLAUDE.md', checked: sb.learnOn })}<label for="sb-learn-t"><b>So this does not happen again, add this to CLAUDE.md?</b></label></div>
-        <input id="sb-learn-t" class="sx-field mono" data-keep data-fk="sb-learn" value="${esc(sb.learn)}" placeholder="${sb.drafted ? 'No line proposed. The brain may offer one in Memory.' : 'Writing a line from your note'}" aria-label="The line for CLAUDE.md"${sb.learnOn ? '' : ' disabled'}>
-        <small class="dim">Goes under Learned in Urus. You can remove it in Memory.</small></div>
-      <div class="acts"><button type="button" class="k-btn pri" data-do="sendback-go" data-fk="sb-go">Send back step ${n}${kbd('Ctrl', 'Enter')}</button><button type="button" class="k-btn ghost" data-do="sb-cancel">Cancel${kbd('Esc')}</button></div></section>`
+    return `<section class="tk-sec sbp" data-panel="sendback" role="group" aria-labelledby="sb-h"><div class="hd"><h2 id="sb-h">Devolver ${esc(id)}</h2><span class="dim">${picks ? `${plural(picks, 'achado')} ${picks === 1 ? 'marcado' : 'marcados'}` : 'Nenhum achado marcado'}</span>
+      ${rev.length > 1 ? `<span class="sp"></span>${groupHTML({ id: 'sb-step', label: 'Qual fatia', items: rev.map((c) => ({ value: c.id, label: `Fatia ${index(c.id)}` })), value: sb.step })}` : ''}</div>
+      <textarea class="sx-field" rows="4" data-keep data-fk="sb-note" aria-label="O que deve mudar" placeholder="O que deve mudar?">${esc(sb.note)}</textarea>
+      <div class="tk-reasons" role="group" aria-label="Adicione um motivo, ele escreve uma frase na sua nota"><span class="dim">Adicione um motivo:</span>${REASONS.map(([l, p], i) => `<button type="button" class="k-btn sm" data-do="reason" data-i="${i}" title="${esc(p)}">${l}</button>`).join('')}</div>
+      <p class="dim">${sv && sv.sendBacks >= 1 ? `Segunda devolução da fatia ${n}: ela recomeça do zero, com um brief reescrito e os dois motivos.` : `Primeira vez da fatia ${n}: o builder continua de onde parou. Devolva a mesma fatia uma segunda vez e ela recomeça do zero, com um brief reescrito e os dois motivos.`}</p>
+      <div class="tk-learn"><div class="r1">${switchHTML({ id: 'sb-learn', label: 'Adicionar uma linha ao CLAUDE.md', checked: sb.learnOn })}<label for="sb-learn-t"><b>Para isso não se repetir, adicionar ao CLAUDE.md?</b></label></div>
+        <input id="sb-learn-t" class="sx-field mono" data-keep data-fk="sb-learn" value="${esc(sb.learn)}" placeholder="${sb.drafted ? 'Nenhuma linha proposta. O cérebro pode oferecer uma em Memória.' : 'Escrevendo uma linha a partir da sua nota'}" aria-label="A linha para o CLAUDE.md"${sb.learnOn ? '' : ' disabled'}>
+        <small class="dim">Vai sob Learned in Urus. Dá para tirar em Memória.</small></div>
+      <div class="acts"><button type="button" class="k-btn pri" data-do="sendback-go" data-fk="sb-go">Devolver a fatia ${n}${kbd('Ctrl', 'Enter')}</button><button type="button" class="k-btn ghost" data-do="sb-cancel">Cancelar${kbd('Esc')}</button></div></section>`
   }
 
   // ---- done, learned, parked ----
@@ -307,15 +308,15 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const cs = cardsOf()
     const rows = [...new Map(cs.flatMap((c) => filesOf(c)).map((r) => [r.file, r])).values()] // a step's diff holds the steps before it: each file once, as the last step left it
     const mins = t.accepted && t.created ? age(t.created, t.accepted) : ''
-    return `<section class="tk-sec done" id="tk-sec-review" aria-label="Merged"><h2>${ic('check', 22)}${esc(t.id)} is in main.</h2><p class="tk-lead">${esc(t.summary || taskTitle(t, id))}</p>
-      <div class="tk-facts">${checkChip(v.check, v.checks)}<span class="k-chip">${esc(plural(rows.length || cs.reduce((n, c) => n + c.files.length, 0), 'file'))}, ${esc(plural(cs.length, 'step'))}</span><span class="k-chip">${mins ? esc(mins) + ', ' : ''}${esc(money(v.cost))}</span><span class="dim">Merged ${esc(clock(t.accepted))}</span></div>
+    return `<section class="tk-sec done" id="tk-sec-review" aria-label="Mesclada"><h2>${ic('check', 22)}${esc(t.id)} entrou na main.</h2><p class="tk-lead">${esc(t.summary || taskTitle(t, id))}</p>
+      <div class="tk-facts">${checkChip(v.check, v.checks)}<span class="k-chip">${esc(plural(rows.length || cs.reduce((n, c) => n + c.files.length, 0), 'arquivo'))}, ${esc(plural(cs.length, 'fatia'))}</span><span class="k-chip">${mins ? esc(mins) + ', ' : ''}${esc(money(v.cost))}</span><span class="dim">Mesclada ${esc(clock(t.accepted))}</span></div>
       <div class="acts"><button type="button" class="k-btn pri" data-do="back" data-fk="done-back">Voltar ao andar${kbd('Esc')}</button></div></section>
-      ${rows.length ? `<section class="tk-sec" aria-label="What shipped"><h2>What shipped</h2><ul class="tk-diff">${rows.map((r) => `<li><button type="button" class="sx-link mono" data-do="open" data-file="${esc(r.file)}">${esc(r.file)}</button><span class="bar" style="--a:${r.add ? 100 : 0}%;--d:${r.del ? 40 : 0}%"><i class="a"></i><i class="d"></i></span><span class="mono add">+${r.add}</span><span class="mono del">-${r.del}</span></li>`).join('')}</ul></section>` : ''}`
+      ${rows.length ? `<section class="tk-sec" aria-label="O que foi entregue"><h2>O que foi entregue</h2><ul class="tk-diff">${rows.map((r) => `<li><button type="button" class="sx-link mono" data-do="open" data-file="${esc(r.file)}">${esc(r.file)}</button><span class="bar" style="--a:${r.add ? 100 : 0}%;--d:${r.del ? 40 : 0}%"><i class="a"></i><i class="d"></i></span><span class="mono add">+${r.add}</span><span class="mono del">-${r.del}</span></li>`).join('')}</ul></section>` : ''}`
   }
   const learnedHTML = (): string => {
     const t = T()!
     if (!t.learned.length) return ''
-    return `<section class="tk-sec learned" id="tk-sec-learned" aria-label="Learned from this task"><div class="hd"><h2>Learned from this task</h2><span class="k-chip ok">${esc(plural(t.learned.length, 'line'))} in CLAUDE.md</span></div>${t.learned.map((l) => `<p class="tk-learned mono">${esc(l)}</p>`).join('')}<button type="button" class="sx-link" data-do="memory">See it in Memory</button></section>`
+    return `<section class="tk-sec learned" id="tk-sec-learned" aria-label="Aprendido nesta sala"><div class="hd"><h2>Aprendido nesta sala</h2><span class="k-chip ok">${esc(plural(t.learned.length, 'linha'))} no CLAUDE.md</span></div>${t.learned.map((l) => `<p class="tk-learned mono">${esc(l)}</p>`).join('')}<button type="button" class="sx-link" data-do="memory">Ver em Memória</button></section>`
   }
 
   // ---- the action bar ----
@@ -325,7 +326,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const all = cardsOf().every((c) => c.status === 'review' || c.status === 'done')
     const canSend = rev.length > 0
     const sendPri = v.verdict?.primary === 'sendback' && canSend
-    return { label: all ? (v.verdict?.primary === 'accept' || !v.verdict ? 'Accept and merge' : 'Accept anyway') : `Accept ${rev.length > 1 ? 'steps' : 'step'}${v.verdict?.primary === 'sendback' ? ' anyway' : ''}`, pri: sendPri ? 'sendback' : 'accept', canSend, all }
+    return { label: all ? (v.verdict?.primary === 'accept' || !v.verdict ? 'Aceitar e mesclar' : 'Aceitar mesmo assim') : `Aceitar ${rev.length > 1 ? 'fatias' : 'fatia'}${v.verdict?.primary === 'sendback' ? ' mesmo assim' : ''}`, pri: sendPri ? 'sendback' : 'accept', canSend, all }
   }
   function barHTML(): string {
     const k = kindOf()
@@ -341,8 +342,8 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       const r = reviewState()
       const n = tickCount()
       const reading = !!store.snap?.reviewing.includes(id)
-      return `<div class="tk-bar-in"><button type="button" class="k-btn${r.pri === 'accept' ? ' pri' : ''}" data-do="accept" data-fk="accept"${S.busy ? ' disabled' : ''}>${r.label}${kbd('a')}</button>${r.canSend ? `<button type="button" class="k-btn${r.pri === 'sendback' ? ' pri' : ''}" data-do="sendback" data-fk="sendback">${n ? `Send back ${esc(plural(n, 'finding'))}` : 'Send back with a note'}${kbd('s')}</button>` : ''}
-        <span class="tk-sum">${reading && r.pri === 'accept' ? 'The reviewer is still reading, so findings may still arrive. ' : ''}${r.all ? 'Merges into main as one commit.' : 'Accepts the step now. The merge comes after the last step.'}</span><span class="tk-hint" role="status" hidden></span></div>`
+      return `<div class="tk-bar-in"><button type="button" class="k-btn${r.pri === 'accept' ? ' pri' : ''}" data-do="accept" data-fk="accept"${S.busy ? ' disabled' : ''}>${r.label}${kbd('a')}</button>${r.canSend ? `<button type="button" class="k-btn${r.pri === 'sendback' ? ' pri' : ''}" data-do="sendback" data-fk="sendback">${n ? `Devolver ${esc(plural(n, 'achado'))}` : 'Devolver com uma nota'}${kbd('s')}</button>` : ''}
+        <span class="tk-sum">${reading && r.pri === 'accept' ? 'O revisor ainda está lendo, então podem chegar achados. ' : ''}${r.all ? 'Mescla na main num commit só.' : 'Aceita a fatia agora. A mesclagem vem depois da última fatia.'}</span><span class="tk-hint" role="status" hidden></span></div>`
     }
     return ''
   }
@@ -358,10 +359,10 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     else if (k === 'done') out.push(doneHTML(), learnedHTML())
     else {
       out.push(planSumHTML())
-      if (k === 'parked') out.push(`<section class="tk-sec" aria-label="Parked"><h2>${ic('pin', 18)}Parked</h2><p class="dim">Nothing runs for this task until you unpark it.</p></section>`)
+      if (k === 'parked') out.push(`<section class="tk-sec" aria-label="Guardada"><h2>${ic('pin', 18)}Guardada</h2><p class="dim">Nada roda nesta sala até você retomar.</p></section>`)
       out.push(stepsHTML())
       const t = T()!
-      if (k === 'conflict') out.push(`<section class="tk-sec you" id="tk-sec-review" aria-label="Merge conflict" tabindex="-1">${hostDiv('conflict', `${t.updated}:${t.conflict}`, (h) => mountConflict(h, ctx, { task: id }))}</section>`)
+      if (k === 'conflict') out.push(`<section class="tk-sec you" id="tk-sec-review" aria-label="Conflito de mesclagem" tabindex="-1">${hostDiv('conflict', `${t.updated}:${t.conflict}`, (h) => mountConflict(h, ctx, { task: id }))}</section>`)
       if (k === 'review') out.push(reviewHTML(), sendBackHTML())
       out.push(learnedHTML())
     }
@@ -391,7 +392,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     if (!wrap) return
     wrap.hidden = !on
     if (!on) { if (th) { th.destroy(); th = null; thFor = '' } return }
-    if (!th) th = mountThread(q<HTMLElement>('.tk-th')!, ctx, { who: 'brain', composer: true, placeholder: 'Tell the brain what to change in the plan' })
+    if (!th) th = mountThread(q<HTMLElement>('.tk-th')!, ctx, { who: 'brain', composer: true, placeholder: 'Diga ao cérebro o que mudar no plano' })
     if (thFor !== t!.sessionId) { thFor = t!.sessionId; th.set(thFor) }
   }
   function paint(): void {
@@ -409,7 +410,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     if (!built) {
       built = true
       fresh = true
-      el.innerHTML = `<div class="tk"><header class="tk-head"></header><div class="tk-grid"><nav class="tk-rail" aria-label="Etapas desta sala"></nav><div class="tk-main"><div class="tk-sections"></div><section class="tk-sec tk-brain" aria-label="Talk to the brain" hidden><div class="hd"><h2>Talk to the brain</h2></div><div class="tk-th"></div></section></div></div><div class="tk-bar" role="group" aria-label="Actions" hidden></div></div>`
+      el.innerHTML = `<div class="tk"><header class="tk-head"></header><div class="tk-grid"><nav class="tk-rail" aria-label="Etapas desta sala"></nav><div class="tk-main"><div class="tk-sections"></div><section class="tk-sec tk-brain" aria-label="Falar com o cérebro" hidden><div class="hd"><h2>Falar com o cérebro</h2></div><div class="tk-th"></div></section></div></div><div class="tk-bar" role="group" aria-label="Ações" hidden></div></div>`
     }
     const k = kindOf()
     const moved = S.kind !== k
@@ -455,7 +456,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     paint()
     try {
       for (const c of rev) { const r = await ctx.act({ a: 'accept', id: c.id }, { quiet: true }); if (!r.ok) return }
-      if (!all) { ctx.toast({ text: `${plural(rev.length, 'step')} accepted. The merge comes after the last step.` }); return }
+      if (!all) { ctx.toast({ text: `${plural(rev.length, 'fatia')} aceita${rev.length === 1 ? '' : 's'}. A mesclagem vem depois da última fatia.` }); return }
       await ctx.act({ a: 'acceptTask', task: id })
     } finally { S.busy = false; paint() }
   }
@@ -465,7 +466,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const c = store.card(sb.step)
     const note = (q<HTMLTextAreaElement>('[data-fk=sb-note]')?.value ?? sb.note).trim()
     if (!c) return
-    if (!note) { ctx.say('Write what should change first.'); q<HTMLTextAreaElement>('[data-fk=sb-note]')?.focus(); return }
+    if (!note) { ctx.say('Escreva primeiro o que deve mudar.'); q<HTMLTextAreaElement>('[data-fk=sb-note]')?.focus(); return }
     const learn = q<HTMLInputElement>('[data-fk=sb-learn]')?.value.trim() ?? sb.learn.trim()
     const r = await ctx.act({ a: 'sendback', id: sb.step, note, learn: sb.learnOn ? learn || undefined : '' })
     if (!r.ok) return
@@ -474,7 +475,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     paint()
   }
   async function answerNow(text: string): Promise<void> {
-    if (!text.trim()) { ctx.say('Write an answer or pick one.'); return }
+    if (!text.trim()) { ctx.say('Escreva uma resposta ou escolha uma.'); return }
     await ctx.act({ a: 'answer', task: id, text: text.trim() }, { quiet: true })
   }
   async function setCheck(cid: string, command: string): Promise<void> {
@@ -503,7 +504,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     armed = { btn, off }
     return true
   }
-  const mergeLabel = (): string => (reviewState().all ? `Press again to merge ${id}` : 'Press again to accept')
+  const mergeLabel = (): string => (reviewState().all ? `Aperte de novo para mesclar ${id}` : 'Aperte de novo para aceitar')
 
   const onClick = (e: Event): void => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do]')
@@ -522,17 +523,17 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       case 'addcheck-go': S.addCheck = d.id!; paint(); q<HTMLElement>(`[data-fk="ck-${CSS.escape(d.id!)}"]`)?.focus(); break
       case 'dismiss': void ctx.act({ a: 'dismissFinding', id: d.id!, i: Number(d.i), on: d.on === 'true' }, { quiet: true }); break
       case 'setcheck': void setCheck(d.id!, d.cmd ?? ''); break
-      case 'setcheck-text': { const v = q<HTMLInputElement>(`[data-fk="ck-${CSS.escape(d.id!)}"]`)?.value ?? ''; if (v.trim()) void setCheck(d.id!, v); else ctx.say('Type the command that proves this step.'); break }
+      case 'setcheck-text': { const v = q<HTMLInputElement>(`[data-fk="ck-${CSS.escape(d.id!)}"]`)?.value ?? ''; if (v.trim()) void setCheck(d.id!, v); else ctx.say('Digite o comando que prova esta fatia.'); break }
       case 'approve': void ctx.act({ a: 'approvePlan', task: id, ids: store.proposed(id).filter((c) => !S.off.has(c.id)).map((c) => c.id) }); break
-      case 'discard-plan': if (b.dataset.armed !== '1') arm(b, 'Press again to discard the plan. The brain already spent money on it.', 'Press again to discard'); else { disarm(); void ctx.act({ a: 'discard', task: id }) } break
+      case 'discard-plan': if (b.dataset.armed !== '1') arm(b, 'Aperte de novo para descartar o plano. O cérebro já gastou dinheiro nele.', 'Aperte de novo para descartar'); else { disarm(); void ctx.act({ a: 'discard', task: id }) } break
       case 'peek': if (S.peek.has(d.id!)) S.peek.delete(d.id!); else S.peek.add(d.id!); paint(); break
       case 'stop': void ctx.act({ a: 'stop', id: d.id! }); break
       case 'retry': void ctx.act({ a: 'retry', id: d.id! }); break
       case 'initgit': void ctx.act({ a: 'initGit' }).then(() => ctx.act({ a: 'retry', id: d.id! })); break
-      case 'replan': void store.send(T()!.sessionId, 'Try again: read the code, then write the plan.'); break
+      case 'replan': void store.send(T()!.sessionId, 'Tente de novo: leia o código e escreva o plano.'); break
       case 'ask': void store.answer(d.ask!, d.ans as 'allow' | 'always' | 'deny'); break
       case 'open': ctx.openFile(d.file!, d.line && d.line !== '0' ? Number(d.line) : undefined); break
-      case 'accept': if (b.dataset.armed !== '1') arm(b, `${reviewState().all ? 'Merging into main cannot be undone here.' : 'Accepts this step now.'} Press again to go on, Esc cancels.`, mergeLabel()); else { disarm(); void acceptAll() } break
+      case 'accept': if (b.dataset.armed !== '1') arm(b, `${reviewState().all ? 'Mesclar na main não dá para desfazer aqui.' : 'Aceita esta fatia agora.'} Aperte de novo para seguir, Esc cancela.`, mergeLabel()); else { disarm(); void acceptAll() } break
       case 'sendback': openSB(); break
       case 'sb-cancel': closeSB(); break
       case 'sendback-go': void sendBackGo(); break
@@ -613,7 +614,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       const perm = cardsOf().map((c) => askOf(c.id)).find(Boolean)
       if (perm && (k === 'y' || k === 'l' || k === 'n')) {
         const ans = k === 'y' ? 'allow' : k === 'l' ? 'always' : 'deny'
-        return arm(q(`[data-ask="${CSS.escape(perm.id)}"][data-ans="${ans}"]`), `Press Enter to ${ans === 'allow' ? 'allow once' : ans === 'always' ? 'always allow in this project' : 'deny'}. Esc cancels.`)
+        return arm(q(`[data-ask="${CSS.escape(perm.id)}"][data-ans="${ans}"]`), `Aperte Enter para ${ans === 'allow' ? 'permitir uma vez' : ans === 'always' ? 'permitir sempre neste projeto' : 'negar'}. Esc cancela.`)
       }
       if (k === 'w') { openWallDrawer(ctx); return true }
       if (kind === 'ask' && /^[1-9]$/.test(k)) { const b = q<HTMLElement>(`[data-fk=ans-${Number(k) - 1}]`); if (b) { b.click(); return true } return false }
@@ -627,14 +628,14 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
       }
       if (k === 'p') { const s = targetStep(); if (!s) return false; if (S.peek.has(s)) S.peek.delete(s); else S.peek.add(s); paint(); return true }
       if (kind === 'plan') {
-        if (k === 'a') return arm(q('[data-do=approve]'), 'Press Enter to approve the plan. Esc cancels.')
-        if (k === 'x') return arm(q('[data-do=discard-plan]'), 'Press again to discard the plan. Esc cancels.', 'Press again to discard')
+        if (k === 'a') return arm(q('[data-do=approve]'), 'Aperte Enter para aprovar o plano. Esc cancela.')
+        if (k === 'x') return arm(q('[data-do=discard-plan]'), 'Aperte de novo para descartar o plano. Esc cancela.', 'Aperte de novo para descartar')
       }
       if (kind === 'review') {
-        if (k === 'a') return arm(q('[data-do=accept]'), `${reviewState().all ? 'Merging into main cannot be undone here.' : 'Accepts this step now.'} Press Enter to go on, Esc cancels.`, mergeLabel())
+        if (k === 'a') return arm(q('[data-do=accept]'), `${reviewState().all ? 'Mesclar na main não dá para desfazer aqui.' : 'Aceita esta fatia agora.'} Aperte Enter para seguir, Esc cancela.`, mergeLabel())
         if (k === 's' || k === 'b') { if (!reviewState().canSend) return false; openSB(); return true }
       }
-      if (k === 's') { const s = targetStep(); const c = s ? store.card(s) : undefined; if (c?.status === 'doing') return arm(q(`[data-do=stop][data-id="${CSS.escape(s)}"]`), 'Press Enter to stop this step. Esc cancels.'); return false }
+      if (k === 's') { const s = targetStep(); const c = s ? store.card(s) : undefined; if (c?.status === 'doing') return arm(q(`[data-do=stop][data-id="${CSS.escape(s)}"]`), 'Aperte Enter para parar esta fatia. Esc cancela.'); return false }
       return false
     },
     back() {

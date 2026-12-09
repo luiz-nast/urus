@@ -1,5 +1,5 @@
 // Ask: a free, read-only chat with the scout. Chats on the left (store.askRows), the thread in the middle (thread.ts),
-// what the scout looked at on the right. "Make this a task" turns the chat into a brief and opens the intake sheet in Plan.
+// what the scout looked at on the right. "Virar sala" turns the chat into a brief and opens the intake sheet in Plan.
 import type { Item } from '../../shared/chat'
 import { briefFromChat } from '../../shared/sessions'
 import type { Ctx, ScreenHandle } from './ctx'
@@ -7,7 +7,7 @@ import type { Why } from './store'
 import { ago, esc, face, ic, kbd, plural, renderKeep, rove, typing } from './parts'
 import { mountThread } from './thread'
 
-const STARTERS = ['Where is login handled?', 'How is this project organised?', 'Which tests are slow or flaky?', 'Show me where the settings are read']
+const STARTERS = ['Onde o login é tratado?', 'Como este projeto está organizado?', 'Quais testes são lentos ou instáveis?', 'Mostre onde as configurações são lidas']
 const ABS = /^([A-Za-z]:[\\/]|\/)/
 let lastChat = '' // the chat that was open when the tab was left
 
@@ -33,22 +33,22 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
   let busy = false
   let ticks = 0
   ctx.el.innerHTML = `<div class="ak">
-    <nav class="ak-list sx-card" aria-label="Your chats">
-      <div class="ak-lh"><h2>Chats</h2><button type="button" class="k-btn sm" data-ak="new">${ic('plus', 14)}New chat</button></div>
+    <nav class="ak-list sx-card" aria-label="Suas conversas">
+      <div class="ak-lh"><h2>Conversas</h2><button type="button" class="k-btn sm" data-ak="new">${ic('plus', 14)}Nova conversa</button></div>
       <div class="ak-rows"></div>
     </nav>
-    <section class="ak-main sx-card" aria-label="Ask">
-      <div class="ak-head"><span class="ak-face"></span><h2>Ask about the code</h2><span class="dim">Read-only. Nothing is changed here.</span>
-        <button type="button" class="k-btn sm ghost" data-ak="task" aria-describedby="ak-task-why">${ic('spark', 14)}Make this a task${kbd('t')}</button><span class="sr-only" id="ak-task-why"></span></div>
+    <section class="ak-main sx-card" aria-label="Perguntar">
+      <div class="ak-head"><span class="ak-face"></span><h2>Pergunte sobre o código</h2><span class="dim">Só leitura. Nada muda aqui.</span>
+        <button type="button" class="k-btn sm ghost" data-ak="task" aria-describedby="ak-task-why">${ic('spark', 14)}Virar sala${kbd('t')}</button><span class="sr-only" id="ak-task-why"></span></div>
       <div class="ak-th"></div>
       <div class="ak-none" hidden></div>
     </section>
-    <aside class="ak-look sx-card" aria-label="Looked at"></aside>
+    <aside class="ak-look sx-card" aria-label="O que foi lido"></aside>
   </div>`
   const q = <T extends HTMLElement>(s: string): T => ctx.el.querySelector<T>(s)!
   const thread = mountThread(q('.ak-th'), ctx, {
-    who: 'scout', composer: true, placeholder: 'Ask about the code',
-    empty: `<div class="ak-start"><h3>Ask about this project</h3><p>Scout reads the code and answers. It cannot change anything here.</p><div class="ak-sts">${STARTERS.map((t, i) => `<button type="button" class="k-btn" data-starter="${esc(t)}">${esc(t)}${kbd(String(i + 1))}</button>`).join('')}</div></div>`,
+    who: 'scout', composer: true, placeholder: 'Pergunte sobre o código',
+    empty: `<div class="ak-start"><h3>Pergunte sobre este projeto</h3><p>O scout lê o código e responde. Ele não muda nada aqui.</p><div class="ak-sts">${STARTERS.map((t, i) => `<button type="button" class="k-btn" data-starter="${esc(t)}">${esc(t)}${kbd(String(i + 1))}</button>`).join('')}</div></div>`,
   })
 
   const rows = () => store.askRows().sort((a, b) => b.modified - a.modified)
@@ -69,10 +69,10 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     const html = shown.length
       ? shown.map((r) => {
         const on = r.id === sid
-        const meta = r.badge === 'work' ? 'Answering' : r.badge === 'need' ? 'Needs you' : ago(r.modified)
-        return `<button type="button" class="ak-row${r.badge === 'need' ? ' need' : ''}" data-chat="${esc(r.id)}" data-fk="chat:${esc(r.id)}" tabindex="${on || (!sid && r === shown[0]) ? 0 : -1}"${on ? ' aria-current="true"' : ''}><b>${esc(r.title || 'New chat')}</b><span>${meta}</span></button>`
+        const meta = r.badge === 'work' ? 'Respondendo' : r.badge === 'need' ? 'Precisa de você' : ago(r.modified)
+        return `<button type="button" class="ak-row${r.badge === 'need' ? ' need' : ''}" data-chat="${esc(r.id)}" data-fk="chat:${esc(r.id)}" tabindex="${on || (!sid && r === shown[0]) ? 0 : -1}"${on ? ' aria-current="true"' : ''}><b>${esc(r.title || 'Nova conversa')}</b><span>${meta}</span></button>`
       }).join('')
-      : '<p class="ak-quiet">No chats yet.</p>'
+      : '<p class="ak-quiet">Nenhuma conversa ainda.</p>'
     renderKeep(q('.ak-rows'), html)
   }
 
@@ -85,20 +85,20 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     const b = q<HTMLButtonElement>('[data-ak=task]')
     b.className = `k-btn sm ${asked && answered ? 'ow' : 'ghost'}`
     b.setAttribute('aria-disabled', String(!asked))
-    q('#ak-task-why').textContent = asked ? 'The brief is written from this chat and opens in Plan.' : 'Ask something first.'
+    q('#ak-task-why').textContent = asked ? 'O brief sai desta conversa e abre em Plano.' : 'Pergunte algo primeiro.'
   }
 
   function paintLook(): void {
     const { files, searches } = lookedAt(items())
     const list = files.slice(0, 12).map((f) => {
-      const note = f.changed ? 'changed' : plural(f.reads, 'read')
+      const note = f.changed ? 'alterado' : plural(f.reads, 'leitura')
       const name = ABS.test(f.path) ? f.path.split(/[\\/]/).pop()! : f.path // never show an absolute path
       return `<div class="ak-f">${ABS.test(f.path) ? `<span class="ak-file mono">${ic('file', 12)}${esc(name)}</span>` : `<button type="button" class="ak-file mono" data-file="${esc(f.path)}">${ic('file', 12)}${esc(name)}</button>`}<small>${note}</small></div>`
     }).join('')
     const changed = files.filter((f) => f.changed).length
-    renderKeep(q('.ak-look'), `<h3>Looked at</h3>${files.length ? list : '<p class="ak-quiet">Files Scout reads show up here.</p>'}${files.length > 12 ? `<p class="ak-quiet">and ${files.length - 12} more</p>` : ''}
-      ${files.length || searches ? `<hr><p>Scout read ${plural(files.filter((f) => f.reads).length, 'file')}${searches ? ` and searched ${searches === 1 ? 'once' : `${searches} times`}` : ''}. ${changed ? `It changed ${plural(changed, 'file')}.` : '<b>Nothing was changed.</b>'}</p>` : ''}
-      <div class="ak-ro">${ic('shield', 14)}<span>Ask is read-only. A task works in its own copy.</span></div>`)
+    renderKeep(q('.ak-look'), `<h3>O que foi lido</h3>${files.length ? list : '<p class="ak-quiet">Os arquivos que o scout ler aparecem aqui.</p>'}${files.length > 12 ? `<p class="ak-quiet">e mais ${files.length - 12}</p>` : ''}
+      ${files.length || searches ? `<hr><p>O scout leu ${plural(files.filter((f) => f.reads).length, 'arquivo')}${searches ? ` e buscou ${searches === 1 ? 'uma vez' : `${searches} vezes`}` : ''}. ${changed ? `Alterou ${plural(changed, 'arquivo')}.` : '<b>Nada foi alterado.</b>'}</p>` : ''}
+      <div class="ak-ro">${ic('shield', 14)}<span>Perguntar é só leitura. Uma sala trabalha na própria cópia.</span></div>`)
   }
 
   function paintNone(): void {
@@ -107,8 +107,8 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     const n = q('.ak-none')
     n.hidden = !none
     // no chat yet: the starters in the middle and the composer docked at the bottom, so the screen always has somewhere to type
-    if (none) renderKeep(n, `<div class="ak-start"><h3>Ask about this project</h3><p>Scout reads the code and answers. It cannot change anything here.</p><div class="ak-sts">${STARTERS.map((t, i) => `<button type="button" class="k-btn" data-starter="${esc(t)}">${esc(t)}${kbd(String(i + 1))}</button>`).join('')}</div></div>
-      <form class="sx-compose ak-dock" data-first-form><div class="cin"><textarea rows="1" data-keep data-fk="ak-first" aria-label="Ask about the code" placeholder="Ask about the code" maxlength="4000" spellcheck="false"></textarea><button type="submit" class="k-btn pri">Send${kbd('Enter')}</button></div></form>`)
+    if (none) renderKeep(n, `<div class="ak-start"><h3>Pergunte sobre este projeto</h3><p>O scout lê o código e responde. Ele não muda nada aqui.</p><div class="ak-sts">${STARTERS.map((t, i) => `<button type="button" class="k-btn" data-starter="${esc(t)}">${esc(t)}${kbd(String(i + 1))}</button>`).join('')}</div></div>
+      <form class="sx-compose ak-dock" data-first-form><div class="cin"><textarea rows="1" data-keep data-fk="ak-first" aria-label="Pergunte sobre o código" placeholder="Pergunte sobre o código" maxlength="4000" spellcheck="false"></textarea><button type="submit" class="k-btn pri">Enviar${kbd('Enter')}</button></div></form>`)
   }
 
   function paint(): void {
@@ -130,8 +130,8 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
 
   function makeTask(): void {
     const b = briefFromChat(items())
-    if (!b.asked) { ctx.say('Ask something first, then make it a task.'); return }
-    ctx.intake.open({ mode: 'plan', title: b.title, brief: b.brief, from: { summary: `A summary of your ${plural(b.asked, 'question')} and what Scout found.`, files: b.files, asked: b.asked } })
+    if (!b.asked) { ctx.say('Pergunte algo primeiro, depois vire uma sala.'); return }
+    ctx.intake.open({ mode: 'plan', title: b.title, brief: b.brief, from: { summary: `Um resumo de ${plural(b.asked, 'pergunta')} sua${b.asked === 1 ? '' : 's'} e do que o scout achou.`, files: b.files, asked: b.asked } })
   }
 
   function starter(text: string): void {
@@ -144,7 +144,7 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     if (!form) return
     e.preventDefault()
     const text = form.querySelector<HTMLTextAreaElement>('textarea')?.value.trim() ?? ''
-    if (text) void newChat(text); else ctx.say('Type a question first.')
+    if (text) void newChat(text); else ctx.say('Digite uma pergunta primeiro.')
   })
   ctx.el.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement

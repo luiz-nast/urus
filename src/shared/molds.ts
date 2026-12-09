@@ -54,12 +54,12 @@ export function writeMold(m: Mold): string {
 export interface MoldInput { name: unknown; description: unknown; model: unknown; tools: unknown; prompt: unknown }
 // Trust boundary: the form (and the brain's proposals) pass through here before anything is written.
 export function checkMold(i: MoldInput): { ok: true; mold: Mold } | { ok: false; message: string } {
-  if (!validMoldName(i.name)) return { ok: false, message: 'The name uses lowercase letters, digits and hyphens, starts with a letter, up to 48 characters.' }
+  if (!validMoldName(i.name)) return { ok: false, message: 'O nome usa letras minúsculas, dígitos e hífens, começa com letra e tem até 48 caracteres.' }
   const description = typeof i.description === 'string' ? i.description.replace(/\s+/g, ' ').trim() : ''
-  if (!description || description.length > 300) return { ok: false, message: 'Say in one sentence (up to 300 characters) when this agent should be used.' }
+  if (!description || description.length > 300) return { ok: false, message: 'Diga em uma frase (até 300 caracteres) quando este agente deve ser usado.' }
   if (!MOLD_MODELS.includes(i.model as never)) return { ok: false, message: 'Pick a model: opus, sonnet, haiku or inherit.' }
   const tools = Array.isArray(i.tools) ? i.tools : []
-  if (tools.length > MOLD_TOOLS.length || tools.some((t) => !MOLD_TOOLS.includes(t as never))) return { ok: false, message: 'One of the tools is not available.' }
+  if (tools.length > MOLD_TOOLS.length || tools.some((t) => !MOLD_TOOLS.includes(t as never))) return { ok: false, message: 'Uma das ferramentas não está disponível.' }
   const prompt = typeof i.prompt === 'string' ? i.prompt.trim() : ''
   if (!prompt || prompt.length > 8000) return { ok: false, message: 'The instructions cannot be empty or longer than 8000 characters.' }
   return { ok: true, mold: { name: i.name, description, model: i.model as string, tools: [...new Set(tools as string[])], prompt, extra: [] } }

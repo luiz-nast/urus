@@ -71,18 +71,18 @@ describe('task views', () => {
 describe('verdict', () => {
   const step = (o: Partial<{ check: { command: string; output: string; ok: boolean | null; at: number } | null; findings: { file: string; line: number; summary: string; severity: 'high' | 'medium' | 'low' }[] }>) => ({ status: 'review' as const, check: { command: 'npm test', output: '', ok: true, at: 0 }, findings: [], ...o })
   test('everything passed: Accept is the primary', () => {
-    expect(verdictOf([step({})])).toMatchObject({ line: 'Every check passed', primary: 'accept' })
+    expect(verdictOf([step({})])).toMatchObject({ line: 'Todos os checks passaram', primary: 'accept' })
   })
   test('an open important finding makes Send back the primary; a low one does not', () => {
     const f = (severity: 'high' | 'medium' | 'low') => ({ file: 'a', line: 1, summary: 's', severity })
-    expect(verdictOf([step({ findings: [f('medium')] })])).toMatchObject({ open: 1, primary: 'sendback', line: '1 finding open' })
+    expect(verdictOf([step({ findings: [f('medium')] })])).toMatchObject({ open: 1, primary: 'sendback', line: '1 achado aberto' })
     expect(verdictOf([step({ findings: [f('low')] })])).toMatchObject({ open: 0, primary: 'accept' })
   })
   test('a step without a check is said out loud and does not change the primary', () => {
-    expect(verdictOf([step({}), step({ check: null })])).toMatchObject({ noCheck: 1, primary: 'accept', line: '1 step without a check' })
+    expect(verdictOf([step({}), step({ check: null })])).toMatchObject({ noCheck: 1, primary: 'accept', line: '1 fatia sem check' })
   })
   test('a failed check wins', () => {
-    expect(verdictOf([step({ check: { command: 'x', output: '', ok: false, at: 0 } })])).toMatchObject({ failed: 1, primary: 'sendback', line: '1 check failed' })
+    expect(verdictOf([step({ check: { command: 'x', output: '', ok: false, at: 0 } })])).toMatchObject({ failed: 1, primary: 'sendback', line: '1 check falhou' })
   })
 })
 
@@ -95,7 +95,7 @@ describe('floor', () => {
     const needs = views(b).needs
     const d = buildDesks(b, needs, { parallel: 2, brainWorking: '', reviewing: [], askWorking: false })
     expect(d.map((x) => [x.key, x.state])).toEqual([['brain', 'waiting'], ['builder0', 'working'], ['builder1', 'idle'], ['reviewer', 'idle'], ['scout', 'idle']])
-    expect(d[0].line).toBe('Waiting for you: a plan')
+    expect(d[0].line).toBe('Espera você: um plano')
     expect(d[1].name).toBe('builder')
     expect(d[2].name).toBe('builder 2')
   })
@@ -183,7 +183,7 @@ describe('brain thread of a task', () => {
     const { svc, t, tools } = setup()
     expect(tools.card_create({ title: 'Step', goal: 'g' }).isError).toBeUndefined()
     expect(svc.board.cards[0]).toMatchObject({ taskId: t.id, proposed: true })
-    expect(svc.board.tasks).toHaveLength(1) // no "Earlier work" task was made
+    expect(svc.board.tasks).toHaveLength(1) // no "Trabalho anterior" task was made
   })
   test('task_ask stores the question; bad options are refused; a thread without a task cannot ask', () => {
     const { svc, t, tools } = setup()

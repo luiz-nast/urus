@@ -63,12 +63,12 @@ test('a room that is not ready cannot be accepted later', () => {
   const h = room()
   h.svc.mutate((b) => { addCard(b, { title: 'S2', goal: 'g', taskId: 'T-1' }, 'orchestrator') })
   h.svc.mutate((b) => { approve(b, [b.cards[1].id]) }) // a ready step: the room is still working
-  expect(() => h.life.acceptLater('T-1', 10, () => {})).toThrow(/not ready/)
+  expect(() => h.life.acceptLater('T-1', 10, () => {})).toThrow(/não está pronta/)
 })
 
 test('Refazer com nota adds a ready slice with the same check; an empty note is refused', () => {
   const h = room()
-  expect(() => h.svc.mutate((b) => { redoTask(b, 'T-1', '  ') })).toThrow(/Write what should change/)
+  expect(() => h.svc.mutate((b) => { redoTask(b, 'T-1', '  ') })).toThrow(/Escreva primeiro o que deve mudar/)
   h.svc.mutate((b) => { redoTask(b, 'T-1', 'Make the moon bigger') })
   const cs = stepsOf(h.svc.board, h.svc.board.tasks[0])
   expect(cs).toHaveLength(2)

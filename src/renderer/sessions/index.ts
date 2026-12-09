@@ -123,7 +123,7 @@ export class SessionsView {
       get intake() { return view.intake },
       openFile: (rel, line) => {
         // rel comes from model output and from files a repo can plant: only a path inside the project opens
-        if (/^([a-zA-Z]:|[\\/])/.test(rel) || rel.split(/[\\/]/).includes('..')) { s.say('That file is outside this project.'); return }
+        if (/^([a-zA-Z]:|[\\/])/.test(rel) || rel.split(/[\\/]/).includes('..')) { s.say('Esse arquivo está fora do projeto.'); return }
         s.host.openFile(rel, line)
       },
     }
@@ -174,13 +174,13 @@ export class SessionsView {
     const snap = this.store.snap
     try {
       if (key === 'loading') el.innerHTML = skeleton('rows')
-      else if (key === 'error') el.innerHTML = boardError(this.store.failed ?? snap?.corrupt ?? 'The board could not be read.')
+      else if (key === 'error') el.innerHTML = boardError(this.store.failed ?? snap?.corrupt ?? 'Não deu para ler o quadro.')
       else {
         const m: MountFn | undefined = ({ tasks: mountAndar, 'first-run': mountFirstRun, studio: mountStudio, vitrine: mountVitrine, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
         this.cur = key.startsWith('task:') ? mountTask(ctx, key.slice(5)) : key.startsWith('room:') ? mountRoom(ctx, key.slice(5)) : key.startsWith('review:') ? mountReview(ctx, key.slice(7)) : key.startsWith('lapidar:') ? mountLapidar(ctx, key.slice(8)) : key.startsWith('mesa:') ? mountMesa(ctx, key.split(':')[1], key.split(':')[2]) : m(ctx)
       }
     } catch (e) {
-      el.innerHTML = `<div class="sx-calm"><h2>This screen did not load</h2><p class="dim">${esc(e instanceof Error ? e.message : String(e))}</p></div>`
+      el.innerHTML = `<div class="sx-calm"><h2>Esta tela não carregou</h2><p class="dim">${esc(e instanceof Error ? e.message : String(e))}</p></div>`
     }
     const f = this.variant()
     this.floor.update(f.v, f.task)
@@ -241,12 +241,12 @@ export class SessionsView {
     const untrusted = this.store.snap?.trusted === false
     el.hidden = !untrusted
     if (!untrusted || el.firstElementChild) return
-    el.innerHTML = `<span>This project came from outside Urus. Its .claude settings (hooks, MCP servers, permissions) and its checks stay off until you trust it.</span><button type="button" class="k-btn sm" id="sx-trust-go">Trust this project</button>`
+    el.innerHTML = `<span>Este projeto veio de fora do Urus. As configurações .claude (hooks, servidores MCP, permissões) e os checks ficam desligados até você confiar.</span><button type="button" class="k-btn sm" id="sx-trust-go">Confiar neste projeto</button>`
     this.q('#sx-trust-go').onclick = async () => {
       const r = await this.store.api.projectTrust(this.store.slug)
       if (r.kind !== 'ok') { this.store.say(r.message); return }
       el.replaceChildren()
-      this.store.say('Project trusted. New tasks load its .claude settings and run its checks.')
+      this.store.say('Projeto confiável. As novas salas carregam as configurações .claude e rodam os checks.')
       await this.store.refresh()
     }
   }
@@ -257,7 +257,7 @@ export class SessionsView {
     if (!slot || this.root.offsetParent === null) return
     const d = this.store.desks().find((x) => x.state === 'working') ?? this.store.desks().find((x) => x.state === 'waiting')
     const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS : this.key.startsWith('review:') ? REVIEW_HINTS : this.key.startsWith('lapidar:') ? LAPIDAR_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
-    const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>The studio is quiet</span>'
+    const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>O estúdio está quieto</span>'
     slot.innerHTML = `<span class="sx-slot" id="sx-slot-host">${state}${hints.map(([k, t]) => `<span class="hint">${kbdHTML(...k.split(' '))}${esc(t)}</span>`).join('')}</span>`
     tickTimers(slot)
   }

@@ -10,34 +10,34 @@ import { floorHTML } from './floor'
 import { ago, age, agentOf, esc, face, ic, kbd, money, plural, renderKeep, rove, tickTimers } from './parts'
 
 const AUTONOMY: { value: Autonomy; label: string; hint: string; say: string }[] = [
-  { value: 'ask', label: 'Ask before changes', hint: 'Claude asks before it edits or runs anything.', say: 'Autonomy is now: ask before changes.' },
-  { value: 'edits', label: "Edits allowed in the task's own copy", hint: "Edits go ahead inside the task's own copy. Anything else still asks.", say: "Autonomy is now: edits allowed in the task's own copy." },
+  { value: 'ask', label: 'Perguntar antes de mudar', hint: 'O Claude pergunta antes de editar ou rodar qualquer coisa.', say: 'Autonomia agora: perguntar antes de mudar.' },
+  { value: 'edits', label: 'Editar na cópia da sala', hint: 'As edições seguem dentro da cópia própria da sala. O resto ainda pergunta.', say: 'Autonomia agora: editar na cópia da sala.' },
 ]
 const REVIEWER: { value: ReviewPolicy; label: string; say: string }[] = [
-  { value: 'off', label: 'Off', say: 'Reviewer is now off for quick rooms; Features are always reviewed.' },
-  { value: 'risky', label: 'Risky or large tasks', say: 'Reviewer now reads risky or large tasks.' },
-  { value: 'always', label: 'Always', say: 'Reviewer now reads every task.' },
+  { value: 'off', label: 'Desligado', say: 'Revisor desligado nas salas rápidas; as Features sempre são revisadas.' },
+  { value: 'risky', label: 'Salas arriscadas ou grandes', say: 'O revisor agora lê as salas arriscadas ou grandes.' },
+  { value: 'always', label: 'Sempre', say: 'O revisor agora lê todas as salas.' },
 ]
 const PARALLEL = [1, 2, 3]
-const FROM_NOW = ' Applies from the next step that starts.'
+const FROM_NOW = ' Vale a partir da próxima fatia que começar.'
 
 /** the three tiles of the loop, or the honest "not enough yet" */
 export function loopHTML(l: LoopNumbers): string {
-  if (l.accepted < 3) return `<p class="sx-sd-note">Not enough tasks yet. The numbers show up once 3 tasks are merged (${l.accepted} so far).</p>`
+  if (l.accepted < 3) return `<p class="sx-sd-note">Ainda há poucas salas. Os números aparecem com 3 salas mescladas (${l.accepted} até agora).</p>`
   const tile = (name: string, value: string, line: string): string => `<div class="sx-sd-tile"><span class="nm">${name}</span><b>${esc(value)}</b><span class="ln">${line}</span></div>`
   return `<div class="sx-sd-tiles">
-    ${tile('Sent back', l.sendBackRate === null ? 'n/a' : `${Math.round(l.sendBackRate * 100)}%`, 'of reviewed steps went back at least once. Lower is better.')}
-    ${tile('Time to accept', l.medianAcceptMs === null ? 'n/a' : age(0, l.medianAcceptMs), 'median, from the task to the merge. Shorter means clear briefs and small diffs.')}
-    ${tile('Cost per task', l.costPerAccepted === null ? 'n/a' : money(l.costPerAccepted), 'on merged tasks. Lower is better.')}
+    ${tile('Devolvidas', l.sendBackRate === null ? 'n/d' : `${Math.round(l.sendBackRate * 100)}%`, 'das fatias revisadas voltaram ao menos uma vez. Menos é melhor.')}
+    ${tile('Tempo até aceitar', l.medianAcceptMs === null ? 'n/d' : age(0, l.medianAcceptMs), 'mediana, da sala até a mesclagem. Menos tempo indica briefs claros e diffs pequenos.')}
+    ${tile('Custo por sala', l.costPerAccepted === null ? 'n/d' : money(l.costPerAccepted), 'nas salas mescladas. Menos é melhor.')}
   </div>
-  <p class="sx-sd-note">Based on ${plural(l.accepted, 'merged task')}.${l.accepted < 10 ? ' Too few tasks to call this a trend.' : ''}</p>`
+  <p class="sx-sd-note">Baseado em ${plural(l.accepted, 'sala mesclada', 'salas mescladas')}.${l.accepted < 10 ? ' Poucas salas para chamar de tendência.' : ''}</p>`
 }
 
 function moldHTML(m: MoldDto): string {
   return `<li class="sx-sd-mold" data-on="${m.on}"><span class="fc">${face(agentOf(m.name), 'idle', 36)}</span><div class="bd">
-    <div class="sx-row wrap"><b>${esc(m.name)}</b><span class="k-chip mono">${esc(m.model)}</span><span class="k-chip">${m.scope === 'project' ? 'This project' : 'All projects'}</span></div>
+    <div class="sx-row wrap"><b>${esc(m.name)}</b><span class="k-chip mono">${esc(m.model)}</span><span class="k-chip">${m.scope === 'project' ? 'Este projeto' : 'Todos os projetos'}</span></div>
     <p>${esc(m.description)}</p>
-    <div class="sx-row wrap">${m.tools.map((t) => `<span class="k-chip mono">${esc(t)}</span>`).join('')}<span class="sx-sd-use">${m.on ? 'The brain may use it' : 'Switched off'}</span></div></div></li>`
+    <div class="sx-row wrap">${m.tools.map((t) => `<span class="k-chip mono">${esc(t)}</span>`).join('')}<span class="sx-sd-use">${m.on ? 'O cérebro pode usar' : 'Desligado'}</span></div></div></li>`
 }
 
 export function mountStudio(ctx: Ctx): ScreenHandle {
@@ -69,7 +69,7 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
   function paintFloor(): void {
     const last = store.askRows()[0]
     // now: 0 keeps the markup the same from one second to the next (the clocks are set by tickTimers), so a redraw only happens on a real change
-    paint(floor, floorHTML(store.desks(), 'band', { last: last ? `Last chat ${ago(last.modified)}` : '', now: 0 }))
+    paint(floor, floorHTML(store.desks(), 'band', { last: last ? `Última conversa ${ago(last.modified)}` : '', now: 0 }))
     const keep = stops().find((x) => x === document.activeElement)
     setStop(keep ?? stops()[0])
     tickTimers(floor)
@@ -78,64 +78,64 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
   function paintRules(): void {
     const s = store.snap
     if (!s) return
-    const aut = groupHTML({ id: 'sx-sd-aut', label: 'Autonomy', kind: 'chips', value: s.autonomy, items: AUTONOMY.map((a) => ({ value: a.value, label: a.label, hint: a.hint, disabled: !s.trusted && a.value === 'edits' })) })
-    const rev = groupHTML({ id: 'sx-sd-rev', label: 'Reviewer', value: s.reviewer, items: REVIEWER.map((r) => ({ value: r.value, label: r.label })) })
-    const par = groupHTML({ id: 'sx-sd-par', label: 'Parallel tasks', value: String(s.parallel), items: PARALLEL.map((n) => ({ value: String(n), label: String(n) })) })
+    const aut = groupHTML({ id: 'sx-sd-aut', label: 'Autonomia', kind: 'chips', value: s.autonomy, items: AUTONOMY.map((a) => ({ value: a.value, label: a.label, hint: a.hint, disabled: !s.trusted && a.value === 'edits' })) })
+    const rev = groupHTML({ id: 'sx-sd-rev', label: 'Revisor', value: s.reviewer, items: REVIEWER.map((r) => ({ value: r.value, label: r.label })) })
+    const par = groupHTML({ id: 'sx-sd-par', label: 'Salas em paralelo', value: String(s.parallel), items: PARALLEL.map((n) => ({ value: String(n), label: String(n) })) })
     paint(rules, `<section class="sx-card sx-sd-rule" aria-labelledby="sx-sd-h-aut">
-        <h2 id="sx-sd-h-aut">${ic('lock', 16)}Autonomy</h2>
+        <h2 id="sx-sd-h-aut">${ic('lock', 16)}Autonomia</h2>
         ${aut}
-        ${s.trusted ? '' : '<p class="sx-sd-note">Edits stay off until you trust this project. Use the notice at the top.</p>'}
-        <p class="sx-sd-lock">${ic('lock', 14)}<span><b>Always on, whatever you pick.</b> Pushing to a remote and deleting outside the task's own copy are blocked. Your own folder is never touched while a task runs.</span></p>
+        ${s.trusted ? '' : '<p class="sx-sd-note">As edições ficam desligadas até você confiar neste projeto. Use o aviso no topo.</p>'}
+        <p class="sx-sd-lock">${ic('lock', 14)}<span><b>Sempre ligado, não importa o que você escolher.</b> Dar push num remoto e apagar fora da cópia da sala são bloqueados. Sua pasta nunca é tocada enquanto uma sala roda.</span></p>
       </section>
       <section class="sx-card sx-sd-rule" aria-labelledby="sx-sd-h-rev">
-        <h2 id="sx-sd-h-rev">${ic('eye', 16)}Reviewer</h2>
+        <h2 id="sx-sd-h-rev">${ic('eye', 16)}Revisor</h2>
         ${rev}
-        <p class="sx-sd-note">A fresh reviewer reads the plan and the diff, read-only, and skips style. Risky or large means more than ${RISKY_FILES} files or ${RISKY_LINES} changed lines.</p>
+        <p class="sx-sd-note">Um revisor novo lê o plano e o diff, só leitura, e ignora estilo. Arriscada ou grande é mais de ${RISKY_FILES} arquivos ou ${RISKY_LINES} linhas mudadas.</p>
       </section>
       <section class="sx-card sx-sd-rule" aria-labelledby="sx-sd-h-par">
-        <h2 id="sx-sd-h-par">${ic('loop', 16)}Parallel tasks</h2>
+        <h2 id="sx-sd-h-par">${ic('loop', 16)}Salas em paralelo</h2>
         ${par}
-        <p class="sx-sd-note">How many tasks can run at once, each in its own copy.${s.parallel === 3 ? ' More tasks at once means more to review. Keep it at 1 or 2 if you review slowly.' : ''}</p>
+        <p class="sx-sd-note">Quantas salas rodam ao mesmo tempo, cada uma na própria cópia.${s.parallel === 3 ? ' Mais salas juntas é mais para revisar. Fique em 1 ou 2 se você revisa devagar.' : ''}</p>
       </section>
-      <p class="sx-sd-note">Changes apply at once. There is no Save button.</p>`)
+      <p class="sx-sd-note">As mudanças valem na hora. Não há botão Salvar.</p>`)
   }
 
   // the one filled primary, chosen by data: run what is ready, else the things that wait for you, else a new task
   function primary(): string {
     const s = store.snap!
-    if (s.queued > 0 && !s.running) return `<button type="button" class="k-btn pri" data-fk="run" data-run>${ic('play', 14)}Run ${plural(s.queued, 'ready step')}</button>`
-    if (s.needs.length) return `<button type="button" class="k-btn pri" data-fk="needs" data-tasks>${ic('bell', 14)}${s.needs.length === 1 ? '1 thing needs' : `${s.needs.length} things need`} you</button>`
-    return `<button type="button" class="k-btn pri" data-fk="new" data-new>${ic('plus', 14)}New task${kbd('n')}</button>`
+    if (s.queued > 0 && !s.running) return `<button type="button" class="k-btn pri" data-fk="run" data-run>${ic('play', 14)}Rodar ${plural(s.queued, 'fatia pronta', 'fatias prontas')}</button>`
+    if (s.needs.length) return `<button type="button" class="k-btn pri" data-fk="needs" data-tasks>${ic('bell', 14)}${s.needs.length === 1 ? '1 coisa precisa' : `${s.needs.length} coisas precisam`} de você</button>`
+    return `<button type="button" class="k-btn pri" data-fk="new" data-new>${ic('plus', 14)}Nova sala${kbd('n')}</button>`
   }
   const openSteps = () => store.snap?.cards.filter((c) => !c.check && c.status !== 'done') ?? []
 
   function checksHTML(cs: DetectedCheck[], trusted: boolean): string {
-    if (!trusted) return `<p class="sx-sd-note">Checks stay off until you trust this project. Use the notice at the top.</p>`
-    if (!cs.length) return `<p class="sx-sd-note">No checks found. Tasks without a check make you the test suite. A step can still get one by hand in its plan.</p>`
+    if (!trusted) return `<p class="sx-sd-note">Os checks ficam desligados até você confiar neste projeto. Use o aviso no topo.</p>`
+    if (!cs.length) return `<p class="sx-sd-note">Nenhum check encontrado. Sala sem check faz de você o teste. Uma fatia ainda pode ganhar um à mão, no plano.</p>`
     const n = openSteps().length
-    return `<ul class="sx-sd-checks" aria-label="Detected checks">${cs.map((c, i) => `<li><span class="nm">${esc(c.kind)}</span><code>${esc(c.command)}</code><span class="from">${esc(c.from)}</span>${n ? `<button type="button" class="k-btn sm" data-fk="use${i}" data-use="${esc(c.command)}">Use on ${plural(n, 'step')}</button>` : '<span class="from">No step needs one</span>'}</li>`).join('')}</ul>
-      <p class="sx-sd-note">Urus read these from the project files. "Use" gives the command to every open step that has no check.</p>`
+    return `<ul class="sx-sd-checks" aria-label="Checks encontrados">${cs.map((c, i) => `<li><span class="nm">${esc(c.kind)}</span><code>${esc(c.command)}</code><span class="from">${esc(c.from)}</span>${n ? `<button type="button" class="k-btn sm" data-fk="use${i}" data-use="${esc(c.command)}">Usar em ${plural(n, 'fatia')}</button>` : '<span class="from">Nenhuma fatia precisa</span>'}</li>`).join('')}</ul>
+      <p class="sx-sd-note">O Urus leu estes nos arquivos do projeto. "Usar" dá o comando a toda fatia aberta sem check.</p>`
   }
 
   function paintWork(): void {
     const s = store.snap
     if (!s) return
     const running = s.running ? store.card(s.running) : undefined
-    const state = running ? `Running now: ${esc(running.title)}.` : s.queued ? `${plural(s.queued, 'step')} ready to run.` : 'Nothing is ready to run.'
+    const state = running ? `Rodando agora: ${esc(running.title)}.` : s.queued ? `${plural(s.queued, 'fatia')} pronta${s.queued === 1 ? '' : 's'} para rodar.` : 'Nada pronto para rodar.'
     paint(work, `<section class="sx-card sx-sd-run" aria-labelledby="sx-sd-h-run">
-        <h2 id="sx-sd-h-run">${ic('spark', 16)}Work</h2>
-        <p class="sx-sd-big">You spent ${esc(money(s.spent))} today.</p>
-        <p class="sx-sd-note">${state}${s.commits ? '' : ' The project has no commit yet: Urus asks for one when a task starts.'}</p>
+        <h2 id="sx-sd-h-run">${ic('spark', 16)}Trabalho</h2>
+        <p class="sx-sd-big">Você gastou ${esc(money(s.spent))} hoje.</p>
+        <p class="sx-sd-note">${state}${s.commits ? '' : ' O projeto ainda não tem commit: o Urus pede um quando a sala começar.'}</p>
         <div class="sx-row wrap">${primary()}</div>
       </section>
       <section class="sx-card" aria-labelledby="sx-sd-h-chk">
-        <h2 id="sx-sd-h-chk">${ic('check', 16)}Detected checks</h2>
+        <h2 id="sx-sd-h-chk">${ic('check', 16)}Checks encontrados</h2>
         ${checksHTML(s.checks, s.trusted)}
       </section>
       <section class="sx-card" aria-labelledby="sx-sd-h-m">
-        <h2 id="sx-sd-h-m">${ic('spark', 16)}Agents</h2>
-        ${store.molds.length ? `<ul class="sx-sd-molds">${store.molds.map(moldHTML).join('')}</ul>` : '<p class="sx-sd-note">No agents found in .claude/agents.</p>'}
-        <p class="sx-sd-note">Read only here. They are plain files in .claude/agents.</p>
+        <h2 id="sx-sd-h-m">${ic('spark', 16)}Agentes</h2>
+        ${store.molds.length ? `<ul class="sx-sd-molds">${store.molds.map(moldHTML).join('')}</ul>` : '<p class="sx-sd-note">Nenhum agente em .claude/agents.</p>'}
+        <p class="sx-sd-note">Só leitura aqui. São arquivos simples em .claude/agents.</p>
       </section>`)
   }
 
@@ -148,7 +148,7 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
     const r = await ctx.act({ a: 'settings', ...patch }, { quiet: true })
     if (!r.ok) { delete rules.dataset.sig; paintRules(); return } // the control shows what the board still says
     ctx.say(say)
-    ctx.toast({ text: say, undo: () => { void ctx.act({ a: 'settings', ...undo }, { quiet: true }) } })
+    ctx.toast({ text: say, undoText: 'Desfazer', undo: () => { void ctx.act({ a: 'settings', ...undo }, { quiet: true }) } })
   }
   rules.addEventListener('change', (e) => {
     const g = e.target as HTMLElement
@@ -156,8 +156,8 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
     if (!s || !g.matches('[data-kgroup]')) return
     const v = groupValue(g)
     if (g.id === 'sx-sd-aut') { const a = AUTONOMY.find((x) => x.value === v); if (a) void change({ autonomy: a.value }, a.say + FROM_NOW, { autonomy: s.autonomy }) }
-    else if (g.id === 'sx-sd-rev') { const r = REVIEWER.find((x) => x.value === v); if (r) void change({ reviewer: r.value }, `${r.say} Applies to tasks from now on.`, { reviewer: s.reviewer }) }
-    else if (g.id === 'sx-sd-par') void change({ parallel: Number(v) }, `Up to ${plural(Number(v), 'task')} at once.${FROM_NOW}`, { parallel: s.parallel })
+    else if (g.id === 'sx-sd-rev') { const r = REVIEWER.find((x) => x.value === v); if (r) void change({ reviewer: r.value }, `${r.say} Vale para as salas daqui em diante.`, { reviewer: s.reviewer }) }
+    else if (g.id === 'sx-sd-par') void change({ parallel: Number(v) }, `Até ${plural(Number(v), 'sala')} ao mesmo tempo.${FROM_NOW}`, { parallel: s.parallel })
   })
 
   // ---- the work and the checks ----
@@ -174,9 +174,9 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
       let done = 0
       for (const id of ids) if ((await ctx.act({ a: 'setcheck', id, command }, { quiet: true })).ok) done++
       if (!done) return
-      const say = `${command} is now the check of ${plural(done, 'step')}.`
+      const say = `${command} agora é o check de ${plural(done, 'fatia')}.`
       ctx.say(say)
-      ctx.toast({ text: say, undo: () => { for (const id of ids) void ctx.act({ a: 'setcheck', id, command: '' }, { quiet: true }) } })
+      ctx.toast({ text: say, undoText: 'Desfazer', undo: () => { for (const id of ids) void ctx.act({ a: 'setcheck', id, command: '' }, { quiet: true }) } })
     }
   })
 
@@ -185,7 +185,7 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
     if (!d) return
     if (d.dataset.task) ctx.go({ task: d.dataset.task })
     else if (d.dataset.a === 'scout') ctx.go({ tab: 'ask' })
-    else ctx.say(`${d.getAttribute('aria-label') ?? 'This desk'}. Nothing to open yet.`)
+    else ctx.say(`${d.getAttribute('aria-label') ?? 'Esta mesa'}. Nada para abrir ainda.`)
   }
   floor.addEventListener('click', (e) => open((e.target as HTMLElement).closest<HTMLElement>('[data-desk]')))
   floor.addEventListener('keydown', (e) => {

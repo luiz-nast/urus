@@ -18,7 +18,7 @@ export function checkState(c: Pick<Card, 'check' | 'status' | 'now'>): CheckStat
   if (!c.check) return 'none'
   if (c.check.ok === true) return 'passed'
   if (c.check.ok === false) return 'failed'
-  return c.status === 'doing' && c.now.startsWith('Running check') ? 'running' : 'pending'
+  return c.status === 'doing' && /^(?:Rodando o check|Running check)/.test(c.now) ? 'running' : 'pending'
 }
 
 export interface StepView {
@@ -106,8 +106,8 @@ export function verdictOf(steps: Pick<Card, 'check' | 'findings' | 'status'>[]):
   const open = steps.reduce((n, c) => n + openFindings(c).length, 0)
   const noCheck = steps.filter((c) => !c.check).length
   const failed = steps.filter((c) => checkFailed(c)).length
-  const parts = [failed && `${plural(failed, 'check')} failed`, open && `${plural(open, 'finding')} open`, noCheck && `${plural(noCheck, 'step')} without a check`].filter(Boolean) as string[]
-  const line = parts.length ? parts.join(', ') : 'Every check passed'
+  const parts = [failed && (failed === 1 ? '1 check falhou' : `${failed} checks falharam`), open && `${plural(open, 'achado')} ${open === 1 ? 'aberto' : 'abertos'}`, noCheck && `${plural(noCheck, 'fatia')} sem check`].filter(Boolean) as string[]
+  const line = parts.length ? parts.join(', ') : 'Todos os checks passaram'
   return { open, noCheck, failed, line: line[0].toUpperCase() + line.slice(1), primary: open || failed ? 'sendback' : 'accept' }
 }
 
@@ -145,7 +145,7 @@ export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     views[t.id] = {
       id: t.id, stage, room: polishing(t) && roomState(stage, mine) === 'ready' ? 'working' : roomState(stage, mine), verb: mine.length ? needVerb(mine[0].kind) : null, group: groupStage(b, t), progress: taskProgress(b, t), steps, needs: mine, since: mine.length ? Math.min(...mine.map((n) => n.at)) : 0,
       cost: all.reduce((s, c) => s + c.costUsd, 0), checks: sum, check,
-      now: worker?.now || mine[0]?.detail || (stage === 'ready' ? 'Waiting for a free desk' : ''), agent: worker?.agent ?? '', running: !!worker && worker.status === 'doing',
+      now: worker?.now || mine[0]?.detail || (stage === 'ready' ? 'Esperando uma mesa livre' : ''), agent: worker?.agent ?? '', running: !!worker && worker.status === 'doing',
       worktreeReady: o.worktreeReady(t), estimate: Math.round(planned.length * per * 100) / 100,
       verdict: stage === 'review' || stage === 'needs' ? verdictOf(reviewing.length ? reviewing : live) : null,
     }
@@ -170,8 +170,8 @@ export function buildDesks(b: Pick<Board, 'tasks' | 'cards'>, needs: NeedItem[],
   const out: Desk[] = []
   const ask = needs.find((n) => (n.kind === 'plan' || n.kind === 'question' || n.kind === 'chat') && !n.cardId)
   const brainTask = ask?.taskId ?? i.brainWorking
-  const board = needs.filter((n) => (n.kind === 'plan' || n.kind === 'question') && n.taskId).map((n) => ({ text: `${n.taskId} ${n.kind === 'plan' ? 'plan' : 'ask'}`, kind: n.kind === 'plan' ? 'plan' as const : 'ask' as const }))
-  out.push({ key: 'brain', agent: 'brain', name: 'the brain', state: ask ? 'waiting' : i.brainWorking ? 'working' : 'idle', taskId: brainTask, line: ask ? `Waiting for you: ${ask.kind === 'plan' ? 'a plan' : 'an answer'}` : i.brainWorking ? 'Reading the code and writing the plan' : '', since: 0, cost: 0, stickies: [], board })
+  const board = needs.filter((n) => (n.kind === 'plan' || n.kind === 'question') && n.taskId).map((n) => ({ text: `${n.taskId} ${n.kind === 'plan' ? 'plano' : 'pergunta'}`, kind: n.kind === 'plan' ? 'plan' as const : 'ask' as const }))
+  out.push({ key: 'brain', agent: 'brain', name: 'o cérebro', state: ask ? 'waiting' : i.brainWorking ? 'working' : 'idle', taskId: brainTask, line: ask ? `Espera você: ${ask.kind === 'plan' ? 'um plano' : 'uma resposta'}` : i.brainWorking ? 'Lendo o código e escrevendo o plano' : '', since: 0, cost: 0, stickies: [], board })
   const running = b.cards.filter((c) => c.status === 'doing' || c.status === 'needs')
   const lanes = Math.max(i.parallel, running.length)
   for (let n = 0; n < lanes; n++) {
@@ -180,12 +180,12 @@ export function buildDesks(b: Pick<Board, 'tasks' | 'cards'>, needs: NeedItem[],
     const mine = c ? b.cards.filter((x) => x.taskId === c.taskId && x.status !== 'inbox') : []
     const stickies = mine.map<Sticky>((x) => (x.status === 'done' ? 'done' : x.id === c?.id ? 'cur' : 'todo'))
     out.push(c
-      ? { key: `builder${n}`, agent: 'builder', name: nm, state: c.status === 'needs' ? 'waiting' : 'working', taskId: c.taskId, line: c.status === 'needs' ? `Waiting for you: ${c.now || 'a question'}` : c.now || 'Working', since: c.status === 'doing' ? c.started : 0, cost: c.costUsd, stickies, board: [] }
+      ? { key: `builder${n}`, agent: 'builder', name: nm, state: c.status === 'needs' ? 'waiting' : 'working', taskId: c.taskId, line: c.status === 'needs' ? `Espera você: ${c.now || 'uma pergunta'}` : c.now || 'Trabalhando', since: c.status === 'doing' ? c.started : 0, cost: c.costUsd, stickies, board: [] }
       : { key: `builder${n}`, agent: 'builder', name: nm, state: 'idle', taskId: '', line: '', since: 0, cost: 0, stickies: [], board: [] })
   }
   const rv = i.reviewing[0]
-  out.push({ key: 'reviewer', agent: 'reviewer', name: 'reviewer', state: rv ? 'working' : 'idle', taskId: rv ?? '', line: rv ? `Reading ${rv}` : '', since: 0, cost: 0, stickies: [], board: [] })
-  out.push({ key: 'scout', agent: 'scout', name: 'scout', state: i.askWorking ? 'working' : 'idle', taskId: '', line: i.askWorking ? 'Looking through the code' : '', since: 0, cost: 0, stickies: [], board: [] })
+  out.push({ key: 'reviewer', agent: 'reviewer', name: 'reviewer', state: rv ? 'working' : 'idle', taskId: rv ?? '', line: rv ? `Lendo ${rv}` : '', since: 0, cost: 0, stickies: [], board: [] })
+  out.push({ key: 'scout', agent: 'scout', name: 'scout', state: i.askWorking ? 'working' : 'idle', taskId: '', line: i.askWorking ? 'Olhando o código' : '', since: 0, cost: 0, stickies: [], board: [] })
   return out
 }
 

@@ -98,7 +98,7 @@ describe('RepoGit (real git)', () => {
     await g.abortMerge('urus/T-3')
     expect(await g.mergeInProgress()).toBe(false)
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('mine\n')
-    await expect(g.merge('urus/T-3', 'nope', 'm')).rejects.toThrow(/Switch back/)
+    await expect(g.merge('urus/T-3', 'nope', 'm')).rejects.toThrow(/Volte para/)
   })
 
   test('a worktree can be made again for a branch that already exists', async () => {
@@ -122,7 +122,7 @@ describe('runCheck', () => {
     expect(bad.output.endsWith('boom')).toBe(true)
     const slow = await runCheck(node('setTimeout(()=>{},60000)'), d, { timeoutMs: 300 })
     expect(slow).toMatchObject({ ok: false, timedOut: true })
-    expect(slow.output).toMatch(/ran out of time/)
+    expect(slow.output).toMatch(/estourou o tempo/)
   })
   test('an abort signal stops it', async () => {
     const ac = new AbortController()
@@ -166,7 +166,7 @@ describe('RepoGit safety', () => {
     const { g } = await repo()
     const other = tmp()
     writeFileSync(join(other, 'keep.txt'), 'x')
-    await expect(g.remove(other, 'develop')).rejects.toThrow(/not one Urus made/)
+    await expect(g.remove(other, 'develop')).rejects.toThrow(/não é uma que o Urus fez/)
     expect(existsSync(join(other, 'keep.txt'))).toBe(true)
   })
 
@@ -183,7 +183,7 @@ describe('RepoGit safety', () => {
   test('a branch that exists but is not the task\'s is never attached to', async () => {
     const { dir, g } = await repo()
     await git(dir, ['branch', 'urus/T-1'])
-    await expect(g.addWorktree(g.worktreePath('T-1'), 'urus/T-1')).rejects.toThrow(/already exists/)
+    await expect(g.addWorktree(g.worktreePath('T-1'), 'urus/T-1')).rejects.toThrow(/já existe/)
     await g.addWorktree(g.worktreePath('T-1'), 'urus/T-1', true) // the task owns it
     expect(await g.branch(g.worktreePath('T-1'))).toBe('urus/T-1')
   })
@@ -200,13 +200,13 @@ describe('RepoGit safety', () => {
     writeFileSync(join(dir, 'a.txt'), 'mine\n')
     await commitAll(dir, 'mine')
     expect(await g.merge('urus/T-1', base, 'm')).toMatchObject({ kind: 'conflict' })
-    await expect(g.merge('urus/T-2', base, 'm')).rejects.toThrow(/already open/)
+    await expect(g.merge('urus/T-2', base, 'm')).rejects.toThrow(/mesclagem aberta/)
     await g.abortMerge('urus/T-2') // not this merge: left alone
     expect(await g.mergeInProgress()).toBe(true)
     await g.abortMerge('urus/T-1')
     expect(await g.mergeInProgress()).toBe(false)
     writeFileSync(join(dir, 'a.txt'), 'edited, not committed\n')
-    await expect(g.merge('urus/T-2', base, 'm')).rejects.toThrow(/Commit or stash/)
+    await expect(g.merge('urus/T-2', base, 'm')).rejects.toThrow(/Faça commit ou stash/)
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('edited, not committed\n')
   })
 

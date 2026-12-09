@@ -122,13 +122,13 @@ test('budget exhaustion and a missing agent fail the card with a reason', async 
   h.add('Costly'); h.add('Ghost', { agent: 'nobody' })
   h.runner.kick()
   await h.idle()
-  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'The budget for this card ($2) is used up.', costUsd: 2.05 })
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'O orçamento desta fatia ($2) acabou.', costUsd: 2.05 })
   expect(h.svc.board.cards[1]).toMatchObject({ status: 'failed' })
   expect(h.svc.board.cards[1].reason).toMatch(/nobody/)
   expect(h.started).toEqual(['C-1'])
 })
 
-test('Stop interrupts the worker and the card fails with "Stopped by you"', async () => {
+test('Stop interrupts the worker and the card fails with "Parado por você"', async () => {
   const h = harness({ 'C-1': [async () => { await new Promise((r) => setTimeout(r, 500)) }, result()] })
   h.add('Long')
   h.runner.kick()
@@ -136,7 +136,7 @@ test('Stop interrupts the worker and the card fails with "Stopped by you"', asyn
   expect(h.runner.running).toBe('C-1')
   expect(await h.runner.stop('C-1')).toBe(true)
   await h.idle()
-  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'Stopped by you.' })
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'Parado por você.' })
   expect(await h.runner.stop('C-1')).toBe(false)
 })
 
@@ -163,7 +163,7 @@ test('waits for a free slot when the app-wide cap is full, then runs', async () 
   h.runner.kick()
   await new Promise((r) => setTimeout(r, 30))
   expect(h.started).toEqual([])
-  expect(h.svc.board.cards[0]).toMatchObject({ status: 'ready', now: 'Waiting for a free slot' })
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'ready', now: 'Esperando uma vaga livre' })
   free = true
   await new Promise((r) => setTimeout(r, 60))
   await h.idle()
@@ -192,7 +192,7 @@ test('the card budget is per card: Send back runs with what is left, and an empt
   h.runner.kick()
   await h.idle()
   expect(h.calls).toHaveLength(2)
-  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'The budget for this card ($2) is used up.' })
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: 'O orçamento desta fatia ($2) acabou.' })
 })
 
 test('a throw in setup frees the worker slot and fails the card; a failing save does not kill the loop', async () => {
