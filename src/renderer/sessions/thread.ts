@@ -39,7 +39,7 @@ const modelOf = (s: SessionSnap): string => (s.state.model.includes('haiku') || 
 
 function itemHTML(it: Item, prev: Item | undefined, s: SessionSnap, who: ThreadOpts['who'], open: Set<string>): string {
   switch (it.k) {
-    case 'user': return who === 'brain' && isBrainOpening(it.text) ? '<div class="sx-notice">O Urus entregou seu pedido ao cérebro.</div>' : `<div class="sx-msg me"><div class="tx">${esc(it.text)}</div></div>` // the brain's own instructions are not the owner's words
+    case 'user': return who === 'brain' && isBrainOpening(it.text) ? '<div class="sx-notice">O Urus entregou seu pedido ao chef.</div>' : `<div class="sx-msg me"><div class="tx">${esc(it.text)}</div></div>` // the brain's own instructions are not the owner's words
     case 'text': {
       const first = !prev || prev.k === 'user' || prev.k === 'result'
       const md = renderMarkdown(it.text)
@@ -47,7 +47,7 @@ function itemHTML(it: Item, prev: Item | undefined, s: SessionSnap, who: ThreadO
       const body = `<div class="tx">${!it.streaming ? md : md.endsWith('</p>') ? md.slice(0, -4) + caret + '</p>' : md + caret}</div>`
       const m = modelOf(s)
       return first
-        ? `<div class="sx-msg">${av(who, 'idle', 30, { label: false })}<div class="col"><div class="who">${who === 'brain' ? 'O cérebro' : 'O scout'} <span class="k-chip mono">${(MODELS as readonly string[]).includes(m) ? m : 'sonnet'}</span></div>${body}</div></div>`
+        ? `<div class="sx-msg">${av(who, 'idle', 30, { label: false })}<div class="col"><div class="who">${who === 'brain' ? 'O chef' : 'O olheiro'} <span class="k-chip mono">${(MODELS as readonly string[]).includes(m) ? m : 'sonnet'}</span></div>${body}</div></div>`
         : `<div class="sx-msg cont"><div class="col">${body}</div></div>`
     }
     case 'tool': {
@@ -61,7 +61,7 @@ function itemHTML(it: Item, prev: Item | undefined, s: SessionSnap, who: ThreadO
         const t = { allowed: 'Permitido uma vez', always: 'Sempre permitido neste projeto', denied: 'Negado' }[it.status]
         return `<div class="sx-obj done" role="group" aria-label="Pedido de permissão, respondido"><div class="oh">${sicon(it.status === 'denied' ? 'xmark' : 'check', 16)}<span class="ot">${esc(it.title)}</span><span class="dim">${t}</span></div>${code}</div>`
       }
-      return `<div class="sx-obj need" role="group" aria-label="Pedido de permissão"><div class="oh">${sicon('lock', 16)}<span class="ot">${esc(plan ? 'O cérebro propõe um plano' : it.title)}</span></div>${code}
+      return `<div class="sx-obj need" role="group" aria-label="Pedido de permissão"><div class="oh">${sicon('lock', 16)}<span class="ot">${esc(plan ? 'O chef propõe um plano' : it.title)}</span></div>${code}
         <div class="oa"><button type="button" class="k-btn sm pri" data-ask="${esc(it.id)}" data-ans="allow">${plan ? 'Aprovar o plano' : 'Permitir uma vez'}${kbdHTML('y')}</button><button type="button" class="k-btn sm" data-ask="${esc(it.id)}" data-ans="always">Sempre neste projeto${kbdHTML('l')}</button><button type="button" class="k-btn sm ghost" data-ask="${esc(it.id)}" data-ans="deny">Negar${kbdHTML('n')}</button><input data-note="${esc(it.id)}" aria-label="Diga ao Claude por quê (opcional)" placeholder="Diga ao Claude por quê (opcional)" maxlength="200"><span class="th-hint" role="status" hidden></span></div></div>`
     }
     case 'result': return it.ok

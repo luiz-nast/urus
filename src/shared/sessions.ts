@@ -2,6 +2,7 @@
 // No Node or DOM imports.
 import { ASK_CAP, cheapCard, type AskDto, type Board, type Card, type Status, type Task } from './board'
 import type { Item } from './chat'
+import { chefDev } from './ptbr'
 import type { Finding } from './review'
 import { appendLearned, LEARNED_HEADING } from './review'
 import { buildNeeds, checkFailed, polishing, resetDue, shortTitle, stepsOf, taskProgress, taskStage, type NeedItem, type NeedKind, type Stage } from './tasks'
@@ -83,6 +84,7 @@ export function needVerb(kind: NeedKind): Verb {
 export const labelOf = (t: Pick<Task, 'polish'>, room: Room, night = false): string => (room === 'working' && polishing(t) ? workLabel({ lap: { n: Math.max(1, t.polish!.round), of: t.polish!.max } }) : room === 'working' && night ? workLabel({ night }) : ROOM_LABEL[room])
 // The two labels of Working: a polish lap and the night shift are not states of their own.
 export const isNight = (cards: Pick<Card, 'taskId' | 'status' | 'cheap' | 'model'>[], t: Pick<Task, 'id' | 'mode' | 'lenses'>): boolean => {
+  if (t.mode === 'quick') return false // "faço já" is one dev desk, never the plantão
   if (t.lenses.length) return false // lenses are the reviewer path: the room is not the one-desk plantão
   const open = cards.filter((c) => c.taskId === t.id && c.status !== 'done')
   return open.length > 0 && open.every((c) => cheapCard(c, t))
@@ -134,7 +136,7 @@ export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     const live = all.filter((c) => c.status !== 'inbox')
     const planned = all.filter((c) => c.proposed && c.status === 'inbox')
     const steps = (planned.length && t.state === 'shaping' ? planned : live).map<StepView>((c) => ({
-      id: c.id, title: c.title, status: c.status, agent: c.agent, check: checkState(c), command: c.check?.command ?? '', now: c.now, cost: c.costUsd, started: c.started,
+      id: c.id, title: c.title, status: c.status, agent: c.agent, check: checkState(c), command: c.check?.command ?? '', now: chefDev(c.now), cost: c.costUsd, started: c.started,
       sendBacks: c.sendBacks.length, restarted: resetDue(c), findings: openFindings(c).length,
     }))
     const mine = needs.filter((n) => n.taskId === t.id)
@@ -145,7 +147,7 @@ export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     views[t.id] = {
       id: t.id, stage, room: polishing(t) && roomState(stage, mine) === 'ready' ? 'working' : roomState(stage, mine), verb: mine.length ? needVerb(mine[0].kind) : null, group: groupStage(b, t), progress: taskProgress(b, t), steps, needs: mine, since: mine.length ? Math.min(...mine.map((n) => n.at)) : 0,
       cost: all.reduce((s, c) => s + c.costUsd, 0), checks: sum, check,
-      now: worker?.now || mine[0]?.detail || (stage === 'ready' ? 'Esperando uma mesa livre' : ''), agent: worker?.agent ?? '', running: !!worker && worker.status === 'doing',
+      now: chefDev(worker?.now || mine[0]?.detail || '') || (stage === 'ready' ? 'Esperando uma mesa livre' : ''), agent: worker?.agent ?? '', running: !!worker && worker.status === 'doing',
       worktreeReady: o.worktreeReady(t), estimate: Math.round(planned.length * per * 100) / 100,
       verdict: stage === 'review' || stage === 'needs' ? verdictOf(reviewing.length ? reviewing : live) : null,
     }
@@ -171,21 +173,21 @@ export function buildDesks(b: Pick<Board, 'tasks' | 'cards'>, needs: NeedItem[],
   const ask = needs.find((n) => (n.kind === 'plan' || n.kind === 'question' || n.kind === 'chat') && !n.cardId)
   const brainTask = ask?.taskId ?? i.brainWorking
   const board = needs.filter((n) => (n.kind === 'plan' || n.kind === 'question') && n.taskId).map((n) => ({ text: `${n.taskId} ${n.kind === 'plan' ? 'plano' : 'pergunta'}`, kind: n.kind === 'plan' ? 'plan' as const : 'ask' as const }))
-  out.push({ key: 'brain', agent: 'brain', name: 'o cérebro', state: ask ? 'waiting' : i.brainWorking ? 'working' : 'idle', taskId: brainTask, line: ask ? `Espera você: ${ask.kind === 'plan' ? 'um plano' : 'uma resposta'}` : i.brainWorking ? 'Lendo o código e escrevendo o plano' : '', since: 0, cost: 0, stickies: [], board })
+  out.push({ key: 'brain', agent: 'brain', name: 'o chef', state: ask ? 'waiting' : i.brainWorking ? 'working' : 'idle', taskId: brainTask, line: ask ? `Espera você: ${ask.kind === 'plan' ? 'um plano' : 'uma resposta'}` : i.brainWorking ? 'Lendo o código e escrevendo o plano' : '', since: 0, cost: 0, stickies: [], board })
   const running = b.cards.filter((c) => c.status === 'doing' || c.status === 'needs')
   const lanes = Math.max(i.parallel, running.length)
   for (let n = 0; n < lanes; n++) {
     const c = running[n]
-    const nm = lanes > 1 ? (n === 0 ? 'builder' : `builder ${n + 1}`) : 'builder'
+    const nm = lanes > 1 ? (n === 0 ? 'dev' : `dev ${n + 1}`) : 'dev'
     const mine = c ? b.cards.filter((x) => x.taskId === c.taskId && x.status !== 'inbox') : []
     const stickies = mine.map<Sticky>((x) => (x.status === 'done' ? 'done' : x.id === c?.id ? 'cur' : 'todo'))
     out.push(c
-      ? { key: `builder${n}`, agent: 'builder', name: nm, state: c.status === 'needs' ? 'waiting' : 'working', taskId: c.taskId, line: c.status === 'needs' ? `Espera você: ${c.now || 'uma pergunta'}` : c.now || 'Trabalhando', since: c.status === 'doing' ? c.started : 0, cost: c.costUsd, stickies, board: [] }
+      ? { key: `builder${n}`, agent: 'builder', name: nm, state: c.status === 'needs' ? 'waiting' : 'working', taskId: c.taskId, line: c.status === 'needs' ? `Espera você: ${chefDev(c.now) || 'uma pergunta'}` : chefDev(c.now) || 'Trabalhando', since: c.status === 'doing' ? c.started : 0, cost: c.costUsd, stickies, board: [] }
       : { key: `builder${n}`, agent: 'builder', name: nm, state: 'idle', taskId: '', line: '', since: 0, cost: 0, stickies: [], board: [] })
   }
   const rv = i.reviewing[0]
-  out.push({ key: 'reviewer', agent: 'reviewer', name: 'revisor', state: rv ? 'working' : 'idle', taskId: rv ?? '', line: rv ? `Lendo ${rv}` : '', since: 0, cost: 0, stickies: [], board: [] })
-  out.push({ key: 'scout', agent: 'scout', name: 'plantão', state: i.askWorking ? 'working' : 'idle', taskId: '', line: i.askWorking ? 'Olhando o código' : '', since: 0, cost: 0, stickies: [], board: [] })
+  if (rv) out.push({ key: 'reviewer', agent: 'reviewer', name: 'leitura', state: 'working', taskId: rv, line: `Lendo ${rv}`, since: 0, cost: 0, stickies: [], board: [] }) // the reading desk sits only while it reads
+  if (i.askWorking) out.push({ key: 'scout', agent: 'scout', name: 'plantão', state: 'working', taskId: '', line: 'Olhando o código', since: 0, cost: 0, stickies: [], board: [] })
   return out
 }
 

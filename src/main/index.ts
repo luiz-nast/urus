@@ -245,6 +245,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   // ---- Claude sessions: the SDK runs here in main; the renderer only sees view-models ----
   // The SDK is ESM-only and main is bundled as CJS: Rollup keeps this dynamic import() native, and the package stays external.
   type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
+  const readingNow = new Set<string>() // rooms whose readDiff is under way
   let sdkMod: Sdk | null = null
   const loadSdk = async (): Promise<Sdk> => (sdkMod ??= await import('@anthropic-ai/claude-agent-sdk'))
   const claudeSettings = new ClaudeSettings(app.getPath('userData'), {
@@ -353,12 +354,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
         diffStat: (files) => diffStat(dir, files),
         git: gitOf(slug),
         // a check is the project's own code: it runs only once the owner trusts the project
-        runCheck: (command, cwd, o) => (projects.isTrusted(slug) ? runCheck(command, cwd, o) : Promise.resolve({ ok: false, output: 'Trust this project to let Urus run its checks.', timedOut: false })),
+        runCheck: (command, cwd, o) => (projects.isTrusted(slug) ? runCheck(command, cwd, o) : Promise.resolve({ ok: false, output: 'Confie neste projeto para o Urus rodar os checks.', timedOut: false })),
         parallel: () => readParallel(dir),
         autonomy: () => autonomyOf(slug),
-        review: (id) => helpersOf(slug).review(id),
-        // the lenses wait for the photo: they look at the slice with it (no preview: the shots hook settles at once; a red check never gets here, so no lens looks at a broken slice)
-        shots: (id) => shootCard(slug, id).finally(() => helpersOf(slug).lensReview(id)).finally(() => polishOf(slug).settled(boardOf(slug).board.cards.find((c) => c.id === id)?.taskId ?? '')),
+        review: (id) => (readingNow.has(`${slug}:${boardOf(slug).board.cards.find((c) => c.id === id)?.taskId ?? ''}`) ? Promise.resolve(false) : helpersOf(slug).review(id)), // the owner's readDiff is already reading this room
+        // the lenses no longer run by themselves: only Lapidar asks them
+        shots: (id) => shootCard(slug, id).finally(() => polishOf(slug).settled(boardOf(slug).board.cards.find((c) => c.id === id)?.taskId ?? '')),
         settled: (id) => { void polishOf(slug).settled(boardOf(slug).board.cards.find((c) => c.id === id)?.taskId ?? '') },
         session: { get: (c) => meta.cardSession(c), set: (c, id) => meta.setCardSession(c, id) },
         canStart: () => claude.hasSlot(),
@@ -597,9 +598,9 @@ if (!app.requestSingleInstanceLock({ paths })) {
         await kick()
         // the line for CLAUDE.md: the owner's own (written now), none, or one the brain offers later in Memory
         if (typeof a.learn === 'string' && a.learn.trim()) {
-          try { helpersOf(slug).learnNow(id, a.learn.trim().replace(/\s+/g, ' ')); statics.delete(slug) } catch { return `${id} voltou ao builder com sua nota, mas a linha do CLAUDE.md não foi salva.` } // the step already went back: do not report a failure
+          try { helpersOf(slug).learnNow(id, a.learn.trim().replace(/\s+/g, ' ')); statics.delete(slug) } catch { return `${id} voltou ao dev com sua nota, mas a linha do CLAUDE.md não foi salva.` } // the step already went back: do not report a failure
         } else if (a.learn === undefined) void loadSdk().then(() => helpersOf(slug).learn(id, reason)).catch(() => {})
-        return `${id} voltou ao builder com sua nota.`
+        return `${id} voltou ao dev com sua nota.`
       }
       case 'learnDraft': {
         const id = cardId(a.id)
@@ -628,7 +629,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         // plan and interview: the task gets its own brain thread, whose card_create calls attach to it (see boardServer)
         const sid = claude.create(slug)
         svc.mutate((b) => { setSession(b, t.id, sid) })
-        try { await claude.send(slug, sid, brainOpening(t)) } catch (e) { return `${t.id} criada, mas o cérebro não começou: ${msg(e)}` }
+        try { await claude.send(slug, sid, brainOpening(t)) } catch (e) { return `${t.id} criada, mas o chef não começou: ${msg(e)}` }
         if (mode === 'plan') openRoom(t.id, sid)
         return `${t.id} criada.`
       }
@@ -654,7 +655,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         openRoom(id, sid)
         return 'Começou.'
       }
-      case 'askMore': { const id = taskId(a.task); svc.mutate((b) => askMore(b, id)); return 'O cérebro pode fazer mais perguntas.' }
+      case 'askMore': { const id = taskId(a.task); svc.mutate((b) => askMore(b, id)); return 'O chef pode fazer mais perguntas.' }
       case 'approvePlan': {
         const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
         const n = svc.mutate((b) => approvePlan(b, taskId(a.task), ids))
@@ -690,6 +691,17 @@ if (!app.requestSingleInstanceLock({ paths })) {
         await kick()
         return `Virou uma fatia nova de ${id}. A sala voltou a trabalhar.`
       }
+      case 'readDiff': {
+        const id = taskId(a.task)
+        const key = `${slug}:${id}`
+        if (readingNow.has(key) || helpersOf(slug).reviewing().includes(id)) return 'A leitura já está lendo esta sala.'
+        const ids = boardOf(slug).board.cards.filter((c) => c.taskId === id && c.status === 'review').map((c) => c.id)
+        if (!ids.length) return 'Nada para ler: nenhuma fatia espera revisão.'
+        readingNow.add(key) // marked before the first await: review() shows in reviewing() only after it reads the diff
+        let ran: boolean[]
+        try { await loadSdk(); ran = await Promise.all(ids.map((c) => helpersOf(slug).review(c, true))) } finally { readingNow.delete(key) }
+        return ran.some(Boolean) ? `Li a diff de ${id}. Os achados estão na sala.` : 'Não consegui ler a diff agora. A nota fica na fatia.'
+      }
       case 'abortMerge': { const id = taskId(a.task); await lifeOf(slug).abortMerge(id); return `A mesclagem de ${id} foi cancelada.` }
       case 'discardTask': {
         const id = taskId(a.task)
@@ -707,7 +719,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         return `Até ${a.n} ${a.n === 1 ? 'sala roda' : 'salas rodam'} ao mesmo tempo.`
       }
       case 'settings': {
-        if (a.reviewer !== undefined && !REVIEW_POLICIES.includes(a.reviewer as ReviewPolicy)) throw new Error('Política de revisor inválida')
+        if (a.reviewer !== undefined && !REVIEW_POLICIES.includes(a.reviewer as ReviewPolicy)) throw new Error('Política de leitura inválida')
         if (a.autonomy !== undefined && !AUTONOMY.includes(a.autonomy as Autonomy)) throw new Error('Autonomia inválida')
         if (a.parallel !== undefined && (typeof a.parallel !== 'number' || !Number.isInteger(a.parallel) || a.parallel < 1 || a.parallel > MAX_PARALLEL)) throw new Error(`Salas em paralelo: de 1 a ${MAX_PARALLEL}`)
         const dir = dirOf(slug)

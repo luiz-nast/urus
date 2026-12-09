@@ -89,29 +89,27 @@ export class BoardHelpers {
     return { diff, evidence }
   }
 
-  // Review one step that reached Review, when the project's policy asks for it. True when the reviewer ran.
-  async review(id: string): Promise<boolean> {
+  // Read one step that reached Review: by policy and risk, when no check proved it, or when `force` (the owner asked). True when the reading ran.
+  async review(id: string, force = false): Promise<boolean> {
     const policy = this.d.policy()
     const c = find(this.d.svc.board, id)
     const t = this.d.svc.board.tasks.find((x) => x.id === c.taskId)
     const size = diffSize(c.diff, c.files.length)
-    const feature = !!t && t.mode !== 'quick' // a Feature always gets its reviewer, even with the policy off
-    if (c.status !== 'review' || !reviewDue(policy, size, feature)) return false
+    if (c.status !== 'review' || !(force || reviewDue(policy, size, !c.check || c.check.ok === null))) return false
     const cwd = t?.worktree && existsSync(t.worktree) ? t.worktree : this.d.dir
     try {
       const { diff, evidence } = await this.material(c, cwd, t?.base)
-      // Feature: Sonnet, Opus for a big diff; otherwise the model of the reviewer mold
-      const model = feature ? (isRisky(size) ? 'opus' : 'sonnet') : MODELS.find((m) => m === this.d.reviewerModel()) ?? 'sonnet'
+      const model = MODELS.find((m) => m === this.d.reviewerModel()) ?? (isRisky(size) ? 'opus' : 'sonnet') // the model of the reader mold, else Sonnet and Opus for a big diff
       const r = await this.oneShot(reviewerPrompt({ title: c.title, goal: c.goal, acceptance: c.acceptance, plan: t?.summary ?? '', stat: c.diff, diff, evidence }), {
         cwd, model, tools: REVIEWER_TOOLS, maxTurns: 12, maxBudgetUsd: model === 'opus' ? 1.5 : 0.5, // a big diff on Opus would hit 0.5 and end with no findings
         canUseTool: async (tool, input) => (REVIEWER_TOOLS.includes(tool) && insideProject(cwd, input) ? { behavior: 'allow', updatedInput: input } : deny('The reviewer only reads files inside the project.')),
       }, c.taskId)
       const findings = parseFindings(r.text)
-      if (!findings) { this.d.svc.mutate((b) => { find(b, id).costUsd += r.usd; find(b, id).notes.push('Não deu para ler a resposta do revisor.') }); return false }
+      if (!findings) { this.d.svc.mutate((b) => { find(b, id).costUsd += r.usd; find(b, id).notes.push('Não deu para ler a resposta da leitura de código.') }); return false }
       this.d.svc.event(id, { t: 'findings', findings, usd: r.usd })
       return true
     } catch (e) {
-      try { this.d.svc.mutate((b) => { find(b, id).notes.push(`O revisor não rodou: ${(e as Error).message}`.slice(0, 300)) }) } catch { /* board unusable: nothing more to do */ }
+      try { this.d.svc.mutate((b) => { find(b, id).notes.push(`A leitura não rodou: ${(e as Error).message}`.slice(0, 300)) }) } catch { /* board unusable: nothing more to do */ }
       return false
     }
   }

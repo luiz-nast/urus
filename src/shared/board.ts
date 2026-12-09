@@ -152,7 +152,7 @@ export function addCard(b: Board, i: NewCard, by: Card['createdBy'], at = now())
   const c: Card = {
     id: `C-${b.next++}`, title: i.title, goal: i.goal, acceptance: i.acceptance ?? [], status: 'inbox', agent: i.agent ?? '', model: i.model ?? '',
     dependsOn: i.dependsOn ?? [], files: [], evidence: [], costUsd: 0, createdBy: by, taskId, check: check ? { command: check, output: '', ok: null, at: 0 } : null, sendBacks: [], proposed: by === 'orchestrator', now: '', reason: '', summary: '', changed: '', why: '', findings: [],
-    notes: [], sendBack: '', diff: '', started: 0, history: [{ at, status: 'inbox', note: by === 'orchestrator' ? 'Proposta pelo cérebro' : 'Criada por você' }], cheap: i.cheap === true, shots: null, created: at, updated: at,
+    notes: [], sendBack: '', diff: '', started: 0, history: [{ at, status: 'inbox', note: by === 'orchestrator' ? 'Proposta pelo chef' : 'Criada por você' }], cheap: i.cheap === true, shots: null, created: at, updated: at,
   }
   b.cards.push(c)
   return c
@@ -248,7 +248,7 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
   const c = find(b, id)
   switch (e.t) {
     case 'start':
-      if (c.status === 'ready') { put(c, 'doing', 'Builder começou', at); c.reason = '' } else if (c.status !== 'doing') throw new BoardError(`${c.id} não pode começar de "${STATUS_LABEL[c.status]}"`)
+      if (c.status === 'ready') { put(c, 'doing', 'Dev começou', at); c.reason = '' } else if (c.status !== 'doing') throw new BoardError(`${c.id} não pode começar de "${STATUS_LABEL[c.status]}"`)
       c.started = at
       c.sendBack = ''
       c.findings = [] // they judged the last run
@@ -552,6 +552,7 @@ export type BoardAct =
   | { a: 'acceptHold'; task: string; on: boolean } // the toast is under the pointer or has focus: the clock stops
   | { a: 'acceptUndo'; task: string }
   | { a: 'redo'; task: string; note: string } // the note becomes a new slice of the same room
+  | { a: 'readDiff'; task: string } // the owner asks for a reading of the diff now, whatever the policy
   | { a: 'abortMerge'; task: string }
   | { a: 'discardTask'; task: string; keep?: boolean } // keep: the branch stays 7 days
   | { a: 'initGit'; here?: boolean } // here: make a repository of its own inside another one (the owner said so)

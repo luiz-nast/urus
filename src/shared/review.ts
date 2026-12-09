@@ -20,9 +20,9 @@ export function diffSize(stat: string, fallbackFiles = 0): { files: number; line
   return { files: n(/(\d+) files? changed/) || fallbackFiles, lines: n(/(\d+) insertions?\(\+\)/) + n(/(\d+) deletions?\(-\)/) }
 }
 export const isRisky = (size: { files: number; lines: number }): boolean => size.files > RISKY_FILES || size.lines > RISKY_LINES
-// feature: a Feature room always has its reviewer, whatever the project policy says
-export function reviewDue(policy: ReviewPolicy, size: { files: number; lines: number }, feature = false): boolean {
-  return feature || policy === 'always' || (policy === 'risky' && isRisky(size))
+// The check is the proof; a reading by another model comes only for a risky diff, a step no check ran on, or when the owner asks (readDiff). Policy off: only when asked.
+export function reviewDue(policy: ReviewPolicy, size: { files: number; lines: number }, noCheck = false): boolean { // noCheck: no check passed
+  return policy === 'always' || (policy === 'risky' && (isRisky(size) || noCheck))
 }
 // a finding that keeps the step out of Ready
 export const isGrave = (f: Pick<Finding, 'severity' | 'dismissed'>): boolean => f.severity === 'high' && !f.dismissed

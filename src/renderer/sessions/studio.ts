@@ -14,9 +14,9 @@ const AUTONOMY: { value: Autonomy; label: string; hint: string; say: string }[] 
   { value: 'edits', label: 'Editar na cópia da sala', hint: 'As edições seguem dentro da cópia própria da sala. O resto ainda pergunta.', say: 'Autonomia agora: editar na cópia da sala.' },
 ]
 const REVIEWER: { value: ReviewPolicy; label: string; say: string }[] = [
-  { value: 'off', label: 'Desligado', say: 'Revisor desligado nas salas rápidas; as Features sempre são revisadas.' },
-  { value: 'risky', label: 'Salas arriscadas ou grandes', say: 'O revisor agora lê as salas arriscadas ou grandes.' },
-  { value: 'always', label: 'Sempre', say: 'O revisor agora lê todas as salas.' },
+  { value: 'off', label: 'Desligado', say: 'Leitura desligada: o check é a prova.' },
+  { value: 'risky', label: 'Arriscadas ou sem check', say: 'Fatia arriscada, grande ou sem check ganha uma leitura do diff.' },
+  { value: 'always', label: 'Sempre', say: 'Toda fatia ganha uma leitura do diff.' },
 ]
 const PARALLEL = [1, 2, 3]
 const FROM_NOW = ' Vale a partir da próxima fatia que começar.'
@@ -37,7 +37,7 @@ function moldHTML(m: MoldDto): string {
   return `<li class="sx-sd-mold" data-on="${m.on}"><span class="fc">${face(agentOf(m.name), 'idle', 36)}</span><div class="bd">
     <div class="sx-row wrap"><b>${esc(m.name)}</b><span class="k-chip mono">${esc(m.model)}</span><span class="k-chip">${m.scope === 'project' ? 'Este projeto' : 'Todos os projetos'}</span></div>
     <p>${esc(m.description)}</p>
-    <div class="sx-row wrap">${m.tools.map((t) => `<span class="k-chip mono">${esc(t)}</span>`).join('')}<span class="sx-sd-use">${m.on ? 'O cérebro pode usar' : 'Desligado'}</span></div></div></li>`
+    <div class="sx-row wrap">${m.tools.map((t) => `<span class="k-chip mono">${esc(t)}</span>`).join('')}<span class="sx-sd-use">${m.on ? 'O chef pode usar' : 'Desligado'}</span></div></div></li>`
 }
 
 export function mountStudio(ctx: Ctx): ScreenHandle {
@@ -79,7 +79,7 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
     const s = store.snap
     if (!s) return
     const aut = groupHTML({ id: 'sx-sd-aut', label: 'Autonomia', kind: 'chips', value: s.autonomy, items: AUTONOMY.map((a) => ({ value: a.value, label: a.label, hint: a.hint, disabled: !s.trusted && a.value === 'edits' })) })
-    const rev = groupHTML({ id: 'sx-sd-rev', label: 'Revisor', value: s.reviewer, items: REVIEWER.map((r) => ({ value: r.value, label: r.label })) })
+    const rev = groupHTML({ id: 'sx-sd-rev', label: 'Leitura', value: s.reviewer, items: REVIEWER.map((r) => ({ value: r.value, label: r.label })) })
     const par = groupHTML({ id: 'sx-sd-par', label: 'Salas em paralelo', value: String(s.parallel), items: PARALLEL.map((n) => ({ value: String(n), label: String(n) })) })
     paint(rules, `<section class="sx-card sx-sd-rule" aria-labelledby="sx-sd-h-aut">
         <h2 id="sx-sd-h-aut">${ic('lock', 16)}Autonomia</h2>
@@ -88,9 +88,9 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
         <p class="sx-sd-lock">${ic('lock', 14)}<span><b>Sempre ligado, não importa o que você escolher.</b> Dar push num remoto e apagar fora da cópia da sala são bloqueados. Sua pasta nunca é tocada enquanto uma sala roda.</span></p>
       </section>
       <section class="sx-card sx-sd-rule" aria-labelledby="sx-sd-h-rev">
-        <h2 id="sx-sd-h-rev">${ic('eye', 16)}Revisor</h2>
+        <h2 id="sx-sd-h-rev">${ic('eye', 16)}Leitura</h2>
         ${rev}
-        <p class="sx-sd-note">Um revisor novo lê o plano e o diff, só leitura, e ignora estilo. Arriscada ou grande é mais de ${RISKY_FILES} arquivos ou ${RISKY_LINES} linhas mudadas.</p>
+        <p class="sx-sd-note">Uma leitura nova olha o plano e o diff, só leitura, e ignora estilo. O check é a prova; a leitura entra só quando a fatia é arriscada, fica sem check ou você pede. Arriscada ou grande é mais de ${RISKY_FILES} arquivos ou ${RISKY_LINES} linhas mudadas.</p>
       </section>
       <section class="sx-card sx-sd-rule" aria-labelledby="sx-sd-h-par">
         <h2 id="sx-sd-h-par">${ic('loop', 16)}Salas em paralelo</h2>

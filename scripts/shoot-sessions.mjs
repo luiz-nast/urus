@@ -297,7 +297,7 @@ function seedRecipe(projectsRoot) {
   writeFileSync(join(shotDir, 'before.png'), png(640, 400, [...page, [24, 70, 592, 90, '#ffffff'], [24, 176, 592, 90, '#ffffff'], [24, 282, 592, 90, '#ffffff']]))
   writeFileSync(join(shotDir, `${c21[0].id}-after.png`), png(640, 400, [...page, [24, 64, 592, 40, '#ffffff'], [32, 76, 220, 16, '#8d6a48'], [24, 120, 592, 70, '#ffffff'], [24, 204, 592, 70, '#ffffff'], [24, 288, 592, 70, '#e6dccb']]))
   c21[0].shots = { before: 'before.png', after: `${c21[0].id}-after.png`, at: at(30) }
-  doing(c21[1], 'O builder escreve a busca com 2 ingredientes.')
+  doing(c21[1], 'O dev escreve a busca com 2 ingredientes.')
   demo.running = c21[1].id
   // T-22 Login com Google: the brain asks question 2 of 3
   // no cards on purpose: proposed cards would turn the question into a plan (Aprovar); the room says "o plano ainda não saiu", not the print's "0 de 3"
@@ -330,7 +330,7 @@ function seedRecipe(projectsRoot) {
   c17[0].changed = 'Lista básica, sem botão de limpar.'
   c17[0].shots = { before: '', after: `${c17[0].id}-after.png`, at: at(40) }
   add(task(17, 'Lista de compras', { wt: true, updated: at(3), lenses: ['luiz'], polish: { round: 2, max: 3, stop: '', rounds: [{ points: ['a lista não deixa limpar os itens riscados'], cards: [c17[1].id] }, { points: ['o botão de limpar some no celular', 'a lista não agrupa por corredor', 'falta desfazer ao riscar item'], cards: [c17[2].id, c17[3].id, c17[4].id] }] } }), c17)
-  doing(c17[2], 'O builder arruma o botão no celular.')
+  doing(c17[2], 'O dev arruma o botão no celular.')
   // T-23 Corrigir acento no título: a quick task running its check; the brain wrote a command to start the app: the Sala asks the owner
   const c23 = [card(23, 'Corrigir o acento no título', 'ready')]
   add(task(23, 'Corrigir acento no título', { mode: 'quick', wt: true, updated: at(1) }), c23)
@@ -417,7 +417,7 @@ const roomScene = (name, proj, id, shows) => screen(name, async ({ app, theme })
   if (id === 'T-21') await waitFor(p, '.rm-tv img') // the photo is read after the room is drawn
   await shot(p, name, theme, shows)
 })
-roomScene('sala', recipe, 'T-21', 'Sala: Busca por ingrediente, slice 2 of 3 running, the board, the TV with the last photo, the mural, four desks')
+roomScene('sala', recipe, 'T-21', 'Sala: Busca por ingrediente, slice 2 of 3 running, the board, the TV with the last photo, the mural, chef and dev desks only')
 screen('sala-foto-pedido', async ({ app, theme }) => {
   const p = await recipe(app)
   await go(p, { tab: 'tasks', task: 'T-23' }, 'room:T-23')
@@ -438,7 +438,6 @@ const mesaScene = (name, proj, id, agent, shows) => screen(name, async ({ app, t
   await shot(p, name, theme, shows)
 })
 mesaScene('mesa', recipe, 'T-21', 'builder', 'Mesa: the builder of Busca por ingrediente, what it does now, E agora?, files, log, Mandar recado')
-mesaScene('mesa-lens', recipe, 'T-21', 'design', 'Mesa of a lens: lente, so olha, waiting for the screen, no note field')
 mesaScene('mesa-brain', atlas, 'T-18', 'brain', 'Mesa: the brain that still reads the code, no lines yet (ainda não); its turn is not running, so Mandar recado is enabled, apricot')
 // V1: a brain that stopped (the weekly limit) is a need of the owner. The stop is live chat state, so the scene lays it over the snapshot
 // through the demo file for the length of the scene and takes it away afterwards.

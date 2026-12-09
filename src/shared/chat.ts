@@ -228,11 +228,11 @@ export function stopOf(s: Pick<ChatState, 'items' | 'running' | 'limit' | 'reset
   const quota = (x: string) => isQuota(x) || x.startsWith('Sua conta do Claude bateu')
   const login = (x: string) => x.startsWith(LOGIN_PREFIX) || /authenticat|OAuth|log ?in/i.test(x)
   const said = faults.find(quota) ?? faults.find(login) ?? told[0] ?? '' // the cause outranks the "Parou." result that follows it
-  if (!faults.includes(said)) return { why: 'other', resetsAt: 0, text: said ? `O cérebro parou: ${cut(said, 200)}` : 'O cérebro parou sem escrever o plano.' }
+  if (!faults.includes(said)) return { why: 'other', resetsAt: 0, text: said ? `O chef parou: ${cut(said, 200)}` : 'O chef parou sem escrever o plano.' }
   if (quota(said)) {
     const resetsAt = s.resetsAt
     return { why: 'limit', resetsAt, text: `${limitText(s.limit, resetsAt)} ${resetsAt ? 'A sala espera e continua sozinha quando der.' : 'Tente de novo depois.'}` }
   }
   if (login(said)) return { why: 'login', resetsAt: 0, text: 'Seu login do Claude expirou. Rode claude num terminal, entre de novo e tente outra vez.' }
-  return { why: 'other', resetsAt: 0, text: said ? `O cérebro parou: ${cut(said, 200)}` : 'O cérebro parou sem escrever o plano.' }
+  return { why: 'other', resetsAt: 0, text: said ? `O chef parou: ${cut(said, 200)}` : 'O chef parou sem escrever o plano.' }
 }

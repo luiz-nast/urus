@@ -29,12 +29,12 @@ export function buildPedido(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'ch
     const fresh = plan.some((p) => p.fresh)
     return { ...base, kind: 'plan', head: `O plano, em ${plan.length} ${plan.length === 1 ? 'fatia' : 'fatias'}`, ask: null, plan,
       now: `O plano está pronto, em ${plan.length} ${plan.length === 1 ? 'fatia' : 'fatias'}. É só leitura: nada mudou nos seus arquivos.`,
-      next: `Aprovar abre a sala: o builder começa a fatia 1 e o Urus roda a prova de cada fatia.${fresh ? ' Um comando novo roda no seu computador, então leia antes de aprovar.' : ''}` }
+      next: `Aprovar abre a sala: o dev começa a fatia 1 e o Urus roda a prova de cada fatia.${fresh ? ' Um comando novo roda no seu computador, então leia antes de aprovar.' : ''}` }
   }
   const a = t.ask!
   const own = a.options.filter((o) => !OTHER.test(o))
   const options = own.map((text, i) => ({ text, rec: i === (a.pick < own.length ? a.pick : 0) }))
   return { ...base, kind: 'ask', head: t.deep ? `Pergunta ${a.n}` : `Pergunta ${a.n} de ${ASK_CAP}`, ask: { text: a.text, options }, plan: [],
-    now: `O cérebro fez a pergunta ${a.n}${t.deep ? '' : ` de ${ASK_CAP}`} e espera a sua resposta.`,
+    now: `O chef fez a pergunta ${a.n}${t.deep ? '' : ` de ${ASK_CAP}`} e espera a sua resposta.`,
     next: 'Escolha uma resposta e confirme. Começar já aceita as marcadas e abre a sala; o resto vira suposição.' }
 }

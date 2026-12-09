@@ -180,14 +180,14 @@ export class ProjectRunner {
     const names = this.d.moldNames()
     if (card.agent && !names.includes(card.agent)) {
       // fail before any process starts
-      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Builder começou') })
+      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Dev começou') })
       this.ev(id, { t: 'fail', reason: `O agente "${card.agent}" não existe. Crie na aba Time ou escolha outro e tente de novo.` })
       void Promise.resolve(this.d.settled?.(id)).catch(() => {})
       return
     }
     const cap = this.d.budget()
     if (cap - card.costUsd <= 0) {
-      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Builder começou') })
+      if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Dev começou') })
       this.ev(id, { t: 'fail', reason: `O orçamento desta fatia ($${cap}) acabou.` })
       void Promise.resolve(this.d.settled?.(id)).catch(() => {})
       return
@@ -226,7 +226,7 @@ ${prompt}` : prompt
     const began = now()
     let fails = 0 // failed checks; a quota error climbs the ladder at once
     let quota = false
-    let climbed = this.card(id)?.history.some((e) => e.from === 'scout' && /Sonnet/.test(e.note)) ?? false // a card that already climbed and came back starts on Sonnet
+    let climbed = this.card(id)?.history.some((e) => (e.from === 'scout' || e.from === 'builder') && /sobe para o Sonnet/.test(e.note)) ?? false // a card that already climbed and came back starts on Sonnet
     let timer: ReturnType<typeof setTimeout> | undefined
     const left = () => limit + run.waitedMs - (now() - began) // time spent waiting for the owner does not count
     const arm = () => {
@@ -247,8 +247,10 @@ ${prompt}` : prompt
       arm()
       const c0 = this.card(id)!
       const model = ladder(c0, this.task(c0.taskId), fails, quota || climbed)
-      if (model === 'sonnet' && !climbed && cheapCard(c0, this.task(c0.taskId))) { climbed = true; this.ev(id, { t: 'say', from: 'scout', to: 'all', text: 'Plantão: sobe para o Sonnet' }) } // the Mesa reads the model from the history
-      if (round === 0 && !quota && model === 'haiku' && cheapCard(c0, this.task(c0.taskId))) this.ev(id, { t: 'now', text: 'Plantão: começa no Haiku' })
+      const quick = this.task(c0.taskId)?.mode === 'quick' // no plantão by day: a quick room says dev
+      const pl = quick ? 'Dev' : 'Plantão'
+      if (model === 'sonnet' && !climbed && cheapCard(c0, this.task(c0.taskId))) { climbed = true; this.ev(id, { t: 'say', from: quick ? 'builder' : 'scout', to: 'all', text: `${pl}: sobe para o Sonnet` }) } // the Mesa reads the model from the history
+      if (round === 0 && !quota && model === 'haiku' && cheapCard(c0, this.task(c0.taskId))) this.ev(id, { t: 'now', text: `${pl}: começa no Haiku` })
       const verdict = await this.worker(id, run, { cwd: o.cwd, prompt, resume, sessionId, cap: o.cap, base: spent, model })
       clearTimeout(timer)
       if (run.timedOut) return this.ev(id, { t: 'fail', reason: TIMEOUT })
@@ -258,10 +260,10 @@ ${prompt}` : prompt
         // the cheap model hit a limit: the next rung takes the same card in a new process
         if (o.cap - (this.card(id)?.costUsd ?? 0) <= 0) return this.ev(id, { t: 'fail', reason: `O orçamento desta fatia ($${o.cap}) acabou.` }) // round-- skips the guard above
         quota = true; climbed = true; round--; if (round < 0 || resume) prompt = o.retryBase; resume = undefined; sessionId = randomUUID()
-        this.ev(id, { t: 'now', text: 'Plantão: limite no Haiku, sobe para o Sonnet' })
+        this.ev(id, { t: 'now', text: `${pl}: limite no Haiku, sobe para o Sonnet` })
         continue
       }
-      if (bad || !review || review.t !== 'review') return this.ev(id, bad ?? { t: 'fail', reason: 'O builder terminou sem resultado.' })
+      if (bad || !review || review.t !== 'review') return this.ev(id, bad ?? { t: 'fail', reason: 'O dev terminou sem resultado.' })
       const check = this.card(id)?.check
       let failed: CheckRun | null = null
       if (check && this.d.runCheck) {
@@ -368,9 +370,9 @@ ${checkFailPrompt(check!.command, failed.output)}`
           }
         }
       }
-      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Parado por você.' : why('O builder terminou sem resultado.') }]
+      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Parado por você.' : why('O dev terminou sem resultado.') }]
     } catch (e) {
-      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Parado por você.' : why(`O builder parou: ${errText(e)}`) }]
+      return verdict ?? [{ t: 'fail', reason: run.stopped ? 'Parado por você.' : why(`O dev parou: ${errText(e)}`) }]
     } finally {
       try { run.q?.close() } catch { /* gone */ }
       run.q = null

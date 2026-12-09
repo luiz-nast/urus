@@ -14,7 +14,7 @@ import { SessionsStore } from './store'
 export type Size = 'feature' | 'quick'
 const SIZES: { m: Size; name: string; line: string }[] = [
   { m: 'feature', name: 'Feature', line: 'Vira uma sala com branch própria. Até 3 perguntas, já respondidas.' },
-  { m: 'quick', name: 'Rápido', line: 'Sem pergunta e sem plano. Uma fatia só, direto pro builder.' },
+  { m: 'quick', name: 'Rápido', line: 'Sem pergunta e sem plano. Uma fatia só, direto pro dev.' },
 ]
 
 const SMALL = /\b(typos?|rename|spelling|wording|copy|labels?|comments?|colou?rs?|padding|margin|message|acento|t[ií]tulo|texto|cor)\b/i
@@ -61,7 +61,7 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
         <div class="in-sug" aria-live="polite"></div>
         <div class="en-note"><span id="in-av"></span><span id="in-live"></span></div>
         <div class="en-plan" id="in-plan" hidden><h3>O que vai acontecer</h3><ol><li><i>1</i>Uma fatia só<em id="in-prova"></em></li></ol>
-          <p class="en-sup"><b>Suposições</b> Nenhuma ainda: se o builder tiver alguma, ela aparece na sala e você corrige lá.</p>
+          <p class="en-sup"><b>Suposições</b> Nenhuma ainda: se o dev tiver alguma, ela aparece na sala e você corrige lá.</p>
           <div class="in-proof"><label for="in-proof">Comando de prova</label><input id="in-proof" class="sx-field mono" value="${esc(proofDefault())}" placeholder="npm test" spellcheck="false" autocomplete="off"></div></div>
         <p class="in-err" role="alert" hidden></p>
         <div class="en-acts">
@@ -89,11 +89,11 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
     go.className = `en-go${busy === 'go' ? ' load' : ''}`
     go.textContent = busy === 'go' ? 'Começando' : quick ? 'Começar' : 'Começar já'
     ask.hidden = quick
-    ask.textContent = busy === 'ask' ? 'Chamando o cérebro' : 'Me interroga'
+    ask.textContent = busy === 'ask' ? 'Chamando o chef' : 'Me interroga'
     for (const b of [go, ask]) b.setAttribute('aria-disabled', String(empty || !!busy))
     q('#in-why').innerHTML = empty
       ? 'Descreva o que você quer primeiro.'
-      : quick ? 'Era grande? <button type="button" class="en-lnk" data-use="feature">Mudar pra Feature</button>' : 'Começar já deixa o cérebro planejar com as respostas que ele marcaria. Ctrl Enter.'
+      : quick ? 'Era grande? <button type="button" class="en-lnk" data-use="feature">Mudar pra Feature</button>' : 'Começar já deixa o chef planejar com as respostas que ele marcaria. Ctrl Enter.'
     q('#in-plan').hidden = !quick
     const p = proof.value.trim()
     const snap = ctx.store.snap
@@ -101,7 +101,7 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
     q('#in-av').innerHTML = quick ? av('scout', 'working', 30, { label: false }) : av('brain', 'working', 30, { label: false })
     const live = q('#in-live')
     live.innerHTML = quick
-      ? `É pequeno: cabe numa frase. Não tem pergunta nem plano. Vai direto pro builder.${p ? '' : snap?.trusted === false ? ' O projeto ainda não é de confiança, então esta fatia fica sem check.' : ' Ainda não achei um comando de prova, então esta fatia fica sem check. Escreva um abaixo.'}`
+      ? `É pequeno: cabe numa frase. Não tem pergunta nem plano. Vai direto pro dev.${p ? '' : snap?.trusted === false ? ' O projeto ainda não é de confiança, então esta fatia fica sem check.' : ' Ainda não achei um comando de prova, então esta fatia fica sem check. Escreva um abaixo.'}`
       : 'Eu leio o código em silêncio e monto o plano em fatias, cada uma com a sua prova. A sala abre sozinha quando o plano chega; só um check novo espera o seu OK. Prefere ser consultado? Me interroga faz até 3 perguntas.'
     live.parentElement!.classList.toggle('warn', quick && !p)
   }
@@ -146,7 +146,7 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
     if (!r.ok) { if (on) { fail(`${r.msg} Seu texto foi mantido.`); paint() } return }
     const id = SessionsStore.taskIdOf(r.msg)
     const notStarted = id ? r.msg !== `${id} created.` : true // "T-5 created, but the brain did not start: ..."
-    ctx.toast({ text: notStarted ? r.msg : mode === 'quick' ? `${id} começou. O builder trabalha numa cópia só dele.` : mode === 'plan' ? `${id} criada. O cérebro lê o código e a sala abre sozinha quando o plano chegar.` : `${id} criada. O cérebro vai te fazer algumas perguntas.` })
+    ctx.toast({ text: notStarted ? r.msg : mode === 'quick' ? `${id} começou. O dev trabalha numa cópia só dele.` : mode === 'plan' ? `${id} criada. O chef lê o código e a sala abre sozinha quando o plano chegar.` : `${id} criada. O chef vai te fazer algumas perguntas.` })
     close(false)
     draft = { text: '', size } // after close(), which keeps what was typed
     if (id) ctx.go({ task: id })

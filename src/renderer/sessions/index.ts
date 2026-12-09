@@ -46,7 +46,7 @@ const HINTS: Record<Tab, [string, string][]> = {
   ask: [['i', 'escrever'], ['t', 'virar sala'], ['n', 'nova feature'], ['g t', 'escritório']],
 }
 const FIRST_HINTS: [string, string][] = [['n', 'nova feature']]
-const ROOM_HINTS: [string, string][] = [['t', 'tentar de novo'], ['y', 'deixar uma vez'], ['p', 'o outro problema'], ['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3 4', 'uma mesa'], ['Esc', 'voltar ao andar']]
+const ROOM_HINTS: [string, string][] = [['t', 'tentar de novo'], ['y', 'deixar uma vez'], ['p', 'o outro problema'], ['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3', 'uma mesa'], ['Esc', 'voltar ao andar']]
 const ROOM_ON: Record<string, string> = { t: '[data-act=retry],[data-do=replan],[data-do=resume]', y: '[data-ans]', p: '.rm-more:not([hidden])' } // the keys of a problem card show only while the card offers them
 const ASK_HINTS: [string, string][] = [['1 2 3', 'escolher a resposta'], ['o', 'outra coisa'], ['Enter', 'responder'], ['Esc', 'voltar ao andar']]
 const PLAN_HINTS: [string, string][] = [['a', 'aprovar e abrir a sala'], ['m', 'mudar o plano'], ['Esc', 'voltar ao andar']]
@@ -248,7 +248,7 @@ export class SessionsView {
     const slot = document.getElementById('st-slot')
     if (!slot || this.root.offsetParent === null) return
     const d = this.store.desks().find((x) => x.state === 'working') ?? this.store.desks().find((x) => x.state === 'waiting')
-    const hints = this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS.filter(([k]) => (!ROOM_ON[k] || this.root.querySelector(ROOM_ON[k])) && !(k === '1 2 3 4' && this.root.querySelector(ROOM_ON.p))).map<[string, string]>(([k, t]) => [k, k === 't' && this.root.querySelector('[data-do=resume]') ? 'retomar' : t]) : this.key.startsWith('review:') ? REVIEW_HINTS : this.key.startsWith('pedido:') ? (this.root.querySelector('[data-do=approve]') ? PLAN_HINTS : ASK_HINTS) : this.key.startsWith('lapidar:') ? LAPIDAR_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
+    const hints = this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS.filter(([k]) => (!ROOM_ON[k] || this.root.querySelector(ROOM_ON[k])) && !(k === '1 2 3' &&this.root.querySelector(ROOM_ON.p))).map<[string, string]>(([k, t]) => [k, k === 't' && this.root.querySelector('[data-do=resume]') ? 'retomar' : t]) : this.key.startsWith('review:') ? REVIEW_HINTS : this.key.startsWith('pedido:') ? (this.root.querySelector('[data-do=approve]') ? PLAN_HINTS : ASK_HINTS) : this.key.startsWith('lapidar:') ? LAPIDAR_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
     const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>O estúdio está quieto</span>'
     slot.innerHTML = `<span class="sx-slot" id="sx-slot-host">${state}${hints.map(([k, t]) => `<span class="hint">${kbdHTML(...k.split(' '))}${esc(t)}</span>`).join('')}</span>`
     tickTimers(slot)

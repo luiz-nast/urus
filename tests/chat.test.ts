@@ -135,11 +135,11 @@ test('stopOf: running or no failure after the last word is not a stop; login and
   expect(stopOf(run([{ t: 'user', text: 'a' }]))).toBeNull()
   expect(stopOf(run([{ t: 'user', text: 'a' }, { t: 'running', on: true }, assistant([{ type: 'text', text: 'x' }])]))).toBeNull() // still replying
   expect(stopOf(run([{ t: 'user', text: 'a' }, assistant([{ type: 'text', text: 'Not logged in' }], { error: 'authentication_failed' }), result({ is_error: true })]))).toMatchObject({ why: 'login' })
-  expect(stopOf(run([{ t: 'user', text: 'a' }, result({ subtype: 'error_during_execution', is_error: true })]))?.text).toBe('O cérebro parou: Parou por um erro.')
+  expect(stopOf(run([{ t: 'user', text: 'a' }, result({ subtype: 'error_during_execution', is_error: true })]))?.text).toBe('O chef parou: Parou por um erro.')
   // a brain that only talked about login or rate limits stopped for no such cause
   const talked = (text: string) => stopOf(run([{ t: 'user', text: 'a' }, assistant([{ type: 'text', text }]), result({})]))
   expect(talked('Você prefere o login com Google via OAuth ou NextAuth?')).toMatchObject({ why: 'other' })
   expect(talked('Add rate limits to the public API: bateu no limite do plano?')).toMatchObject({ why: 'other' })
   // an old failure before the owner's retry is not today's stop
-  expect(stopOf(run([{ t: 'user', text: 'a' }, result({ subtype: 'error_during_execution', is_error: true }), { t: 'user', text: 'de novo' }, result({})]))?.text).toBe('O cérebro parou sem escrever o plano.')
+  expect(stopOf(run([{ t: 'user', text: 'a' }, result({ subtype: 'error_during_execution', is_error: true }), { t: 'user', text: 'de novo' }, result({})]))?.text).toBe('O chef parou sem escrever o plano.')
 })

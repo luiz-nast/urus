@@ -44,7 +44,7 @@ export function roomHTML(r: RoomView, shotSrc = '', missed = false, ui: RoomUi =
   const n = r.seats.length
   const done = r.pips.filter((p) => p === 'ok').length
   const pg = r.pips.map((p) => `<i data-s="${p}" role="img" title="${WORD[p]}" aria-label="${WORD[p]}">${PIP[p][0]}</i>`).join('')
-  const lines = r.lines.length ? r.lines.map((l) => `<div class="l">${tk(l.st)}<span>${esc(l.text)}</span><em>${WORD[l.st]}</em></div>`).join('') : `<div class="l">${tk('todo')}<span>${r.retry ? 'O cérebro parou antes de escrever as linhas.' : 'O cérebro ainda escreve as linhas.'}</span><em>${WORD.todo}</em></div>`
+  const lines = r.lines.length ? r.lines.map((l) => `<div class="l">${tk(l.st)}<span>${esc(l.text)}</span><em>${WORD[l.st]}</em></div>`).join('') : `<div class="l">${tk('todo')}<span>${r.retry ? 'O chef parou antes de escrever as linhas.' : 'O chef ainda escreve as linhas.'}</span><em>${WORD.todo}</em></div>`
   const b = r.balloon
   const bi = b ? r.seats.findIndex((s) => s.agent === b.from) : -1
   const bj = b ? r.seats.findIndex((s) => s.agent === b.to) : -1

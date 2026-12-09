@@ -6,6 +6,7 @@ import type { BoardAct, BoardSnap, Card, Task } from '../../shared/board'
 import type { AskDecision, ClaudeSettingsDto, SessionRow, SessionSnap } from '../../shared/claude'
 import type { MoldDto } from '../../shared/molds'
 import { emptyChat, stopOf } from '../../shared/chat'
+import { chefDev } from '../../shared/ptbr'
 import { buildDesks, type Desk, type TaskView } from '../../shared/sessions'
 import { showToast } from '../kit'
 
@@ -119,8 +120,8 @@ export class SessionsStore {
     let r: ActResult
     try {
       const x = await this.api.boardAct(this.slug, a)
-      r = x.kind === 'ok' ? { ok: true, msg: x.value } : { ok: false, msg: x.message }
-    } catch (e) { r = { ok: false, msg: errText(e) } }
+      r = x.kind === 'ok' ? { ok: true, msg: x.value } : { ok: false, msg: chefDev(x.message) }
+    } catch (e) { r = { ok: false, msg: chefDev(errText(e)) } }
     if (!o.quiet || !r.ok) showToast({ text: r.msg, undo: o.undo, undoText: 'Desfazer', ms: r.ok ? undefined : 7000 })
     this.say(r.msg)
     return r
@@ -145,13 +146,13 @@ export class SessionsStore {
   async send(id: string, text: string): Promise<ActResult> {
     const r = await this.api.claudeSend(this.slug, id, text)
     if (r.kind !== 'ok') this.say(r.message)
-    return r.kind === 'ok' ? { ok: true, msg: '' } : { ok: false, msg: r.message }
+    return r.kind === 'ok' ? { ok: true, msg: '' } : { ok: false, msg: chefDev(r.message) }
   }
   /** The brain of a room that stopped without a plan tries again. */
   retryPlan(taskId: string): Promise<ActResult> {
     const sid = this.task(taskId)?.sessionId
     if (sid && this.threads.get(sid)?.state.running) return Promise.resolve({ ok: true, msg: "" }) // already planning: a second press must not queue a second REPLAN
-    return sid ? this.send(sid, REPLAN) : Promise.resolve({ ok: false, msg: 'Essa sala não tem cérebro.' })
+    return sid ? this.send(sid, REPLAN) : Promise.resolve({ ok: false, msg: 'Essa sala não tem chef.' })
   }
   private limited(): { name: string; until: number } | null {
     for (const s of this.threads.values()) { const x = stopOf(s.state); if (x?.why === 'limit' && x.resetsAt > Date.now()) return { name: s.state.limit, until: x.resetsAt } }

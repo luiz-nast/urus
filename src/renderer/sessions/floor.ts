@@ -18,7 +18,7 @@ const lineOf = (d: Desk, last: string): string => d.line || (d.agent === 'scout'
 export function deskTile(d: Desk, o: { last?: string; now?: number; keyed?: boolean } = {}): string {
   const line = lineOf(d, o.last ?? '')
   const wait = d.state === 'waiting'
-  const board = d.board.length ? `<div class="wbs" aria-label="O quadro do cérebro"><b>O quadro do cérebro</b>${d.board.map((b) => `<span data-k="${b.kind}">${esc(b.text)}</span>`).join('')}</div>` : ''
+  const board = d.board.length ? `<div class="wbs" aria-label="O quadro do chef"><b>O quadro do chef</b>${d.board.map((b) => `<span data-k="${b.kind}">${esc(b.text)}</span>`).join('')}</div>` : ''
   const stks = d.stickies.length ? `<div class="stks" aria-label="Fatias">${d.stickies.map((s) => `<i class="${s === 'done' ? 'd' : s === 'cur' ? 'c' : ''}"></i>`).join('')}</div>` : ''
   const tm = d.since ? `<span class="tm"><span data-since="${d.since}">${mmss((o.now ?? Date.now()) - d.since)}</span></span>` : ''
   return `<div class="fl-bk" data-a="${d.agent}" data-s="${d.state}" data-desk="${esc(d.key)}" data-task="${esc(d.taskId)}" tabindex="-1" role="button" aria-label="${esc(aria(d, line))}">

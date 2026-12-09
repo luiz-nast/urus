@@ -25,7 +25,7 @@ export function mesaHTML(m: MesaView, extra: string[] = []): string {
   const you = m.state === 'waiting'
   return `<div class="rm-crumb"><button type="button" class="rm-back" data-do="back" data-fk="ms-back" aria-label="Voltar à Sala"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1L3 6l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Sala</button><h1>${esc(m.name)}</h1><span class="rm-sub">em ${esc(m.title)}</span><code>${esc(m.branch)}</code></div>
   <div class="ms-grid"><div class="ms-stage" data-you="${you ? 1 : 0}">
-    <div class="ms-wall" aria-hidden="true"><div class="ms-wb"><h2>Pronto quando</h2><div class="l">${tk(m.req?.st ?? 'todo')}<span>${esc(m.req?.text ?? 'O cérebro ainda escreve as linhas.')}</span></div></div></div>
+    <div class="ms-wall" aria-hidden="true"><div class="ms-wb"><h2>Pronto quando</h2><div class="l">${tk(m.req?.st ?? 'todo')}<span>${esc(m.req?.text ?? 'O chef ainda escreve as linhas.')}</span></div></div></div>
     <p class="ms-say"><span class="sr-only">${esc(m.name)} diz: </span>${esc(m.say)}</p>
     <div class="an-seat" data-a="${m.agent}" data-s="${m.state}"><div class="an-dk">${av(m.agent, m.state, 190, { label: false })}<span class="top"></span><span class="lap"></span><span class="leg l"></span><span class="leg r"></span></div><div class="an-nm"><b>${esc(m.name)}</b><span>${esc(m.line)}</span></div></div>
     <div class="ms-mu"><h2>Mural, última mensagem</h2>${m.last ? msgLine(m.last) : '<p class="ms-none">Ninguém falou com esta mesa ainda.</p>'}<p class="ho"><b>Entrega pra:</b> ${esc(m.to)}</p></div></div>

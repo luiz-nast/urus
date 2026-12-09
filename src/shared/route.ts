@@ -4,6 +4,7 @@ import type { AskDto, BoardSnap } from './board'
 import { oneLine, type Who } from './andar'
 import { buildPedido } from './pedido'
 import { isReviewRoom } from './pronto'
+import { askPt } from './ptbr'
 import { polishing, checkFailed, TIMEOUT, type NeedKind } from './tasks'
 
 export type Route = 'room' | 'pedido' | 'review' | 'lapidar' | 'mesa'
@@ -30,21 +31,12 @@ export interface Problem {
   title: string; now: string; next: string // the heading, "Agora:" and "E agora?"
 }
 
+export { askPt }
 const NEED_KINDS: NeedKind[] = ['failure', 'timeout', 'stopped', 'conflict', 'finding', 'permission']
 const NO_COMMIT_OLD = /nenhum commit|no git commit yet/i
 const NESTED = /dentro de outro reposit/i
 const plain = (s: string): string => s.replace(/(?:[A-Za-z]:[\\/]|\/)(?:[^\s\\/:"'<>|]+[\\/])+([^\s\\/:"'<>|]+)/g, '$1')
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
-
-/** The line of a permission ask, in pt-BR: the SDK writes it in English. */
-export function askPt(title: string, tool = ''): string {
-  const t = title.trim()
-  if (/^quer /i.test(t)) return t
-  const m = /^(?:claude\s+)?wants to (run|use|edit|write|create|read|delete|fetch|search)\s*(.*)$/i.exec(t)
-  const verb: Record<string, string> = { run: 'rodar', use: 'usar', edit: 'editar', write: 'escrever', create: 'criar', read: 'ler', delete: 'apagar', fetch: 'buscar', search: 'procurar' }
-  if (m) { const rest = m[2].replace(/^an? /i, '').replace(/^command$/i, 'um comando').trim(); return `Quer ${verb[m[1].toLowerCase()]}${rest ? ' ' + rest : ''}` }
-  return tool ? `Quer usar ${tool}` : t || 'Pede uma licença'
-}
 
 /** The problems of one room, the most urgent first (the board already ranks them); the slice the owner picked goes first. */
 export function problemsOf(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'asks'>, id: string, step = ''): Problem[] {

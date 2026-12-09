@@ -129,9 +129,9 @@ export const writeCardBudget = (dir: string, usd: number | null): void => patchP
 export const readParallel = (dir: string): number => clampParallel((read(projectJson(dir)) as { parallelTasks?: unknown }).parallelTasks)
 export const writeParallel = (dir: string, n: number): void => patchProject(dir, (j) => { if (clampParallel(n) === 1) delete j.parallelTasks; else j.parallelTasks = clampParallel(n) })
 
-// project.json "reviewer" (off | risky | always, default off) and "autonomy" (ask | edits, default ask); anything else on disk reads as the default
-export const readReviewer = (dir: string): ReviewPolicy => REVIEW_POLICIES.find((p) => p === (read(projectJson(dir)) as { reviewer?: unknown }).reviewer) ?? 'off'
-export const writeReviewer = (dir: string, v: ReviewPolicy): void => patchProject(dir, (j) => { if (v === 'off') delete j.reviewer; else j.reviewer = v })
+// project.json "reviewer" (off | risky | always, default risky: a project that saved off before reads risky until it picks off again) and "autonomy" (ask | edits, default ask); anything else on disk reads as the default
+export const readReviewer = (dir: string): ReviewPolicy => REVIEW_POLICIES.find((p) => p === (read(projectJson(dir)) as { reviewer?: unknown }).reviewer) ?? 'risky'
+export const writeReviewer = (dir: string, v: ReviewPolicy): void => patchProject(dir, (j) => { if (v === 'risky') delete j.reviewer; else j.reviewer = v })
 export const readAutonomy = (dir: string): Autonomy => AUTONOMY.find((p) => p === (read(projectJson(dir)) as { autonomy?: unknown }).autonomy) ?? 'ask'
 export const writeAutonomy = (dir: string, v: Autonomy): void => patchProject(dir, (j) => { if (v === 'ask') delete j.autonomy; else j.autonomy = v })
 

@@ -307,7 +307,7 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     if (t.state === 'shaping' && t.ask) out.push({ kind: 'question', taskId: t.id, cardId: '', askId: '', title: `${t.title}: ${t.ask.text}`, detail: t.ask.text, at: t.updated })
     const props = b.cards.filter((c) => c.taskId === t.id && c.proposed && c.status === 'inbox')
     if (props.length) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plano de ${props.length} ${props.length === 1 ? 'fatia' : 'fatias'} para aprovar`, detail: t.summary, at: Math.min(...props.map((c) => c.created)) })
-    else if (t.state === 'shaping' && !t.ask && stops[t.id]) out.push({ kind: 'stopped', taskId: t.id, cardId: '', askId: '', title: `${t.title}: o cérebro parou sem plano`, detail: stops[t.id], at: t.updated })
+    else if (t.state === 'shaping' && !t.ask && stops[t.id]) out.push({ kind: 'stopped', taskId: t.id, cardId: '', askId: '', title: `${t.title}: o chef parou sem plano`, detail: stops[t.id], at: t.updated })
     else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && !b.cards.some((c) => c.taskId === t.id && c.status === 'review')) out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: aceitar e mesclar`, detail: t.summary, at: t.updated })
   }
   for (const c of b.cards) {
@@ -319,7 +319,7 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
       const grave = c.findings.filter(isGrave)
       const kind: NeedKind = checkFailed(c) ? 'failure' : grave.length ? 'finding' : 'review'
       if (kind === 'review' && t && polishing(t)) continue // Lapidar goes round: the owner sees only the end
-      out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check falhou' : kind === 'finding' ? 'o revisor achou um problema grave' : 'pronta para revisar'}`, detail: kind === 'failure' ? c.check!.output : kind === 'finding' ? grave.map((f) => f.summary).join('\n') : c.summary, at: c.updated })
+      out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check falhou' : kind === 'finding' ? 'a leitura achou um problema grave' : 'pronta para revisar'}`, detail: kind === 'failure' ? c.check!.output : kind === 'finding' ? grave.map((f) => f.summary).join('\n') : c.summary, at: c.updated })
     }
   }
   for (const m of b.molds) out.push({ kind: 'mold', taskId: '', cardId: '', askId: '', title: `Novo agente "${m.name}" espera aprovação`, detail: m.description, at: m.at })

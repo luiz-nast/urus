@@ -9,7 +9,7 @@ const cell = (inner: string): string => `<div class="kd-cell">${inner}</div>`
 
 export function showKit(): void {
   const cast = `<div class="kd-cast">${STATES.map((s) => `<span>${s}</span>`).join('')}${AGENTS.map((a) => STATES.map((s) => av(a, s, 38)).join('')).join('')}</div>`
-  const desk = `<div class="kd-desk">${av('builder', 'working', 44)}<div><b>builder</b> <span class="k-hint">2:14</span> ${costPill(0.31)} <span class="k-chip mono">C-3</span><div class="k-hint">Editing src/auth/session.ts</div></div></div>`
+  const desk = `<div class="kd-desk">${av('builder', 'working', 44)}<div><b>dev</b> <span class="k-hint">2:14</span> ${costPill(0.31)} <span class="k-chip mono">C-3</span><div class="k-hint">Editing src/auth/session.ts</div></div></div>`
   const body = `<div class="kd-grid">
     ${sec('Avatar: four characters, seven states', cast + '<p class="k-hint" style="margin:0">Ring, lamp, face, motion and a label carry every state. Only two faces move at once.</p>', 8)}
     ${sec('Buttons, kbd chips', cell('<button class="k-btn pri">' + icon('check', 16) + 'Accept</button><button class="k-btn">Send back</button><button class="k-btn ghost">Not now</button><button class="k-btn ow">Add agent</button>') + cell('<button class="k-btn sm">Small</button><button class="k-btn sm warn">' + icon('stop', 14) + 'Stop</button>' + kbdHTML('Ctrl', 'K') + kbdHTML('Alt', 'H') + kbdHTML('y')) + '<p class="k-hint" style="margin:0">One gradient button per view. The next ask is an apricot outline, the rest are quiet.</p>')}

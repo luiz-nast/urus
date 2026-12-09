@@ -59,27 +59,43 @@ test('policy off never runs it; risky runs only for a big diff', async () => {
   const off = make(finding, { policy: () => 'off' })
   expect(await off.h.review('C-1')).toBe(false)
   expect(off.calls).toHaveLength(0)
+  const proved = { command: 'npm test', output: '', ok: true, at: 1 }
   const small = make(finding, { policy: () => 'risky' })
+  small.svc.mutate((b) => { b.cards[0].check = proved })
   expect(await small.h.review('C-1')).toBe(false)
   const big = make(finding, { policy: () => 'risky' })
-  big.svc.mutate((b) => { b.cards[0].diff = ' 9 files changed, 10 insertions(+)' })
+  big.svc.mutate((b) => { b.cards[0].check = proved; b.cards[0].diff = ' 9 files changed, 10 insertions(+)' })
   expect(await big.h.review('C-1')).toBe(true)
 })
 
-test('a Feature always gets its reviewer: Sonnet, Opus for a big diff, even with the policy off', async () => {
-  const small = make(finding, { policy: () => 'off', reviewerModel: () => 'haiku' }, 'plan')
-  expect(await small.h.review('C-1')).toBe(true)
-  expect(small.calls[0].options.model).toBe('sonnet')
+test('a Feature is no longer read by default: the check is the proof; a step with no check is read, and readDiff forces a reading', async () => {
+  const proved = { command: 'npm test', output: '', ok: true, at: 1 }
+  const withCheck = make(finding, { policy: () => 'risky' }, 'plan')
+  withCheck.svc.mutate((b) => { b.cards[0].check = proved })
+  expect(await withCheck.h.review('C-1')).toBe(false)
+  const noCheck = make(finding, { policy: () => 'risky' }, 'plan') // no check ran: nothing proves it, so it is read
+  expect(await noCheck.h.review('C-1')).toBe(true)
+  expect(noCheck.calls[0].options.model).toBe('sonnet')
+  const unrun = make(finding, { policy: () => 'risky' }, 'plan') // a check that never ran proves nothing either
+  unrun.svc.mutate((b) => { b.cards[0].check = { ...proved, ok: null } as never })
+  expect(await unrun.h.review('C-1')).toBe(true)
+  const red = make(finding, { policy: () => 'risky' }, 'plan') // a red check already put a need on the slice: no paid reading on top
+  red.svc.mutate((b) => { b.cards[0].check = { ...proved, ok: false } })
+  expect(await red.h.review('C-1')).toBe(false)
+  const asked = make(finding, { policy: () => 'off' }, 'plan')
+  asked.svc.mutate((b) => { b.cards[0].check = proved })
+  expect(await asked.h.review('C-1')).toBe(false)
+  expect(await asked.h.review('C-1', true)).toBe(true) // readDiff: the owner asks, whatever the policy
   const big = make(finding, { policy: () => 'off' }, 'plan')
   big.svc.mutate((b) => { b.cards[0].diff = ' 9 files changed, 10 insertions(+)' })
-  await big.h.review('C-1')
+  await big.h.review('C-1', true)
   expect(big.calls[0].options.model).toBe('opus')
 })
 
 test('a failing reviewer leaves a note and never throws', async () => {
   const { h, svc } = make(new Error('rate limited'))
   expect(await h.review('C-1')).toBe(false)
-  expect(svc.board.cards[0].notes.at(-1)).toContain('O revisor não rodou: rate limited')
+  expect(svc.board.cards[0].notes.at(-1)).toContain('A leitura não rodou: rate limited')
   expect(svc.board.cards[0].status).toBe('review')
 })
 
@@ -166,4 +182,10 @@ test('a lens gets the photos of the slice as absolute paths, and not a photo old
   svc.event('C-1', { t: 'shots', shots: { before: 'a.png', after: 'old.png', at: 1 } })
   await h.lensReview('C-1')
   expect(calls[1].prompt).not.toContain('old.png')
+})
+
+test('the lenses never run by themselves: nothing but the Lapidar and the owner asks them', async () => {
+  const { readFileSync } = await import('node:fs')
+  const wired = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8')
+  expect(wired).not.toMatch(/\.lensReview\(/) // the runner's shots hook used to chain it after every slice
 })

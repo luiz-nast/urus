@@ -2,12 +2,12 @@
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/andar.ts).
 import { ASK_CAP, cheapCard, type BoardSnap, type Task } from './board'
 import { isNight, labelOf, midnight, needVerb, type Room, type TaskView, type Verb } from './sessions'
+import { chefDev } from './ptbr'
 import type { NeedItem, NeedKind } from './tasks'
 
 export type Pip = 'ok' | 'run' | 'todo' | 'bad' // bad: the slice failed, timed out or has a red check
 export type Who = 'brain' | 'builder' | 'reviewer' | 'scout' // scout: the one desk of the plantão room
 export const lensName = (l: string): string => `lente ${l === 'luiz' ? 'Luiz' : l}`
-export const SEATS_MAX = 4 // desks of a room: the team, then the lenses that fit
 export interface Seat { agent: string; name: string; line: string; state: 'idle' | 'working' | 'waiting' | 'done'; lens?: boolean } // agent: a Who, or the mold name of a lens
 export interface AndarRoom {
   id: string; title: string; branch: string
@@ -25,8 +25,8 @@ type Src = Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'needs' | 'reviewing'>
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 export const oneLine = (s: string): string => s.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? ''
-export const NAME: Record<Who, string> = { brain: 'cérebro', builder: 'builder', reviewer: 'revisor', scout: 'plantão' }
-const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'reviewer', finding: 'reviewer', conflict: 'reviewer', failure: 'builder', timeout: 'builder', stopped: 'brain', permission: 'builder' }
+export const NAME: Record<Who, string> = { brain: 'chef', builder: 'dev', reviewer: 'leitura', scout: 'plantão' }
+const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'builder', finding: 'builder', conflict: 'builder', failure: 'builder', timeout: 'builder', stopped: 'brain', permission: 'builder' }
 
 export function pipsOf(v: TaskView): Pip[] {
   const bad = new Set(v.needs.filter((n) => n.kind === 'failure' || n.kind === 'timeout').map((n) => n.cardId))
@@ -44,21 +44,18 @@ function needLine(n: NeedItem, t: Task | undefined, v: TaskView | undefined): st
     case 'question': return `Pergunta ${t?.ask?.n ?? t?.asked ?? 1} de ${ASK_CAP}: ${oneLine(t?.ask?.text || n.title)}`
     case 'plan': return 'O plano está pronto. Falta o seu OK.'
     case 'review': return v?.verdict && (v.verdict.open || v.verdict.failed) ? `Pronto pra ver, com ${plural(v.verdict.open + v.verdict.failed, 'ponto', 'pontos')} pra olhar.` : 'Pronto pra ver, sem achado grave.'
-    case 'finding': return 'O revisor achou um problema grave. Resolva antes de aceitar.'
+    case 'finding': return 'A leitura achou um problema grave. Resolva antes de aceitar.'
     case 'conflict': return 'A junção parou num conflito. Nada se perdeu.'
     case 'failure': return 'O check falhou nas tentativas.'
     case 'timeout': return 'Passou de 20 min sem check verde. Nada se perdeu.'
-    case 'stopped': return n.detail || 'O cérebro parou sem plano.'
+    case 'stopped': return n.detail || 'O chef parou sem plano.'
     case 'permission': return 'Pede licença pra rodar um comando.'
     case 'mold': return 'Um agente novo espera o seu OK.'
     default: return 'Uma conversa espera a sua resposta.'
   }
 }
 
-/** Who sent a recado from a slice of this task: the lenses that really looked. */
-export const spoke = (cards: Src['cards'], taskId: string): string[] => cards.filter((c) => c.taskId === taskId).flatMap((c) => c.history.flatMap((h) => (h.from ? [h.from] : [])))
-
-export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, said: string[] = [], night = false): Seat[] {
+export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, night = false): Seat[] {
   const need = v.needs[0]
   if (night) { // the plantão: one cheap desk (the scout's face) does it all, no brain; the reviewer sits only while a review runs
     const waiting = v.needs.length > 0
@@ -73,37 +70,27 @@ export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, said
       : { agent: 'brain', name: NAME.brain, state: 'working', line: 'planejando' }
     return [brain, { agent: 'builder', name: NAME.builder, state: 'idle', line: 'espera o plano' }]
   }
-  const builder: Seat = v.needs.some((n) => n.kind === 'permission' || n.kind === 'failure' || n.kind === 'timeout') // the dev that is stuck keeps the "!"
+  const builder: Seat = v.needs.some((n) => n.kind === 'permission' || n.kind === 'failure' || n.kind === 'timeout' || n.kind === 'finding' || n.kind === 'conflict') // the dev that is stuck keeps the "!"
     ? { agent: 'builder', name: NAME.builder, state: 'waiting', line: 'espera você' }
     : v.running ? { agent: 'builder', name: NAME.builder, state: 'working', line: 'digitando' }
     : v.stage === 'review' || v.stage === 'done' ? { agent: 'builder', name: NAME.builder, state: 'done', line: plural(ok, 'fatia feita', 'fatias feitas') }
     : { agent: 'builder', name: NAME.builder, state: 'idle', line: v.stage === 'ready' ? 'espera uma mesa' : 'espera a vez' }
-  const bad = v.verdict ? v.verdict.open + v.verdict.failed : 0
-  const reviewer: Seat = v.needs.some((n) => n.kind === 'finding' || n.kind === 'conflict') ? { agent: 'reviewer', name: NAME.reviewer, state: 'waiting', line: 'espera você' }
-    : reviewing ? { agent: 'reviewer', name: NAME.reviewer, state: 'working', line: 'lendo a diff' }
-    : v.stage === 'review' ? { agent: 'reviewer', name: NAME.reviewer, state: 'done', line: bad ? plural(bad, 'ponto', 'pontos') : 'sem achado' }
-    : { agent: 'reviewer', name: NAME.reviewer, state: 'idle', line: 'espera a fatia' }
-  const seen = v.stage === 'review' || v.stage === 'done'
-  const lenses = t.lenses.map<Seat>((l) => { // done only when the lens really spoke: a mold that is gone or off never runs
-    const did = said.includes(l)
-    return { agent: l, name: lensName(l), lens: true, state: did && seen ? 'done' : reviewing ? 'working' : 'idle', line: did && seen ? 'olhou' : reviewing ? 'olhando a fatia' : v.stage === 'done' ? 'não olhou' : 'espera a tela' }
-  })
-  const team: Seat[] = t.mode === 'quick' ? [builder] : [{ agent: 'brain', name: NAME.brain, state: 'done', line: 'planejou' }, builder]
-  return [...team, ...lenses.slice(0, SEATS_MAX - team.length - 1), reviewer] // the lenses sit between the builder and the reviewer, as in the design; the team always keeps its seats
+  const team: Seat[] = t.mode === 'quick' ? [{ ...builder, name: `${NAME.builder} · faço já` }] : [{ agent: 'brain', name: NAME.brain, state: 'done', line: 'planejou' }, builder]
+  return reviewing ? [...team, { agent: 'reviewer', name: NAME.reviewer, state: 'working', line: 'lendo a diff' }] : team // the reading desk sits only while a reading runs; no lens desks
 }
 
 export function nowOf(t: Task, v: TaskView): string {
   const n = v.needs[0]
   if (n) {
-    if (n.kind === 'question') return `O cérebro pergunta: ${oneLine(t.ask?.text || n.title)}`
+    if (n.kind === 'question') return `O chef pergunta: ${oneLine(t.ask?.text || n.title)}`
     if (n.kind === 'review') return v.verdict && (v.verdict.open || v.verdict.failed) ? 'A revisão achou pontos. Falta o seu olhar.' : 'Sem achado grave. Falta o seu olhar.'
     return needLine(n, t, v)
   }
-  if (v.stage === 'shaping') return 'O cérebro lê o código e monta o plano.'
+  if (v.stage === 'shaping') return 'O chef lê o código e monta o plano.'
   if (v.stage === 'ready') return 'Espera uma mesa livre.'
   if (!v.running) return 'Entre uma fatia e outra.'
   if (!v.now || /^(?:Rodando o check|Running check)/.test(v.now)) return `Rodando o check.${t.mode === 'quick' ? ' Sem pergunta, sem plano.' : ''}`
-  return oneLine(v.now)
+  return chefDev(oneLine(v.now))
 }
 
 /** "Na fila da noite": the cheap slices of other rooms that wait for a desk. Only approved ('ready') ones, never of a parked or finished task. */
@@ -124,7 +111,7 @@ export function buildAndar(s: Src, now = Date.now()): Andar {
     const night = v.room === 'working' && isNight(s.cards, t)
     rooms.push({
       id: t.id, title: t.title, branch: t.branch || `urus/${t.id}`, room: v.room, label: labelOf(t, v.room, night),
-      seats: seatsOf(t, v, pips, s.reviewing.includes(t.id), spoke(s.cards, t.id), night), pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready',
+      seats: seatsOf(t, v, pips, s.reviewing.includes(t.id), night), pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready',
       queue: [],
     })
   }

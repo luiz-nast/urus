@@ -102,9 +102,10 @@ test('a learned line that fetches, runs or overrides is not offered', () => {
   expect(cleanLearnLine('Run npm test before saying done')).toBe('Run npm test before saying done')
 })
 
-test('a Feature is always reviewed; only a high, undismissed finding is grave and becomes the Resolver need', () => {
-  expect(reviewDue('off', { files: 1, lines: 1 }, true)).toBe(true)
-  expect(reviewDue('off', { files: 1, lines: 1 })).toBe(false)
+test('the check is the proof: a reading comes for risk, no check, or policy always; only a high, undismissed finding is grave and becomes the Resolver need', () => {
+  expect(reviewDue('risky', { files: 1, lines: 1 }, true)).toBe(true) // no check ran
+  expect(reviewDue('risky', { files: 1, lines: 1 })).toBe(false)
+  expect(reviewDue('off', { files: 99, lines: 999 }, true)).toBe(false)
   const b = emptyBoard()
   const c = addCard(b, { title: 'P', goal: 'g' }, 'human')
   approve(b, [c.id])

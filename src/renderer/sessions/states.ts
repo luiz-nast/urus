@@ -69,12 +69,12 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
     return `<div class="an"><div class="an-floor" data-first role="group" aria-label="O andar">
       <div class="an-room fr-room" aria-label="Sala vazia. Agora: nenhuma sala ainda.">
         <div class="an-wall"><div class="an-plq"><span class="an-door" aria-hidden="true"></span><b>Primeira sala</b><span class="an-pill" data-k="empty">vazia</span></div></div>
-        <div class="an-flr"><div class="an-seats"><div class="an-seat"><div class="an-dk"><span class="top"></span><span class="lap"></span><span class="leg l"></span><span class="leg r"></span></div><div class="an-nm"><b>Cérebro</b><span>mesa livre</span></div></div></div>
+        <div class="an-flr"><div class="an-seats"><div class="an-seat"><div class="an-dk"><span class="top"></span><span class="lap"></span><span class="leg l"></span><span class="leg r"></span></div><div class="an-nm"><b>Chef</b><span>mesa livre</span></div></div></div>
           <div class="an-foot"><div class="an-prg"><span class="an-pg">${pips}</span><span>Pronto quando: você disser o que quer</span></div><p class="an-now"><b>Agora:</b> nenhuma sala ainda.</p></div></div>
       </div>
       <aside class="an-panel fr-panel" aria-labelledby="fr-h"><h2 id="fr-h">Seu andar está vazio</h2>
         <ul class="sx-setup" aria-label="Preparação">${rows}</ul>
-        <p class="an-eg"><b>E agora?</b> Descreva a feature que você quer. O cérebro faz até 3 perguntas, já com as respostas que ele marcaria, e o Começar abre a sala sozinho. Nada chega aos seus arquivos até você aceitar.</p>
+        <p class="an-eg"><b>E agora?</b> Descreva a feature que você quer. O chef faz até 3 perguntas, já com as respostas que ele marcaria, e o Começar abre a sala sozinho. Nada chega aos seus arquivos até você aceitar.</p>
         <div class="fr-go"><button type="button" class="an-btn${commits ? ' pr' : ''}" data-act="first" data-fk="fr-first">${ic('plus', 16)} Nova feature ${kbd('n')}</button></div>
       </aside></div></div>`
   }
@@ -332,7 +332,7 @@ export function confirmDiscard(ctx: Ctx, task: string): void {
 /** The notice on a step that restarted fresh after its second send back; '' when it did not. */
 export function restartNotice(step: StepView): string {
   return step.restarted
-    ? `<p class="sx-restart" role="note">${ic('loop', 16)}<span>Recomeçou do zero. Depois da segunda devolução, o builder retomou esta fatia com um brief reescrito que traz os dois motivos.</span></p>`
+    ? `<p class="sx-restart" role="note">${ic('loop', 16)}<span>Recomeçou do zero. Depois da segunda devolução, o dev retomou esta fatia com um brief reescrito que traz os dois motivos.</span></p>`
     : ''
 }
 
