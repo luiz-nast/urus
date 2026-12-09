@@ -1,5 +1,5 @@
 // The runner with a real temp git repo and the fake query: worktrees, checks run by Urus, retries, reset, parallel tasks, accept and merge.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
@@ -19,7 +19,7 @@ const result = (o: object = {}) => ({ type: 'result', subtype: 'success', is_err
 const node = (code: string) => `"${process.execPath}" -e "${code}"`
 const hasOk = node("process.exit(require('fs').existsSync('ok.txt')?0:1)")
 
-async function setup(scripts: Record<string, Step[]>, o: { init?: boolean; parallel?: number } = {}) {
+async function setup(scripts: Record<string, Step[]>, o: { init?: boolean; parallel?: number; now?: () => number; limitMs?: number; ask?: ConstructorParameters<typeof ProjectRunner>[0]['ask'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'urus-rg-'))
   writeFileSync(join(dir, 'a.txt'), 'one\n')
   const g = new RepoGit(dir, join(mkdtempSync(join(tmpdir(), 'urus-wt-')), 'wt'))
@@ -27,6 +27,7 @@ async function setup(scripts: Record<string, Step[]>, o: { init?: boolean; paral
   const svc = new BoardService(dir)
   const calls: { prompt: string; options: Options }[] = []
   let live = 0
+  let interrupts = 0
   let maxLive = 0
   const sessions = new Map<string, string>()
   const query: ConstructorParameters<typeof ProjectRunner>[0]['query'] = ({ prompt, options }) => {
@@ -41,13 +42,13 @@ async function setup(scripts: Record<string, Step[]>, o: { init?: boolean; paral
       } finally { live-- }
     }
     const it = gen()
-    return { [Symbol.asyncIterator]: () => it, interrupt: async () => { await it.return?.(undefined) }, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never
+    return { [Symbol.asyncIterator]: () => it, interrupt: async () => { interrupts++; await it.return?.(undefined) }, close: () => {}, setPermissionMode: async () => {}, setModel: async () => {} } as never
   }
   const runner = new ProjectRunner({
     slug: 's', dir, svc, query, base: () => ({}), budget: () => 5, moldNames: () => [], diffStat: async () => '',
     session: { get: (c) => sessions.get(c), set: (c, i) => { sessions.set(c, i) } },
-    ask: () => new Promise(() => {}), canStart: () => true, retryMs: 5,
-    git: g, runCheck: (c, cwd, x) => runCheck(c, cwd, { ...x, timeoutMs: 20_000 }), parallel: () => o.parallel ?? 1,
+    ask: o.ask ?? (() => new Promise(() => {})), canStart: () => true, retryMs: 5,
+    git: g, runCheck: (c, cwd, x) => runCheck(c, cwd, { ...x, timeoutMs: 20_000 }), parallel: () => o.parallel ?? 1, now: o.now, limitMs: o.limitMs,
   })
   const task = (title: string, steps: { check?: string }[] = [{}]) => {
     const ids: string[] = []
@@ -60,7 +61,7 @@ async function setup(scripts: Record<string, Step[]>, o: { init?: boolean; paral
   }
   const idle = async () => { for (let i = 0; i < 6000 && runner.busy; i++) await new Promise((r) => setTimeout(r, 10)) }
   const life = new TaskLifecycle(svc, g)
-  return { dir, g, svc, runner, calls, sessions, task, idle, life, maxLive: () => maxLive }
+  return { dir, g, svc, runner, calls, sessions, task, idle, life, maxLive: () => maxLive, interrupts: () => interrupts }
 }
 const write = (name: string, text = 'x') => async (o: Options) => {
   writeFileSync(join(o.cwd!, name), text)
@@ -84,14 +85,15 @@ test('a task runs in its own worktree on urus/<task>; Urus runs the check there 
   expect(card.diff).toContain('ok.txt')
 })
 
-test('a failing check goes back to the same worker, which then passes it', async () => {
+test('a failing check starts a new worker with the error summary, which then passes it', async () => {
   let n = 0
   const h = await setup({ 'C-1': [(o) => { if (n++ === 1) writeFileSync(join(o.cwd!, 'ok.txt'), 'x') }, result()] })
   h.task('Fixes', [{ check: hasOk }])
   h.runner.kick()
   await h.idle()
   expect(h.calls).toHaveLength(2)
-  expect(h.calls[1].options.resume).toBe(h.calls[0].options.sessionId)
+  expect(h.calls[1].options.resume).toBeUndefined() // a new process, not a resume
+  expect(h.calls[1].options.sessionId).not.toBe(h.calls[0].options.sessionId)
   expect(h.calls[1].prompt).toContain('the check')
   expect(h.calls[1].prompt).toContain(hasOk)
   const c = h.svc.board.cards[0]
@@ -110,6 +112,55 @@ test('a check that keeps failing gets two more rounds, then Review marked check 
   expect(c.status).toBe('review')
   expect(checkFailed(c)).toBe(true)
   expect(c.check!.output).toContain('nope')
+})
+
+test('a retry after a red check keeps the owner note of the Send back that started the run', async () => {
+  let n = 0
+  const h = await setup({ 'C-1': [(o) => { if (n++ === 0) writeFileSync(join(o.cwd!, 'ok.txt'), 'x'); else rmSync(join(o.cwd!, 'ok.txt'), { force: true }) }, result()] })
+  h.task('Notes', [{ check: hasOk }])
+  h.runner.kick(); await h.idle()
+  expect(h.svc.board.cards[0].status).toBe('review')
+  h.svc.mutate((b) => { sendBack(b, 'C-1', 'use tabs in C-1') }) // the id lets the fake query find the card
+  h.runner.kick(); await h.idle()
+  expect(h.calls.length).toBeGreaterThanOrEqual(3)
+  expect(h.calls[1].prompt).toContain('use tabs')
+  expect(h.calls[2].options.resume).toBeUndefined()
+  expect(h.calls[2].prompt).toContain('use tabs') // the retry is built from the run's own prompt, not only the card
+  expect(h.calls[2].prompt).toContain('earlier attempt')
+  expect(h.calls[2].prompt).toContain('Goal:')
+  expect(h.calls[2].prompt.split('## What changed').length).toBe(2) // EXPLAIN_ASK once
+})
+
+test('time spent waiting for the owner does not count toward the limit', async () => {
+  let t = 0
+  const h = await setup({ 'C-1': [async (o) => {
+    await o.canUseTool!('Bash', { command: 'echo hi' }, { signal: new AbortController().signal, title: 'Run echo' } as never)
+  }, result()] }, { now: () => t, limitMs: 100, ask: () => new Promise((r) => setTimeout(() => { t = 60_000; r({ behavior: 'allow', updatedInput: {} }) }, 300)) })
+  h.task('Waits')
+  h.runner.kick()
+  await h.idle()
+  expect(h.interrupts()).toBe(0)
+  expect(h.svc.board.cards[0].status).toBe('review')
+})
+
+test('past the 20 minute limit a red check is not retried: the card goes to Review marked check failed', async () => {
+  let t = 0
+  // the fake clock jumps past the limit while the first worker runs
+  const h2 = await setup({ 'C-1': [() => { t = 21 * 60_000 }, result()] }, { now: () => t, limitMs: 20 * 60_000 })
+  h2.task('Slow', [{ check: node('process.exit(1)') }])
+  h2.runner.kick()
+  await h2.idle()
+  expect(h2.calls).toHaveLength(1)
+  expect(checkFailed(h2.svc.board.cards[0])).toBe(true)
+})
+
+test('a worker that never ends is stopped at the limit and the card fails with Tempo limite', async () => {
+  const h = await setup({ 'C-1': [() => new Promise((r) => setTimeout(r, 300))] }, { limitMs: 50 })
+  h.task('Hangs')
+  h.runner.kick()
+  await h.idle()
+  expect(h.interrupts()).toBe(1)
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: expect.stringContaining('Tempo limite') })
 })
 
 const counts = (n: number) => node(`console.log('      Tests  ${n} passed (${n})')`)

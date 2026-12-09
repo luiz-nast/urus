@@ -6,7 +6,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { HookCallback, Options, PermissionResult, PermissionUpdate, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { applyEvent, BoardError, messageEvents, moveCard, newTrack, nextCard, resultEvents, type BoardEvent, type Card, type Evidence, type Task } from '../../shared/board'
 import { EXPLAIN_ASK, type Autonomy } from '../../shared/review'
-import { setWorktree } from '../../shared/tasks'
+import { setWorktree, TIMEOUT } from '../../shared/tasks'
 import { taskBranch } from '../../shared/worktree'
 import { MODELS } from '../../shared/claude'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
@@ -37,14 +37,18 @@ export interface RunnerDeps {
   shots?(cardId: string): Promise<unknown> // the photo of a green step that touches a screen; it never blocks the runner
   settled?(cardId: string): void // a step ended without its photo and lenses (it failed, or its check stayed red): Lapidar looks again
   retryMs?: number
+  now?(): number // the clock of the 20 minute limit (tests fake it)
+  limitMs?: number
 }
 
-// a failed check goes back to the worker twice at most, then the step goes to Review marked "Check failed"
+// a failed check starts a new worker process twice at most, then the step goes to Review marked "Check failed"
 export const MAX_FIX_ROUNDS = 2
+// a slice with no green check for this long stops and goes to Needs you (Resolver)
+export const LIMIT_MS = 20 * 60_000
 export const NO_COMMIT = 'This project has no git commit yet, so a task cannot get its own branch. Let Urus make the first commit, then retry.'
 const tail = (s: string, n: number) => (s.length > n ? '…' + s.slice(-(n - 1)) : s)
 
-interface Run { id: string; taskId: string; q: QueryLike | null; ac: AbortController; stopped: boolean }
+interface Run { id: string; taskId: string; q: QueryLike | null; ac: AbortController; stopped: boolean; timedOut: boolean; waiting: number; waitedMs: number; waitSince: number }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -179,14 +183,18 @@ export class ProjectRunner {
     }
     if (!resuming) this.ev(id, { t: 'say', from: 'brain', to: 'builder', text: sayText(card, this.d.svc.board.cards.filter((c) => c.taskId === card.taskId).indexOf(card) + 1) }) // before 'start', so the mural reads it first
     this.ev(id, { t: 'start' })
-    const run: Run = { id, taskId: card.taskId, q: null, ac: new AbortController(), stopped: false }
+    const run: Run = { id, taskId: card.taskId, q: null, ac: new AbortController(), stopped: false, timedOut: false, waiting: 0, waitedMs: 0, waitSince: 0 }
     this.runs.set(id, run)
     this.d.onWorkers?.(1)
     try {
       const cwd = await this.workdir(card)
       const t = this.task(card.taskId)
       const prompt = fresh ? freshPrompt(t, card) : resuming ? sendBackPrompt(card.sendBack) : cardPrompt(card, this.handover(card))
-      await this.rounds(id, run, { cwd, prompt, resumeId, cap })
+      // a retry starts a new process: a resumed send-back must carry the card too, not only the owner's note
+      const retryBase = resuming && !fresh ? `${cardPrompt(card, this.handover(card))}
+
+${prompt}` : prompt
+      await this.rounds(id, run, { cwd, prompt, retryBase, resumeId, cap })
     } catch (e) {
       this.ev(id, { t: 'fail', reason: run.stopped ? 'Stopped by you.' : errText(e) })
     } finally {
@@ -196,17 +204,36 @@ export class ProjectRunner {
     }
   }
 
-  // The worker, then Urus runs the check; a failing check goes back to the same worker, up to MAX_FIX_ROUNDS times.
-  private async rounds(id: string, run: Run, o: { cwd: string; prompt: string; resumeId?: string; cap: number }): Promise<void> {
-    const sessionId = o.resumeId ?? randomUUID()
+  // The worker, then Urus runs the check; a failing check starts a new worker process (new session, card prompt + handover + error), up to MAX_FIX_ROUNDS times.
+  private async rounds(id: string, run: Run, o: { cwd: string; prompt: string; retryBase: string; resumeId?: string; cap: number }): Promise<void> {
+    let sessionId = o.resumeId ?? randomUUID()
     let prompt = o.prompt
     let resume = o.resumeId
     const proof: Evidence[] = []
+    const now = this.d.now ?? Date.now
+    const limit = this.d.limitMs ?? LIMIT_MS
+    const began = now()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const left = () => limit + run.waitedMs - (now() - began) // time spent waiting for the owner does not count
+    const arm = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (run.waiting > 0 || left() > 0) return arm() // an ask is open (or its wait just extended the limit): look again
+        run.timedOut = true
+        void run.q?.interrupt().catch(() => {})
+        setTimeout(() => { if (this.runs.get(id) === run) run.ac.abort() }, 5000).unref?.() // interrupt may not end a stuck query
+      }, run.waiting > 0 ? 1000 : Math.max(0, left()))
+      timer.unref?.()
+    }
+    try {
     for (let round = 0; ; round++) {
       if (run.stopped) return this.ev(id, { t: 'fail', reason: 'Stopped by you.' })
       const spent = this.card(id)?.costUsd ?? 0 // a resumed worker starts a new process, so its cost adds to what the card already spent
       if (round > 0 && o.cap - spent <= 0) return this.ev(id, { t: 'fail', reason: `The budget for this card ($${o.cap}) is used up.` })
+      arm()
       const verdict = await this.worker(id, run, { cwd: o.cwd, prompt, resume, sessionId, cap: o.cap, base: spent })
+      clearTimeout(timer)
+      if (run.timedOut) return this.ev(id, { t: 'fail', reason: TIMEOUT })
       const bad = verdict.find((e) => e.t === 'fail')
       const review = verdict.find((e) => e.t === 'review')
       if (bad || !review || review.t !== 'review') return this.ev(id, bad ?? { t: 'fail', reason: 'The worker ended without a result.' })
@@ -224,9 +251,14 @@ export class ProjectRunner {
         proof.push({ command: check.command, output: tail(r.output, 800), ok: r.ok, at: Date.now() })
         if (!r.ok) failed = r
       }
-      if (failed && round < MAX_FIX_ROUNDS) {
-        prompt = checkFailPrompt(check!.command, failed.output)
-        resume = sessionId
+      if (failed && round < MAX_FIX_ROUNDS && left() > 0) {
+        // a new process that knows only this run's own prompt (card, owner's note, reasons) and the error summary, not the old conversation
+        prompt = `${o.retryBase.split(EXPLAIN_ASK).join('').trimEnd()}
+
+An earlier attempt is already in this folder.
+${checkFailPrompt(check!.command, failed.output)}`
+        resume = undefined
+        sessionId = randomUUID()
         continue
       }
       await this.diff(id, o.cwd)
@@ -237,6 +269,7 @@ export class ProjectRunner {
       if (!failed && this.card(id)?.status === 'review') void Promise.resolve(this.d.shots?.(id)).catch(() => {})
       return
     }
+    } finally { clearTimeout(timer) }
   }
 
   // One worker process. Returns what the run ended in (a review or a fail event); the cost is recorded here.
@@ -279,9 +312,11 @@ export class ProjectRunner {
         if (refused) return { behavior: 'deny', message: refused }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
         pending++
+        if (run.waiting++ === 0) run.waitSince = (this.d.now ?? Date.now)() // overlapping asks count once
         this.ev(id, { t: 'ask', title: ctx.title ?? `Wants to use ${tool}` })
         const r = await this.d.ask(id, tool, input, { signal: ctx.signal, title: ctx.title, suggestions: ctx.suggestions })
         pending--
+        if (--run.waiting === 0) run.waitedMs += (this.d.now ?? Date.now)() - run.waitSince
         this.ev(id, { t: 'answered', ok: r.behavior === 'allow', left: pending })
         return r
       },

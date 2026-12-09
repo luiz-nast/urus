@@ -270,11 +270,12 @@ export const checkFailed = (c: Pick<Card, 'check'>): boolean => c.check?.ok === 
 export const resetDue = (c: Pick<Card, 'sendBacks'>): boolean => c.sendBacks.length >= 2
 
 // ---- the Needs you queue ----
-export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat' | 'question' | 'finding' // finding: the reviewer found something grave
+export const TIMEOUT = 'Tempo limite: 20 min sem verde.'
+export type NeedKind = 'permission' | 'plan' | 'review' | 'failure' | 'conflict' | 'mold' | 'chat' | 'question' | 'finding' | 'timeout' // finding: the reviewer found something grave; timeout: the slice hit the 20 min limit
 // at: when it began waiting (ms), the tie-breaker inside a kind: oldest first
 export interface NeedItem { kind: NeedKind; taskId: string; cardId: string; askId: string; title: string; detail: string; at: number }
 // by how much it blocks: a merge that stopped, a failed check, a permission that stalls a desk, a review, a plan, a question
-const RANK: Record<NeedKind, number> = { conflict: 0, failure: 1, finding: 1, permission: 2, chat: 3, review: 4, plan: 5, question: 6, mold: 7 }
+const RANK: Record<NeedKind, number> = { conflict: 0, failure: 1, finding: 1, timeout: 1, permission: 2, chat: 3, review: 4, plan: 5, question: 6, mold: 7 }
 
 // Everything that waits for the owner, in the order to answer it: asks, merge conflicts, failures, plans, reviews, agents.
 export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[]): NeedItem[] {
@@ -296,7 +297,7 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
   for (const c of b.cards) {
     const t = b.tasks.find((x) => x.id === c.taskId)
     if (t?.state === 'parked') continue
-    if (c.status === 'failed') out.push({ kind: 'failure', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.reason || 'failed'}`, detail: c.reason, at: c.updated })
+    if (c.status === 'failed') out.push({ kind: c.reason === TIMEOUT ? 'timeout' : 'failure', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.reason || 'failed'}`, detail: c.reason, at: c.updated })
     else if (c.status === 'needs' && !asked.has(c.id)) out.push({ kind: 'permission', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.now || 'waits for you'}`, detail: '', at: c.updated })
     else if (c.status === 'review') {
       const grave = c.findings.filter(isGrave)

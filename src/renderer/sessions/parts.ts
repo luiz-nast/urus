@@ -51,10 +51,10 @@ export function stepDots(steps: Pick<StepView, 'status'>[], o: { text?: boolean 
 }
 
 // ---- needs ----
-export const NEED_LABEL: Record<NeedKind, string> = { conflict: 'Merge conflict', failure: 'Check failed', finding: 'Serious finding', permission: 'Permission', chat: 'Question', review: 'Review', plan: 'Plan', question: 'Question', mold: 'New agent' }
-const NEED_ICON: Record<NeedKind, string> = { conflict: 'merge', failure: 'xmark', finding: 'warn', permission: 'lock', chat: 'chat', review: 'eye', plan: 'note', question: 'chat', mold: 'spark' }
+export const NEED_LABEL: Record<NeedKind, string> = { conflict: 'Merge conflict', failure: 'Check failed', finding: 'Serious finding', timeout: 'Time limit', permission: 'Permission', chat: 'Question', review: 'Review', plan: 'Plan', question: 'Question', mold: 'New agent' }
+const NEED_ICON: Record<NeedKind, string> = { conflict: 'merge', failure: 'xmark', finding: 'warn', timeout: 'xmark', permission: 'lock', chat: 'chat', review: 'eye', plan: 'note', question: 'chat', mold: 'spark' }
 /** the verb on the button of a need, by kind */
-export const NEED_VERB: Record<NeedKind, string> = { conflict: 'Open editor', failure: 'Open step', finding: 'Open step', permission: 'See command', chat: 'Answer', review: 'Review', plan: 'Open plan', question: 'Answer', mold: 'Open Studio' }
+export const NEED_VERB: Record<NeedKind, string> = { conflict: 'Open editor', failure: 'Open step', finding: 'Open step', timeout: 'Open step', permission: 'See command', chat: 'Answer', review: 'Review', plan: 'Open plan', question: 'Answer', mold: 'Open Studio' }
 export const needKindIcon = (k: NeedKind, size = 16): string => sicon(NEED_ICON[k], size)
 /** The key of a need for data-need, stable across redraws */
 export const needId = (n: NeedItem): string => `${n.kind}:${n.taskId}:${n.cardId}:${n.askId}`

@@ -3,7 +3,7 @@ import { addCard, applyEvent, approve, emptyBoard, parseBoard } from '../src/sha
 import { passedCount, judgeCount } from '../src/main/board/checkrun'
 import { needVerb, roomState } from '../src/shared/sessions'
 import { appendLearned, cleanLearnLine, diffSize, parseExplain, parseFindings, reviewDue } from '../src/shared/review'
-import { addSuggestion, buildNeeds, dropSuggestion, freshNeeds, needKey, needNotice, takeSuggestion } from '../src/shared/tasks'
+import { TIMEOUT, addSuggestion, buildNeeds, dropSuggestion, freshNeeds, needKey, needNotice, takeSuggestion } from '../src/shared/tasks'
 
 test('risky means more than 5 files or more than 200 changed lines; always and off ignore size', () => {
   const stat = ' a.ts | 4 ++--\n 7 files changed, 150 insertions(+), 60 deletions(-)'
@@ -120,6 +120,22 @@ test('a Feature is always reviewed; only a high, undismissed finding is grave an
   expect(roomState('review', n)).toBe('needs')
   c.findings[0].dismissed = true
   expect(buildNeeds(b, []).map((x) => x.kind)).toEqual(['review'])
+})
+
+test('a slice that hit the time limit is a timeout need with the Resolver verb; a plain failure stays Ver', () => {
+  const b = emptyBoard()
+  const c = addCard(b, { title: 'P', goal: 'g' }, 'human')
+  approve(b, [c.id])
+  applyEvent(b, c.id, { t: 'start' })
+  applyEvent(b, c.id, { t: 'fail', reason: 'boom' })
+  expect(buildNeeds(b, []).map((n) => n.kind)).toEqual(['failure'])
+  const d = addCard(b, { title: 'Q', goal: 'g' }, 'human')
+  approve(b, [d.id])
+  applyEvent(b, d.id, { t: 'start' })
+  applyEvent(b, d.id, { t: 'fail', reason: TIMEOUT })
+  expect(buildNeeds(b, []).map((n) => n.kind).sort()).toEqual(['failure', 'timeout'])
+  expect(needVerb('timeout')).toBe('Resolver')
+  expect(needVerb('failure')).toBe('Ver')
 })
 
 test('passedCount reads vitest, jest and pytest summaries and is silent about anything else', () => {

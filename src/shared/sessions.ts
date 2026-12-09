@@ -75,7 +75,7 @@ export function roomState(stage: Stage, needs: Pick<NeedItem, 'kind'>[]): Room {
 }
 
 export function needVerb(kind: NeedKind): Verb {
-  return kind === 'plan' || kind === 'mold' ? 'Aprovar' : kind === 'review' || kind === 'failure' ? 'Ver' : kind === 'conflict' || kind === 'finding' ? 'Resolver' : 'Responder'
+  return kind === 'plan' || kind === 'mold' ? 'Aprovar' : kind === 'review' || kind === 'failure' ? 'Ver' : kind === 'conflict' || kind === 'finding' || kind === 'timeout' ? 'Resolver' : 'Responder'
 }
 
 // While Lapidar goes round the room is working, even between two rounds when no slice runs
