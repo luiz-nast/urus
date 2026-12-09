@@ -14,6 +14,9 @@ export type AcceptTaskResult = { kind: 'merged'; warning?: string } | { kind: 'c
 export class TaskLifecycle {
   constructor(private svc: BoardService, private git: RepoGit, private helpers?: { cancel(taskId: string): Promise<void>; showcase?(taskId: string): Promise<{ line: string; area: string } | null> }) {}
 
+  private quitting = false // set by flush(): no model call while the app is closing, the title stands in
+  /** True while an accept is waiting out its grace period. */
+  get pending(): boolean { return this.later.size > 0 }
   private get board() { return this.svc.board }
   private hasWorktree(t: { id: string; worktree: string }): boolean { return !!t.worktree && existsSync(this.git.worktreePath(t.id)) }
 
@@ -34,7 +37,7 @@ export class TaskLifecycle {
   private async showcaseOf(taskId: string): Promise<Showcase> {
     const t = findTask(this.board, taskId)
     const cs = stepsOf(this.board, t).filter((c) => c.status !== 'inbox')
-    const said = (await this.helpers?.showcase?.(taskId)) ?? { line: t.title, area: 'Geral' }
+    const said = (this.quitting ? null : await this.helpers?.showcase?.(taskId)) ?? { line: t.title, area: 'Geral' }
     const keep = (name: string | undefined, as: string): string => {
       if (!name || !this.hasWorktree(t)) return ''
       try {
@@ -102,6 +105,11 @@ export class TaskLifecycle {
       for (const c of stepsOf(this.board, findTask(this.board, taskId))) if (c.status === 'review') await this.acceptStep(c.id)
       e.done(await this.acceptTask(taskId))
     } catch (x) { e.done(x instanceof Error ? x : new Error(String(x))) }
+  }
+  /** The app is quitting: every accept still waiting merges now, and this resolves when they are all done. */
+  async flush(): Promise<void> {
+    this.quitting = true
+    await Promise.all([...this.later.keys()].map((id) => { const e = this.later.get(id); if (e?.timer) clearTimeout(e.timer); return this.fire(id) }))
   }
   hold(taskId: string, on: boolean): void {
     const e = this.later.get(taskId)

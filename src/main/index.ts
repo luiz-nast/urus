@@ -834,6 +834,13 @@ if (!app.requestSingleInstanceLock({ paths })) {
   })
   mcpIpc('mcpNewToken', () => { mcpSettings.newToken() })
   app.on('browser-window-focus', (_e, w) => touchFocus(w.webContents.id))
+  // Aceitar waits 18 s: a quit inside that time merges what is pending first (up to 15 s), then really quits. A crash loses nothing: the room stays "Pronto pra ver" and the owner accepts again.
+  let flushed = false
+  app.on('before-quit', (e) => {
+    if (flushed || ![...lifes.values()].some((l) => l.pending)) return
+    e.preventDefault(); flushed = true
+    void Promise.race([Promise.all([...lifes.values()].map((l) => l.flush().catch(() => {}))), new Promise((r) => setTimeout(r, 15_000))]).finally(() => app.quit())
+  })
   app.on('before-quit', () => { void mcp.stop() })
 
   const closeWindow = (s: WinState) => {

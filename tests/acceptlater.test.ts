@@ -98,3 +98,28 @@ test('a kept branch moves to urus/kept and goes after 7 days, a fresh one stays'
   expect(names).toHaveLength(1)
   expect(names[0]).toMatch(/^urus\/kept\/T-2-\d+$/)
 })
+
+test('flush merges a pending accept now (the app is quitting) and leaves nothing to fire later', async () => {
+  vi.useFakeTimers()
+  const h = room()
+  const ends: unknown[] = []
+  h.life.acceptLater('T-1', 18_000, (r) => ends.push(r))
+  await h.life.flush()
+  expect(ends).toEqual([{ kind: 'merged' }])
+  expect(h.svc.board.tasks[0].state).toBe('merged')
+  expect(h.life.undoAccept('T-1')).toBe(false)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(ends).toHaveLength(1)
+})
+
+test('flush also merges an accept that was put on hold, and never calls the model', async () => {
+  vi.useFakeTimers()
+  const h = room()
+  const ends: unknown[] = []
+  h.life.acceptLater('T-1', 18_000, (r) => ends.push(r))
+  h.life.hold('T-1', true)
+  expect(h.life.pending).toBe(true)
+  await h.life.flush()
+  expect(ends).toEqual([{ kind: 'merged' }])
+  expect(h.life.pending).toBe(false)
+})
