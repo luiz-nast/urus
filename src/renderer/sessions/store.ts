@@ -13,7 +13,7 @@ import { showToast } from '../kit'
 const REPLAN = 'Tente de novo: leia o código e escreva o plano.'
 export type Tab = 'tasks' | 'vitrine' | 'studio' | 'memory' | 'ask'
 export const TABS: readonly Tab[] = ['tasks', 'vitrine', 'studio', 'memory', 'ask']
-export const TAB_LABEL: Record<Tab, string> = { tasks: 'Escritório', vitrine: 'Vitrine', studio: 'Time', memory: 'Memória', ask: 'Pergunte' }
+export const TAB_LABEL: Record<Tab, string> = { tasks: 'Escritório', vitrine: 'Vitrine', studio: 'Chef', memory: 'Memória', ask: 'Pergunte' }
 
 export interface Selection {
   tab: Tab

@@ -179,9 +179,9 @@ export class BoardHelpers {
   }
 
   // The counter's triage: one short question to Haiku, no tools, no settings, so no file of the repository can decide the route. The raw text (or null on any failure) goes to triageOf.
-  async triage(text: string): Promise<string | null> {
+  async triage(text: string, prefer = false): Promise<string | null> {
     try {
-      const r = await this.oneShot(triagePrompt(text), { cwd: this.d.dir, model: 'haiku', tools: [], maxTurns: 1, maxBudgetUsd: 0.05, settingSources: [], canUseTool: async () => deny('No tools here.') }, '', TRIAGE_MS)
+      const r = await this.oneShot(triagePrompt(text, prefer), { cwd: this.d.dir, model: 'haiku', tools: [], maxTurns: 1, maxBudgetUsd: 0.05, settingSources: [], canUseTool: async () => deny('No tools here.') }, '', TRIAGE_MS)
       return r.text
     } catch { return null }
   }

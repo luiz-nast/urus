@@ -17,7 +17,7 @@ import { validSlug, type CreateInput, type LayoutOp } from '../shared/projects'
 import { ClaudeSettings } from './claude/settings'
 import { SessionManager } from './claude/manager'
 import { settingSourcesFor } from './claude/trust'
-import { readAsking, readAutonomy, readBudget, readCardBudget, readMoldsOff, readParallel, readPreviewCommand, readReviewer, SessionMetaStore, writeAutonomy, writeBudget, writeCardBudget, writeMoldsOff, writeParallel, writeReviewer } from './claude/meta'
+import { readAsking, readAutonomy, readBudget, readCardBudget, readMoldsOff, readParallel, readPreviewCommand, readReviewer, SessionMetaStore, writeAutonomy, writeBudget, writeCardBudget, writeMoldsOff, writeAsking, writeParallel, writeReviewer } from './claude/meta'
 import { BoardService, boardFile } from './board/service'
 import { NO_COMMIT, ProjectRunner } from './board/runner'
 import { RepoGit } from './board/git'
@@ -34,10 +34,11 @@ import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
 import { ACCEPT_GRACE_MS, answerAsk, approvePlan, approvePreview, askMore, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, polishing, redoTask, setCheck, shortTitle, setSession, startNow, taskOfSession } from '../shared/tasks'
 import { brainOpening, findingLines, midnight } from '../shared/sessions'
-import { applyTriage, timesLine, toConversation, triageOf } from '../shared/triagem'
+import { ASKING, applyTriage, timesLine, toConversation, triageOf, type Asking } from '../shared/triagem'
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
 import { demoOn, readDemo } from './board/demo'
+import { askingPlan, SPEND } from '../shared/chef'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
 import { SHOWCASE_DIR } from '../shared/vitrine'
 import { approve, find as findCard, POLISH_CARDS, SHOT_FILE, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
@@ -280,6 +281,19 @@ if (!app.requestSingleInstanceLock({ paths })) {
     return b
   }
   const dirOf = (slug: string) => projectDir(projectsRoot, slug)
+  // the owner approves or turns down an agent the chef proposed: approved, it is saved in .claude/agents
+  const moldDecide = (slug: string, name: unknown, decision: unknown): string => {
+    if (!validMoldName(name)) throw new Error('Nome de agente inválido')
+    const svc = boardOf(slug)
+    const p = svc.board.molds.find((m) => m.name === name)
+    if (!p) throw new Error('Essa proposta não existe mais')
+    if (decision === 'approve') {
+      const r = saveMold(dirOf(slug), p, true)
+      if (!r.ok) throw new Error(r.message)
+    } else if (decision !== 'reject') throw new Error('Pedido inválido')
+    svc.mutate((b) => { b.molds = b.molds.filter((m) => m.name !== name) })
+    return decision === 'approve' ? `${name} salvo em .claude/agents.` : `${name} recusado.`
+  }
   // the check of a quick room: the one Urus detected itself, and only in a trusted project
   const autoCheck = (slug: string): string => (projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : '')
   const gitOf = (slug: string): RepoGit => {
@@ -301,7 +315,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         query: (p) => sdkMod!.query(p),
         base: () => ({ env: claudeSettings.env(process.env), settingSources: settingSourcesFor(projects.isTrusted(slug)), ...(claudeExe ? { pathToClaudeCodeExecutable: claudeExe } : {}) }),
         policy: () => readReviewer(dir),
-        reviewerModel: () => moldList(slug).find((m) => m.name === 'reviewer' && m.on)?.model ?? '',
+        reviewerModel: () => moldList(slug).find((m) => (m.name === 'reviewer' || m.name === 'leitura') && m.on)?.model ?? '',
         lens: (name) => { const m = moldList(slug).find((x) => x.name === name && x.on); return m ? { prompt: m.prompt, model: m.model } : null },
         diffText: (cwd, base) => gitOf(slug).diffText(cwd, base),
         onWorkers: (n) => { workers += n },
@@ -399,7 +413,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     for (const t of svc.board.tasks) { const x = t.state === 'shaping' && t.sessionId ? claude.stopText(slug, t.sessionId) : null; if (x) stops[t.id] = x }
     return buildSnap({
       stops, board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
-      cardCap: readCardBudget(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
+      cardCap: readCardBudget(dir), roomCap: readBudget(dir) ?? claudeSettings.view().budgetDefault, asking: readAsking(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
       commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
       chatSpent: claude.spentSince(slug, midnight()), usage: readPlanUsage(), files: st.files, claudeMd: st.md, demo,
     })
@@ -592,18 +606,23 @@ if (!app.requestSingleInstanceLock({ paths })) {
           return null // any other failure shows when the dev starts (the runner asks again)
         })
         const t1 = Date.now()
-        const why = skip || (readAsking(dirOf(slug)) === 'tudo' ? 'você pediu para ser consultado sempre' : '') // asked about everything, or came from the Pergunte: no triage
-        const raw = why ? null : await loadSdk().then(() => helpersOf(slug).triage(text), () => null)
+        const level = readAsking(dirOf(slug))
+        const why = skip || (askingPlan(level, 'conversar', true).skipTriage ? 'você pediu para ser consultado sempre' : '') // asked about everything, or came from the Pergunte: no triage
+        const raw = why ? null : await loadSdk().then(() => helpersOf(slug).triage(text, level === 'essencial'), () => null)
         const tri = why ? { ...triageOf(null, text), reason: why, ...(title ? { title } : {}) } : triageOf(raw, text)
         const triMs = Date.now() - t1
-        const t = svc.mutate((b) => applyTriage(b, id, tri, { check: autoCheck(slug) }))
+        const t = svc.mutate((b) => {
+          const r = applyTriage(b, id, tri, { check: autoCheck(slug) })
+          if (!skip && r.mode === 'interview') r.deep = askingPlan(level, tri.route, true).deep // "Só o essencial": the chef recommends and goes to the plan
+          return r
+        })
         if (t.mode === 'quick') {
           await kick()
           const took = await copy
           const c = svc.board.cards.find((x) => x.taskId === id)
           // shortcut: the line is written only if the card already left 'ready'; a quick room that waited in the queue is not measured, upgrade when the 10 s goal needs those cases
           if (c && c.status !== 'ready') svc.event(c.id, { t: 'say', from: 'urus', to: 'you', text: timesLine({ total: Date.now() - t0, triage: triMs, copy: took }) })
-        } else await chat(id, brainOpening(t))
+        } else await chat(id, brainOpening(t.deep ? t : { ...t, mode: 'plan' }))
       } catch { /* the owner discarded the room, or moved on, while the triage ran */ }
     }
     switch (a.a) {
@@ -718,6 +737,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         await kick()
         return `Plano aprovado. ${n} ${n === 1 ? 'fatia pronta' : 'fatias prontas'}.`
       }
+      case 'mold': return moldDecide(slug, a.name, a.decision)
       case 'setcheck': { const id = cardId(a.id); if (typeof a.command !== 'string') throw new Error('Pedido inválido'); svc.mutate((b) => setCheck(b, id, a.command as string)); return `Check de ${id} salvo.` }
       case 'previewOk': { const id = taskId(a.task); svc.mutate((b) => { approvePreview(b, id, typeof a.command === 'string' ? a.command : '') }); return `${id}: o Urus pode subir o app pra tirar foto.` }
       case 'park': { const id = taskId(a.task); svc.mutate((b) => parkTask(b, id, a.on === true)); return a.on === true ? `${id} guardada.` : `${id} voltou.` }
@@ -778,7 +798,17 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (a.reviewer !== undefined && !REVIEW_POLICIES.includes(a.reviewer as ReviewPolicy)) throw new Error('Política de leitura inválida')
         if (a.autonomy !== undefined && !AUTONOMY.includes(a.autonomy as Autonomy)) throw new Error('Autonomia inválida')
         if (a.parallel !== undefined && (typeof a.parallel !== 'number' || !Number.isInteger(a.parallel) || a.parallel < 1 || a.parallel > MAX_PARALLEL)) throw new Error(`Salas em paralelo: de 1 a ${MAX_PARALLEL}`)
+        if (a.asking !== undefined && !ASKING.includes(a.asking as never)) throw new Error('Nível de pergunta inválido')
+        if (a.asking !== undefined && !projects.isTrusted(slug)) throw new Error('Confie neste projeto antes de mudar o quanto o chef pergunta.')
+        const spend = a.spend === undefined ? null : SPEND.find((s) => s.id === a.spend)
+        if (a.spend !== undefined && !spend) throw new Error('Nível de gasto inválido')
         const dir = dirOf(slug)
+        if (spend) { writeCardBudget(dir, spend.card); writeBudget(dir, spend.room) }
+        if (a.asking !== undefined) {
+          writeAsking(dir, a.asking as Asking)
+          const au = askingPlan(a.asking as Asking, 'conversar', true).autonomy // the level may turn edits in the room copy on; it never turns them off
+          if (au && a.autonomy === undefined) writeAutonomy(dir, au)
+        }
         if (a.reviewer !== undefined) writeReviewer(dir, a.reviewer as ReviewPolicy)
         if (a.autonomy !== undefined) writeAutonomy(dir, a.autonomy as Autonomy)
         if (a.parallel !== undefined) { writeParallel(dir, a.parallel); await kick() }
@@ -806,18 +836,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     if (on === true) off.delete(name); else off.add(name)
     writeMoldsOff(dir, [...off])
   })
-  boardIpc('moldProposal', (slug, name, decision) => {
-    if (!validMoldName(name)) throw new Error('Nome de agente inválido')
-    const svc = boardOf(slug)
-    const p = svc.board.molds.find((m) => m.name === name)
-    if (!p) throw new Error('Essa proposta não existe mais')
-    if (decision === 'approve') {
-      const r = saveMold(dirOf(slug), p, true)
-      if (!r.ok) throw new Error(r.message)
-    } else if (decision !== 'reject') throw new Error('Pedido inválido')
-    svc.mutate((b) => { b.molds = b.molds.filter((m) => m.name !== name) })
-    return decision === 'approve' ? `${name} salvo em .claude/agents.` : `${name} recusado.`
-  })
+  boardIpc('moldProposal', (slug, name, decision) => moldDecide(slug, name, decision))
   // Allow once from the home strip: only for a permission ask that is still pending in a live session
   ipcMain.handle('stripAllow', (_e, slug: unknown, askId: unknown) => validSlug(slug) && typeof askId === 'string' && /^ask\d+$/.test(askId) && claude.answer(slug, askId, 'allow'))
   claude.asks.on('change', (slug: string) => pushBoard(slug))

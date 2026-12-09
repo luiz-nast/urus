@@ -4,6 +4,8 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { toolSummary } from './chat'
 import type { NeedItem, LoopNumbers, Stage } from './tasks'
 import type { DetectedCheck } from './checks'
+import type { SpendId } from './chef'
+import type { Asking } from './triagem'
 import type { ClaudeMdView, TaskView } from './sessions'
 import { parseFindings, parseExplain, SEVERITIES, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
 
@@ -521,7 +523,7 @@ export function buildStrip(src: StripSource[]): Strip {
 // ---- what main sends to a project window, and what the window may ask for ----
 // derived for the screens by buildViews and friends (sessions.ts); main fills it, the renderer only draws it
 export interface BoardSnap {
-  tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number; parallel: number; reviewer: ReviewPolicy; autonomy: Autonomy
+  tasks: Task[]; loop: LoopNumbers; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[]; asks: AskDto[]; corrupt: string | null; running: string | null; queued: number; cardCap: number; roomCap: number; parallel: number; reviewer: ReviewPolicy; autonomy: Autonomy; asking: Asking
   views: Record<string, TaskView> // by task id
   needs: NeedItem[] // the whole queue, most blocking first
   reviewing: string[] // task ids a reviewer reads right now
@@ -552,6 +554,7 @@ export type BoardAct =
   | { a: 'askMore'; task: string } // the owner lets the chef ask again after "Faz assim mesmo"
   | { a: 'approvePlan'; task: string; ids: string[] }
   | { a: 'setcheck'; id: string; command: string }
+  | { a: 'mold'; name: string; decision: 'approve' | 'reject' } // an agent the chef proposed
   | { a: 'park'; task: string; on: boolean }
   | { a: 'previewOk'; task: string; command: string } // the owner lets Urus run the preview command the brain wrote
   | { a: 'polish'; task: string } // Lapidar até ficar bom
@@ -567,6 +570,6 @@ export type BoardAct =
   | { a: 'discardTask'; task: string; keep?: boolean } // keep: the branch stays 7 days
   | { a: 'initGit'; here?: boolean } // here: make a repository of its own inside another one (the owner said so)
   | { a: 'parallel'; n: number }
-  | { a: 'settings'; reviewer?: ReviewPolicy; autonomy?: Autonomy; parallel?: number }
+  | { a: 'settings'; reviewer?: ReviewPolicy; autonomy?: Autonomy; parallel?: number; asking?: Asking; spend?: SpendId }
   | { a: 'suggestAccept'; id: string }
   | { a: 'suggestDrop'; id: string }

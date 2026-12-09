@@ -683,7 +683,6 @@ screen('aprovar', async ({ app, theme }) => {
   await shot(p, 'aprovar', theme, 'Pedido, the plan: O plano em 3 fatias with the proof of each, a new check marked with its whole command, Pode fazer (apricot, Enter or a)')
 })
 for (const [name, tab, shows] of [
-  ['studio', 'studio', 'Studio: the cast, autonomy, reviewer policy, parallel tasks'],
   ['memory', 'memory', 'Memory: CLAUDE.md with learned lines, suggestions, detected checks, loop numbers'],
   ['ask', 'ask', 'Ask: the free chat and Make this a task'],
 ]) {
@@ -693,6 +692,38 @@ for (const [name, tab, shows] of [
     await shot(p, name, theme, shows)
   })
 }
+screen('chef', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'studio', task: null }, 'studio'); await blur(p)
+  await shot(p, 'chef', theme, 'Chef: the one-line summary, the three controls (spend, at once, how much to ask), Na cozinha agora, Gasto, Mais ajustes closed')
+  await blur(p)
+  await press(p, 'm'); await settle(p, 300) // m opens Mais ajustes from the body
+  check(await p.evaluate(() => document.querySelector('#sx-sd-det')?.open === true), 'm should open Mais ajustes')
+  await shot(p, 'chef-mais', theme, 'Chef: Mais ajustes open (leitura por outro modelo, autonomia, agentes, Checks encontrados)')
+  await press(p, 'm'); await settle(p, 300)
+  check(await p.evaluate(() => document.querySelector('#sx-sd-det')?.open === false), 'm again should close Mais ajustes')
+  await blur(p)
+  await press(p, '1'); await settle(p, 500) // from the page body the digits go to "Quanto me perguntar"
+  check(await p.evaluate(() => document.querySelector('#sx-sd-ask [aria-checked=true]')?.dataset.v === 'essencial'), 'key 1 from the body should pick "Só o essencial"')
+  await press(p, '2'); await settle(p, 500)
+  check(await p.evaluate(() => document.querySelector('#sx-sd-ask [aria-checked=true]')?.dataset.v === 'plano'), 'key 2 from the body should pick "Me mostra o plano"')
+  await blur(p)
+  await press(p, 'j'); await settle(p, 200) // j from the body lands on the first room of the kitchen; Enter opens it
+  check(await p.evaluate(() => !!document.activeElement?.closest('.sx-sd-room')), 'j from the body should land on a kitchen row')
+  await press(p, 'Enter'); await settle(p, 500)
+  check(/^(room|pedido|review|lapidar|mesa):/.test(await screenKey(p)), `Enter on a kitchen row should open the room, got ${await screenKey(p)}`)
+})
+// an agent the chef proposed: the Andar's "Aprovar" lands on Chef > Mais ajustes, open on the proposal with Aprovar and Recusar
+screen('chef-proposta', async ({ app, theme }) => withBoard(app, (j) => { j.molds = [{ name: 'testes-de-tela', description: 'Escreve testes de tela para cada fatia que muda a interface.', tools: ['Read', 'Edit', 'Bash'], model: 'sonnet', prompt: 'Escreva testes de tela.', at: Date.now() - MIN }] }, async (p) => {
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await waitFor(p, '.an-need [data-nk=mold]')
+  await click(p, '.an-need [data-nk=mold]')
+  await waitFor(p, '#sx-sd-props')
+  check(await p.evaluate(() => document.querySelector('#sx-sd-det')?.open === true && !!document.querySelector('[data-prop="testes-de-tela"] [data-mold=approve]')), 'chef-proposta: Mais ajustes opens on the proposal with Aprovar')
+  await p.evaluate(() => document.querySelector('#sx-sd-props')?.scrollIntoView({ block: 'start' }))
+  await settle(p, 300)
+  await shot(p, 'chef-proposta', theme, 'Chef: Mais ajustes open on an agent the chef proposed, Aprovar (apricot) and Recusar')
+}))
 screen('first-run', async ({ app, theme }) => {
   const p = app.home
   await click(p, '#nav-home'); await waitFor(p, '.hm-open[data-slug="recipe-box"]')

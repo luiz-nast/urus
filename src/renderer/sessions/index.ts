@@ -1,4 +1,4 @@
-// The Sessions shell: sub-tabs Escritório, Vitrine, Time, Memória, Pergunte; the floor band; routing to a screen; the keys by region (n goes to the balcão).
+// The Sessions shell: sub-tabs Escritório, Vitrine, Chef, Memória, Pergunte; the floor band; routing to a screen; the keys by region (n goes to the balcão).
 // One store (store.ts) feeds every screen. Screens are mounted and destroyed here, one at a time, and only talk to the shell through Ctx (ctx.ts).
 import './sessions.css'
 import './floor.css'
@@ -39,7 +39,7 @@ const TAB_KEY: Record<string, Tab> = { t: 'tasks', v: 'vitrine', s: 'studio', m:
 const HINTS: Record<Tab, [string, string][]> = {
   tasks: [['h j k l', 'andar pelas salas'], ['Enter', 'abrir a sala'], ['w', 'o que precisa de você'], ['n', 'falar com o chef']],
   vitrine: [['1 2 3', 'filtrar por área'], ['w', 'a sala que espera'], ['g t', 'escritório'], ['n', 'falar com o chef']],
-  studio: [['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['g t', 'escritório'], ['n', 'falar com o chef']],
+  studio: [['1 2 3', 'quanto me perguntar'], ['j k', 'entre as salas'], ['Enter', 'abrir a sala'], ['m', 'mais ajustes'], ['n', 'falar com o chef']],
   memory: [['a', 'adicionar a sugestão'], ['d', 'descartar'], ['n', 'falar com o chef']],
   ask: [['i', 'escrever'], ['t', 'virar sala'], ['n', 'falar com o chef'], ['g t', 'escritório']],
 }

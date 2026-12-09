@@ -8,15 +8,15 @@ export const TRIAGE_MS = 8000 // 12 s eats the 10 s goal; 6 s cuts a cold Haiku 
 export interface Triage { route: TriageRoute; title: string; reason: string; ready: string }
 
 // How much the owner wants to be asked ("Quanto me perguntar", set in the Chef tab). The default shows the plan; "tudo" never runs the triage.
-export const ASKING = ['tudo', 'plano', 'essencial'] as const
+export const ASKING = ['essencial', 'plano', 'tudo'] as const
 export type Asking = (typeof ASKING)[number]
 
-export function triagePrompt(text: string): string {
+export function triagePrompt(text: string, prefer = false): string { // prefer: "Só o essencial" leans to ja when it can write the pronto line
   return `You sort one request a software owner typed into a project. You have no tools and you do not see the code: judge only from the words.
 Answer with ONE JSON object and nothing else, with exactly these keys:
 {"rota": "ja" or "conversar", "titulo": "...", "motivo": "...", "pronto": "..."}
 - "ja": the request is small and clear, and one slice of work covers it. Only choose it when you can also write "pronto".
-- "conversar": the request is vague, big, or hides a choice only the owner can make.
+- "conversar": the request is vague, big, or hides a choice only the owner can make.${prefer ? '\n- The owner wants few questions: when you can write a concrete "pronto", choose "ja" even if the request is a little loose.' : ''}
 - "titulo": a name for the room, at most 5 words, in the owner's language.
 - "motivo": one short phrase in Brazilian Portuguese saying why, without a final period (for example "é só trocar um texto" or "tem uma escolha sua").
 - "pronto": one line in Brazilian Portuguese that starts with "pronto quando" and says what the owner will see when it is done. Leave it empty if you cannot say it in one concrete line.

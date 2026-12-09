@@ -134,7 +134,7 @@ export const writeParallel = (dir: string, n: number): void => patchProject(dir,
 export const readAsking = (dir: string): Asking => ASKING.find((p) => p === (read(projectJson(dir)) as { asking?: unknown }).asking) ?? 'plano'
 export const writeAsking = (dir: string, v: Asking): void => patchProject(dir, (j) => { if (v === 'plano') delete j.asking; else j.asking = v })
 
-// project.json "reviewer" (off | risky | always, default risky: a project that saved off before reads risky until it picks off again) and "autonomy" (ask | edits, default ask); anything else on disk reads as the default
+// project.json "reviewer" (off | risky | always, default risky; a saved off reads off) and "autonomy" (ask | edits, default ask); anything else on disk reads as the default
 export const readReviewer = (dir: string): ReviewPolicy => REVIEW_POLICIES.find((p) => p === (read(projectJson(dir)) as { reviewer?: unknown }).reviewer) ?? 'risky'
 export const writeReviewer = (dir: string, v: ReviewPolicy): void => patchProject(dir, (j) => { if (v === 'risky') delete j.reviewer; else j.reviewer = v })
 export const readAutonomy = (dir: string): Autonomy => AUTONOMY.find((p) => p === (read(projectJson(dir)) as { autonomy?: unknown }).autonomy) ?? 'ask'

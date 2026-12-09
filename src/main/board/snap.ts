@@ -4,7 +4,9 @@ import { loopNumbers } from '../../shared/tasks'
 import type { AskDto, Board, BoardSnap, PlanUsage } from '../../shared/board'
 import { detectChecks } from '../../shared/checks'
 import type { Autonomy, ReviewPolicy } from '../../shared/review'
+import type { Asking } from '../../shared/triagem'
 import { buildViews, claudeMdView, spentToday } from '../../shared/sessions'
+import { DEFAULT_BUDGET } from '../claude/settings'
 import { withDemo, type DemoLive } from './demo'
 
 export interface SnapInput {
@@ -14,6 +16,8 @@ export interface SnapInput {
   running: string | null
   queued: number
   cardCap: number
+  roomCap?: number // the budget of one room, default 5
+  asking?: Asking
   parallel: number
   reviewer: ReviewPolicy
   autonomy: Autonomy
@@ -38,7 +42,7 @@ export function buildSnap(i: SnapInput): BoardSnap {
   const { views, needs } = buildViews(b, asks, { worktreeReady: (t) => !!t.worktree && (i.worktreeReady(t.id) || !!d?.worktrees.includes(t.id)) }, i.stops)
   return {
     tasks: i.board.tasks, loop: loopNumbers(b), cards, molds: i.board.molds, suggestions: i.board.suggestions, asks, corrupt: i.corrupt,
-    running: d?.running ?? i.running, queued: i.queued, cardCap: i.cardCap, parallel: i.parallel, reviewer: i.reviewer, autonomy: i.autonomy,
+    running: d?.running ?? i.running, queued: i.queued, cardCap: i.cardCap, roomCap: i.roomCap ?? DEFAULT_BUDGET, asking: i.asking ?? 'plano', parallel: i.parallel, reviewer: i.reviewer, autonomy: i.autonomy,
     views, needs, reviewing: d ? d.reviewing : i.reviewing, checks: detectChecks(i.files), claudeMd: claudeMdView(i.claudeMd, i.board.tasks),
     commits: i.commits, trusted: i.trusted, spent: spentToday(b, i.now, i.chatSpent), usage: i.usage ?? null,
   }

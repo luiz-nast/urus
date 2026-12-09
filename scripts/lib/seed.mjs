@@ -258,9 +258,9 @@ After the third failure the event goes to the dead-letter table. See the retry p
 }
 
 const MOLDS = [
-  { name: 'builder', description: 'Writes and edits code for one card, runs the tests, attaches the output as proof.', model: 'sonnet', tools: ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash'], prompt: 'You implement exactly one card. Read the goal and the acceptance list first. Keep the change small, follow CLAUDE.md, run the tests and the typecheck, and finish with the commands you ran as proof.' },
-  { name: 'reviewer', description: 'Reads a finished diff for bugs, missing tests and style, and writes short notes.', model: 'opus', tools: ['Read', 'Grep', 'Glob'], prompt: 'You review a diff. Never edit files. List real problems first (bugs, missing tests), then nits, each with a file and line. If it is fine, say so in one sentence.' },
-  { name: 'scout', description: 'Finds where something lives in the codebase and reports paths and line numbers.', model: 'haiku', tools: ['Read', 'Grep', 'Glob'], prompt: 'You answer "where is X and how does it work" questions. Search first, read second, answer with paths and line numbers. Do not change anything.' },
+  { name: 'dev', description: 'Escreve e edita o código de uma fatia, roda os testes e anexa a saída como prova.', model: 'sonnet', tools: ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash'], prompt: 'You implement exactly one card. Read the goal and the acceptance list first. Keep the change small, follow CLAUDE.md, run the tests and the typecheck, and finish with the commands you ran as proof.' },
+  { name: 'leitura', description: 'Lê o diff pronto atrás de bugs e teste faltando, e escreve notas curtas.', model: 'opus', tools: ['Read', 'Grep', 'Glob'], prompt: 'You review a diff. Never edit files. List real problems first (bugs, missing tests), then nits, each with a file and line. If it is fine, say so in one sentence.' },
+  { name: 'plantao', description: 'Acha onde algo mora no código e diz o arquivo e a linha.', model: 'haiku', tools: ['Read', 'Grep', 'Glob'], prompt: 'You answer "where is X and how does it work" questions. Search first, read second, answer with paths and line numbers. Do not change anything.' },
 ]
 const moldFile = (m) => `---\nname: ${m.name}\ndescription: ${m.description}\nmodel: ${m.model}\ntools: ${m.tools.join(', ')}\n---\n${m.prompt}\n`
 

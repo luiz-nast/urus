@@ -33,8 +33,8 @@ export function needLine(n: NeedItem, o: { title?: string; now?: number; verb?: 
 }
 
 // ---- faces ----
-/** the kit face for a mold name: builder, reviewer, scout keep theirs, the brain is the brain, any other mold works like a builder */
-export const agentOf = (name: string): Agent => (name === 'brain' || name === 'reviewer' || name === 'scout' ? name : 'builder')
+/** the kit face for a mold name: builder, reviewer, scout keep theirs (and the pt-BR names leitura and plantao), the brain is the brain, any other mold works like a builder */
+export const agentOf = (name: string): Agent => (name === 'brain' || name === 'reviewer' || name === 'scout' ? name : name === 'leitura' ? 'reviewer' : name === 'plantao' ? 'scout' : 'builder')
 export const face = (name: string, state: AvState = 'idle', size = 28, label: string | false = false): string => av(agentOf(name), state, size, { label })
 
 // ---- redrawing without losing the place ----
