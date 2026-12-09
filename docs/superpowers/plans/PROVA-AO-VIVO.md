@@ -89,3 +89,19 @@ Cada passo segue a mesma regra da Fase B:
 - Elas precisam de um lugar no nível da sala que o `buildRoom` leia, porque hoje o recado mora no histórico da fatia e a pergunta nasce antes de existir fatia.
 - Recado repetido não aparece duas vezes.
 - Testes em `buildRoom`. Atualize a cena do shoot que tem pergunta (Login com Google).
+
+### V7: Responder e Aprovar no desenho novo
+
+**Hoje:**
+- "Me interroga" e os pedidos "Responder" (pergunta do cérebro) e "Aprovar" (plano com check novo) caem na tela antiga da tarefa.
+- O desenho aprovado (`vencedor`, telas `entrada` e `sala-login`, prints `docs/design/escritorio/vencedor/shots/entrada-dark.png`) mostra outra coisa. As perguntas vêm como cartões, cada uma com a resposta recomendada já marcada ("Recomendada"), as outras opções e "Outra coisa" (texto livre). Abaixo vem "O plano, em N fatias", uma linha por fatia com a "prova:" à direita, e um único botão principal.
+
+**O quê:**
+- Uma tela nova no desenho da Entrada (pode reaproveitar o layout e o CSS da Entrada) para a sala que espera o dono antes de abrir: pergunta do cérebro (`Task.ask`) ou plano a aprovar.
+  - **Perguntas:** cartões como no print. A recomendada vem marcada. Escolher uma opção, ou escrever em "Outra coisa", responde pela mesma ação que a tela antiga usa hoje: reaproveite o act/IPC existente, sem caminho novo no main. Mostre "Pergunta N de 3" quando houver contagem (`Task.asked`).
+  - **Plano:** "O plano, em N fatias", com o título de cada cartão proposto e a prova (o comando do check, curto). Um check novo, que o Urus não detectou, aparece marcado como novo, com o comando inteiro visível. O botão principal é "Aprovar e abrir a sala", que chama o mesmo approve de hoje. "Mudar o plano" manda um recado ao cérebro pelo chat que existe.
+  - "Agora:" e "E agora?" como nas outras telas novas.
+  - Teclas: `1` `2` `3` escolhem a opção da pergunta em foco, `Enter` confirma, `a` aprova, `Esc` volta ao Andar. Tudo funciona com o foco no body.
+- **Rotas:** "Responder" e "Aprovar" do Andar, o "Me interroga" da Entrada e a abertura da sala enquanto ela espera o dono vão para essa tela. A tela antiga fica só para o que ainda não tem tela nova (conflito, por exemplo).
+- **Cenas novas do shoot** (dados de demo com pergunta e com plano), nos dois temas, comparadas com `entrada-dark.png`/`entrada-light.png`: `responder` e `aprovar`.
+- **Testes** da função pura que monta a vista (pergunta, opções, recomendada, plano com check novo).
