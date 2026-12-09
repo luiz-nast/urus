@@ -35,6 +35,7 @@ export interface RunnerDeps {
   autonomy?(): Autonomy // ask (default): every change asks. edits: file edits need no question. Hard denies hold in both.
   review?(cardId: string): Promise<unknown> // the optional reviewer, started once a step reaches Review; it never blocks the runner
   shots?(cardId: string): Promise<unknown> // the photo of a green step that touches a screen; it never blocks the runner
+  settled?(cardId: string): void // a step ended without its photo and lenses (it failed, or its check stayed red): Lapidar looks again
   retryMs?: number
 }
 
@@ -166,12 +167,14 @@ export class ProjectRunner {
       // fail before any process starts
       if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Worker started') })
       this.ev(id, { t: 'fail', reason: `The agent "${card.agent}" does not exist. Create it on the Agents tab, or retry after choosing another.` })
+      void Promise.resolve(this.d.settled?.(id)).catch(() => {})
       return
     }
     const cap = this.d.budget()
     if (cap - card.costUsd <= 0) {
       if (card.status === 'ready') this.d.svc.mutate((b) => { moveCard(b, id, 'doing', 'Worker started') })
       this.ev(id, { t: 'fail', reason: `The budget for this card ($${cap}) is used up.` })
+      void Promise.resolve(this.d.settled?.(id)).catch(() => {})
       return
     }
     if (!resuming) this.ev(id, { t: 'say', from: 'brain', to: 'builder', text: sayText(card, this.d.svc.board.cards.filter((c) => c.taskId === card.taskId).indexOf(card) + 1) }) // before 'start', so the mural reads it first
@@ -189,6 +192,7 @@ export class ProjectRunner {
     } finally {
       this.runs.delete(id)
       this.d.onWorkers?.(-1)
+      if (this.card(id)?.status === 'failed') void Promise.resolve(this.d.settled?.(id)).catch(() => {})
     }
   }
 
@@ -228,6 +232,7 @@ export class ProjectRunner {
       await this.diff(id, o.cwd)
       this.ev(id, { t: 'review', evidence: [...review.evidence.slice(-2), ...proof], summary: review.summary })
       if (this.card(id)?.status === 'review') void Promise.resolve(this.d.review?.(id)).catch(() => {})
+      if (failed) void Promise.resolve(this.d.settled?.(id)).catch(() => {})
       // no check at all also photographs (failed stays null): the card is in review and the photo is only evidence
       if (!failed && this.card(id)?.status === 'review') void Promise.resolve(this.d.shots?.(id)).catch(() => {})
       return

@@ -1,6 +1,6 @@
 // Tasks: the object the owner works with. A task owns steps (cards), a plan and a branch. Urus owns every transition.
 // Pure functions over a Board, like board.ts. No Node or DOM imports.
-import { addCard, addTask, approve, ASK_CAP, BoardError, find, LENS_MAX, type AskDto, type Board, type Card, type Task, type TaskMode } from './board'
+import { addCard, addTask, approve, ASK_CAP, BoardError, find, LENS_MAX, POLISH_MAX, type AskDto, type Board, type Card, type PolishStop, type Task, type TaskMode } from './board'
 import { isGrave, type Suggestion } from './review'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -87,6 +87,37 @@ export function redoTask(b: Board, taskId: string, note: string, at = Date.now()
   const c = addCard(b, { title: cut(n, 80), goal: n, taskId: t.id, check: prev?.check?.command }, 'human', at)
   approve(b, [c.id], at)
   return c
+}
+
+// ---- Lapidar ----
+export const polishing = (t: Pick<Task, 'polish'>): boolean => !!t.polish && !t.polish.stop
+// The owner starts Lapidar on a room whose slices are all done or in review: nothing left to settle, nothing running.
+export function startPolish(b: Board, taskId: string, at = Date.now()): Task {
+  const t = findTask(b, taskId)
+  const cs = stepsOf(b, t)
+  if (t.state !== 'open' || t.conflict) throw new BoardError(`${t.id} is not open`)
+  if (polishing(t)) throw new BoardError(`${t.id} is already being polished`)
+  if (!cs.length || !cs.every((c) => c.status === 'review' || c.status === 'done')) throw new BoardError('Lapidar starts when every slice is done')
+  t.polish = { round: 0, max: POLISH_MAX, stop: '', rounds: [] }
+  t.updated = at
+  return t
+}
+export function stopPolish(b: Board, taskId: string, why: PolishStop, at = Date.now()): void {
+  const t = findTask(b, taskId)
+  if (!t.polish || t.polish.stop) return
+  t.polish.stop = why
+  // "Chega": the slices of the open round that have not started leave the queue (the owner pays for none of them); the one at work finishes
+  if (why === 'luiz') { const open = t.polish.rounds.at(-1)?.cards ?? []; b.cards = b.cards.filter((c) => !(open.includes(c.id) && c.status === 'ready')) }
+  t.updated = at
+}
+// A new round: each point becomes a slice of the room (the same way as "Refazer com nota"); returns the slices
+export function polishRound(b: Board, taskId: string, points: string[], at = Date.now()): Card[] {
+  const t = findTask(b, taskId)
+  if (!t.polish || t.polish.stop) throw new BoardError(`${t.id} is not being polished`)
+  const cards = points.slice(0, 3).map((p) => redoTask(b, taskId, p, at))
+  t.polish.round++
+  t.polish.rounds.push({ points: points.slice(0, 3), cards: cards.map((c) => c.id) })
+  return cards
 }
 
 export function markConflict(b: Board, taskId: string, message: string, at = Date.now(), files: string[] = []): Task {
@@ -270,6 +301,7 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     else if (c.status === 'review') {
       const grave = c.findings.filter(isGrave)
       const kind: NeedKind = checkFailed(c) ? 'failure' : grave.length ? 'finding' : 'review'
+      if (kind === 'review' && t && polishing(t)) continue // Lapidar goes round: the owner sees only the end
       out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check failed' : kind === 'finding' ? 'the reviewer found a serious problem' : 'ready to review'}`, detail: kind === 'failure' ? c.check!.output : kind === 'finding' ? grave.map((f) => f.summary).join('\n') : c.summary, at: c.updated })
     }
   }

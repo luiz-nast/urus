@@ -1,7 +1,7 @@
 // The floor ("o Andar") as plain data: one room per open task, what waits for the owner, the doors closed today.
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/andar.ts).
 import { ASK_CAP, type BoardSnap, type Task } from './board'
-import { midnight, needVerb, ROOM_LABEL, type Room, type TaskView, type Verb } from './sessions'
+import { labelOf, midnight, needVerb, type Room, type TaskView, type Verb } from './sessions'
 import type { NeedItem, NeedKind } from './tasks'
 
 export type Pip = 'ok' | 'run' | 'todo'
@@ -108,7 +108,7 @@ export function buildAndar(s: Src, now = Date.now()): Andar {
     }
     const pips = pipsOf(v)
     rooms.push({
-      id: t.id, title: t.title, branch: t.branch || `urus/${t.id}`, room: v.room, label: ROOM_LABEL[v.room],
+      id: t.id, title: t.title, branch: t.branch || `urus/${t.id}`, room: v.room, label: labelOf(t, v.room),
       seats: seatsOf(t, v, pips, s.reviewing.includes(t.id), spoke(s.cards, t.id)), pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready',
     })
   }

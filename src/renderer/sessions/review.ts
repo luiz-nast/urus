@@ -36,7 +36,7 @@ export function reviewHTML(r: ReviewView, ui: Ui, pics: Pics = { before: '', aft
     ? `<div class="rv-re"><input class="rv-in" data-keep data-fk="rv-note" aria-label="Refazer, uma linha" placeholder="Refazer: o que mudar? Vira uma fatia nova" maxlength="300"><button type="button" class="an-btn" data-do="redo-go" data-fk="rv-go">Criar fatia</button></div>`
     : ui.disc
       ? `<div class="rv-re"><span class="rv-cfm" role="alert">Descartar guarda a branch <code>${esc(r.branch)}</code> por 7 dias.</span><button type="button" class="an-btn dg" data-do="disc-go" data-fk="rv-discgo">Descartar mesmo</button><button type="button" class="an-btn" data-do="disc-no" data-fk="rv-discno">Voltar</button></div>`
-      : `<div class="rv-re"><button type="button" class="an-btn" data-do="redo" data-fk="rv-redo"${ui.pending ? ' disabled' : ''} title="Escreva uma linha do que mudar. Ela vira uma fatia nova.">Refazer com nota</button><button type="button" class="an-btn" data-do="disc" data-fk="rv-disc"${ui.pending ? ' disabled' : ''}>Descartar</button></div>`
+      : `<div class="rv-re"><button type="button" class="an-btn" data-do="polish" data-fk="rv-polish"${ui.pending ? ' disabled' : ''} title="As lentes olham o app e a sala faz até 3 voltas. Você ainda aceita no fim.">Lapidar até ficar bom</button><button type="button" class="an-btn" data-do="redo" data-fk="rv-redo"${ui.pending ? ' disabled' : ''} title="Escreva uma linha do que mudar. Ela vira uma fatia nova.">Refazer com nota</button><button type="button" class="an-btn" data-do="disc" data-fk="rv-disc"${ui.pending ? ' disabled' : ''}>Descartar</button></div>`
   return `<div class="rm-crumb"><button type="button" class="rm-back" data-do="back" data-fk="rv-back" aria-label="Voltar ao Andar">${back}Andar</button><h1>${esc(r.title)}</h1><code>${esc(r.branch)}</code><span class="an-pill" data-k="ready">${esc(r.label)}</span></div>
   <div class="rv-grid"><div class="rv-l"><div class="rv-photos">${frame('Antes', 'como estava', pics.before, 'Foto da tela antes do trabalho', false)}${frame('Depois', 'como ficou', pics.after, 'Foto da tela depois do trabalho', r.reviewed)}</div>
     <div class="rv-folds">${fold('diff', ui, 'Ver o diff', plural(r.files.length, 'arquivo'), diff)}${fold('ev', ui, 'Ver a evidência', r.tests ? `${r.tests} testes` : plural(r.evidence.length, 'comando'), ev)}</div></div>
@@ -103,6 +103,7 @@ export function mountReview(ctx: Ctx, id: string): ScreenHandle {
     switch (t.dataset.do) {
       case 'back': ctx.go({ task: null }); break
       case 'accept': void accept(); break
+      case 'polish': void act({ a: 'polish', task: id }); break // the shell shows the Lapidar screen
       case 'redo': set({ redo: true, disc: false }, 'rv-note'); break
       case 'redo-go': void redo(); break
       case 'disc': set({ disc: true, redo: false }, 'rv-discno'); break
@@ -128,6 +129,7 @@ export function mountReview(ctx: Ctx, id: string): ScreenHandle {
       if (e.key === 'a') { void accept(); return true }
       if (e.key === 'z' && ui.pending) { document.querySelector<HTMLElement>('.k-toast [data-undo]')?.click(); return true } // Desfazer from the keyboard
       if (ui.pending) return false // while the merge waits, Refazer and Descartar are off
+      if (e.key === 'l') { void act({ a: 'polish', task: id }); return true }
       if (e.key === 'r') { set({ redo: true, disc: false }, 'rv-note'); return true }
       if (e.key === 'x') { set({ disc: true, redo: false }, 'rv-discno'); return true }
       return false

@@ -254,7 +254,7 @@ function seedRecipe(projectsRoot) {
   const chk = (ok) => ({ command: 'npm test', output: '', ok, at: at(5) })
   const task = (n, title, o = {}) => ({
     id: `T-${n}`, title, brief: title, mode: o.mode ?? 'plan', state: o.state ?? 'open', sessionId: '', branch: o.wt ? `urus/T-${n}` : '', worktree: o.wt ? wt(`T-${n}`) : '', base: o.wt ? 'main' : '',
-    summary: o.summary ?? '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: o.ask ?? null, asked: o.asked ?? 0, deep: false, assumptions: [], created: o.created ?? at(120), updated: o.updated ?? at(10), accepted: o.accepted ?? 0, lenses: o.lenses ?? [],
+    summary: o.summary ?? '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: o.ask ?? null, asked: o.asked ?? 0, deep: false, assumptions: [], created: o.created ?? at(120), updated: o.updated ?? at(10), accepted: o.accepted ?? 0, lenses: o.lenses ?? [], polish: o.polish ?? null,
   })
   let cn = 0
   const card = (taskN, title, status, o = {}) => {
@@ -301,14 +301,23 @@ function seedRecipe(projectsRoot) {
   writeFileSync(join(dk, `${c19[2].id}-after.png`), png(640, 400, grid('#1d1a1a', '#332d2a', '#f4efe6')))
   c19[2].shots = { before: 'before.png', after: `${c19[2].id}-after.png`, at: at(10) }
   add(t19, c19)
-  // T-17 Lista de compras: running (the Lapidar lap and the Luiz lens come with B12)
-  const c17 = [card(17, 'Adicionar item na lista', 'done'), card(17, 'Agrupar por corredor', 'done'), card(17, 'Desfazer ao riscar item', 'ready')]
-  add(task(17, 'Lista de compras', { wt: true, updated: at(3), lenses: ['luiz'] }), c17)
-  tasks[tasks.length - 1].preview = { command: 'npm run dev', url: 'http://localhost:5173/', ok: false } // the brain wrote it: the Sala asks the owner
-  doing(c17[2], 'A lente do Luiz achou 3 pontos. O builder arruma.')
-  // T-23 Corrigir acento no título: a quick task running its check
+  // T-17 Lista de compras: Lapidar, round 2 of 3. Round 1 made the Limpar button (photo), round 2 has the three points of the lens Luiz: one being done, two waiting
+  const c17 = [card(17, 'Adicionar item na lista', 'done'), card(17, 'Mostrar o botão Limpar', 'done'), card(17, 'Botão Limpar no celular', 'ready'), card(17, 'Agrupar por corredor', 'ready'), card(17, 'Desfazer ao riscar item', 'ready')]
+  c17[1].changed = 'Entrou o botão Limpar e 2 itens riscados.'
+  const ld = join(wt('T-17'), '.urus', 'shots')
+  mkdirSync(ld, { recursive: true })
+  const list = (clear) => png(640, 400, [[0, 0, 640, 400, '#fffaf4'], [0, 0, 640, 44, '#f1e7d8'], [24, 14, 120, 16, '#2a2443'], [140, 60, 360, 320, '#ffffff'], ...[0, 1, 2, 3, 4, 5].map((r) => [156, 110 + r * 40, 328, 24, r > 3 && clear ? '#cfe8d8' : '#f1e7d8']), ...(clear ? [[400, 72, 84, 26, '#d8442c']] : [])])
+  writeFileSync(join(ld, `${c17[1].id}-after.png`), list(true))
+  c17[1].shots = { before: '', after: `${c17[1].id}-after.png`, at: at(20) }
+  writeFileSync(join(ld, `${c17[0].id}-after.png`), list(false)) // the plan's last photo: the app as the first lens sees it
+  c17[0].changed = 'Lista básica, sem botão de limpar.'
+  c17[0].shots = { before: '', after: `${c17[0].id}-after.png`, at: at(40) }
+  add(task(17, 'Lista de compras', { wt: true, updated: at(3), lenses: ['luiz'], polish: { round: 2, max: 3, stop: '', rounds: [{ points: ['a lista não deixa limpar os itens riscados'], cards: [c17[1].id] }, { points: ['o botão de limpar some no celular', 'a lista não agrupa por corredor', 'falta desfazer ao riscar item'], cards: [c17[2].id, c17[3].id, c17[4].id] }] } }), c17)
+  doing(c17[2], 'O builder arruma o botão no celular.')
+  // T-23 Corrigir acento no título: a quick task running its check; the brain wrote a command to start the app: the Sala asks the owner
   const c23 = [card(23, 'Corrigir o acento no título', 'ready')]
   add(task(23, 'Corrigir acento no título', { mode: 'quick', wt: true, updated: at(1) }), c23)
+  tasks[tasks.length - 1].preview = { command: 'npm run dev', url: 'http://localhost:5173/', ok: false }
   doing(c23[0], 'Running check: npm test')
   // closed today: they became doors
   add(task(14, 'Favoritar receita', { state: 'merged', accepted: at(30) }), [card(14, 'Botão de favoritar', 'done')])
@@ -393,7 +402,7 @@ const roomScene = (name, proj, id, shows) => screen(name, async ({ app, theme })
 roomScene('sala', recipe, 'T-21', 'Sala: Busca por ingrediente, slice 2 of 3 running, the board, the TV with the last photo, the mural, four desks')
 screen('sala-foto-pedido', async ({ app, theme }) => {
   const p = await recipe(app)
-  await go(p, { tab: 'tasks', task: 'T-17' }, 'room:T-17')
+  await go(p, { tab: 'tasks', task: 'T-23' }, 'room:T-23')
   await waitFor(p, '.rm-pv')
   await shot(p, 'sala-foto-pedido', theme, 'Sala: the brain wrote a command to start the app; the room asks the owner before it runs')
 })
@@ -456,6 +465,14 @@ screen('review-descartar', async ({ app, theme }) => {
   const p = await reviewOpen(app)
   await click(p, '[data-do=disc]'); await settle(p, 200)
   await shot(p, 'review-descartar', theme, 'Review: Descartar asks first and says the branch stays 7 days; focus on Voltar')
+})
+// the Lapidar (B12): the room goes round; the rounds with photos, the points of the lens Luiz, "Chega, tá bom assim"
+screen('lapidar', async ({ app, theme }) => {
+  const p = await recipe(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-17' }, 'lapidar:T-17')
+  await waitFor(p, '.lp-ph img'); await settle(p, 300)
+  await shot(p, 'lapidar', theme, 'Lapidar: Lista de compras, volta 2 de 3, the rounds with photos, the 3 points of the lens Luiz, the stop conditions and Chega, tá bom assim (apricot)')
 })
 // the Vitrine (B10): three rooms from earlier days, and the Modo escuro that still waits for the owner's OK
 const vitrineOpen = async (app) => {
@@ -638,6 +655,24 @@ screen('keys', async ({ app }) => {
   check((await screenKey(q)) === 'review:T-19' && (await q.evaluate(() => !document.querySelector('[data-fk=rv-note]'))), 'Esc in the line should only close it')
   await press(q, 'Escape'); await settle(q, 300)
   check((await screenKey(q)) === 'tasks', 'Esc on the Review should go back to the Andar')
+  // the Lapidar button lives on the Review; the key l would start real work, so it is not pressed here
+  // Lapidar (B12): from the body Esc goes back and c stops it ("Chega"); the board file is put back afterwards
+  const file = join(app.projectsRoot, 'pixel-garden', '.urus', 'board.json')
+  const orig = readFileSync(file, 'utf8')
+  try {
+    await go(q, { tab: 'tasks', task: 'T-17' }, 'lapidar:T-17')
+    await waitFor(q, '.lp-stops'); await blur(q); await press(q, 'Escape'); await settle(q, 300)
+    check((await screenKey(q)) === 'tasks', 'Esc on the Lapidar should go back to the Andar')
+    await go(q, { tab: 'tasks', task: 'T-17' }, 'lapidar:T-17')
+    await waitFor(q, '.lp-stops'); await blur(q); await press(q, 'c'); await settle(q, 600)
+    // every queued slice leaves (the fixture's running slice is only on the demo overlay): all done, so the room lands in the Review
+    check((await screenKey(q)) === 'review:T-17', 'c on the Lapidar should stop it and land in the Review')
+    check(await q.evaluate(async () => { const b = await window.urus.boardGet('pixel-garden'); return b.value.cards.filter((c) => c.taskId === 'T-17' && c.status === 'ready').length === 0 }), 'c should take the queued slices out of the queue')
+  } finally {
+    writeFileSync(file, orig)
+    // the board file was rewritten behind the app's back: a refused act (empty command) makes it read the file from disk and push it
+    await q.evaluate(() => window.urus.boardAct('pixel-garden', { a: 'previewOk', task: 'T-23', command: '' }).catch(() => {})); await settle(q, 400)
+  }
   console.log('keys ok')
 })
 

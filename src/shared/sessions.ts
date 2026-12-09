@@ -4,7 +4,7 @@ import { ASK_CAP, type AskDto, type Board, type Card, type Status, type Task } f
 import type { Item } from './chat'
 import type { Finding } from './review'
 import { appendLearned, LEARNED_HEADING } from './review'
-import { buildNeeds, checkFailed, resetDue, stepsOf, taskProgress, taskStage, type NeedItem, type NeedKind, type Stage } from './tasks'
+import { buildNeeds, checkFailed, polishing, resetDue, stepsOf, taskProgress, taskStage, type NeedItem, type NeedKind, type Stage } from './tasks'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
@@ -78,6 +78,8 @@ export function needVerb(kind: NeedKind): Verb {
   return kind === 'plan' || kind === 'mold' ? 'Aprovar' : kind === 'review' || kind === 'failure' ? 'Ver' : kind === 'conflict' || kind === 'finding' ? 'Resolver' : 'Responder'
 }
 
+// While Lapidar goes round the room is working, even between two rounds when no slice runs
+export const labelOf = (t: Pick<Task, 'polish'>, room: Room): string => (room === 'working' && polishing(t) ? workLabel({ lap: { n: Math.max(1, t.polish!.round), of: t.polish!.max } }) : ROOM_LABEL[room])
 // The two labels of Working: a polish lap and the night shift are not states of their own.
 export function workLabel(o: { lap?: { n: number; of: number }; night?: boolean }): string {
   return o.night ? 'Plantão, noite' : o.lap ? `Lapidar, volta ${o.lap.n} de ${o.lap.of}` : ROOM_LABEL.working
@@ -135,7 +137,7 @@ export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     const { sum, check } = rollup(steps)
     const reviewing = live.filter((c) => c.status === 'review' || (stage === 'review' && c.status === 'done'))
     views[t.id] = {
-      id: t.id, stage, room: roomState(stage, mine), verb: mine.length ? needVerb(mine[0].kind) : null, group: groupStage(b, t), progress: taskProgress(b, t), steps, needs: mine, since: mine.length ? Math.min(...mine.map((n) => n.at)) : 0,
+      id: t.id, stage, room: polishing(t) && roomState(stage, mine) === 'ready' ? 'working' : roomState(stage, mine), verb: mine.length ? needVerb(mine[0].kind) : null, group: groupStage(b, t), progress: taskProgress(b, t), steps, needs: mine, since: mine.length ? Math.min(...mine.map((n) => n.at)) : 0,
       cost: all.reduce((s, c) => s + c.costUsd, 0), checks: sum, check,
       now: worker?.now || mine[0]?.detail || (stage === 'ready' ? 'Waiting for a free desk' : ''), agent: worker?.agent ?? '', running: !!worker && worker.status === 'doing',
       worktreeReady: o.worktreeReady(t), estimate: Math.round(planned.length * per * 100) / 100,

@@ -31,6 +31,8 @@ export const REVIEWER_TOOLS = ['Read', 'Grep', 'Glob']
 // lens: a point of view (the prompt of its mold) and the photos of the screen; it judges taste and use, not bugs, and sends at most 3 points
 export interface Lens { name: string; prompt: string; photos: string[] }
 export const LENS_FINDINGS = 3
+// The lens "Luiz" of Lapidar: it puts on the owner's clothes. Used when the project has no mold of that name.
+export const LUIZ_LENS = { model: 'sonnet', prompt: 'You are the lens "Luiz": you wear the clothes of the owner. Open the photos and the app files and tell what the owner, who will use this every day, would not like: a thing that is hard to use, missing, ugly or confusing. Skip bugs the tests would catch. Write each summary in Brazilian Portuguese, one plain sentence the owner would say. Use severity "high" or "medium" only for what really matters and "low" for small taste.' }
 export function reviewerPrompt(i: { title: string; goal: string; acceptance: string[]; plan: string; stat: string; diff: string; evidence: string }, lens?: Lens): string {
   const acc = i.acceptance.length ? `\nDone when:\n${i.acceptance.map((a) => `- ${a}`).join('\n')}` : ''
   const judge = lens

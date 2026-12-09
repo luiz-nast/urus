@@ -3,10 +3,10 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Options, PermissionResult, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { find } from '../../shared/board'
+import { find, type Task } from '../../shared/board'
 import { MODELS } from '../../shared/claude'
-import { appendLearned, cleanLearnLine, diffSize, isRisky, learnPrompt, LENS_FINDINGS, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, SEVERITIES, type ReviewPolicy, type Suggestion } from '../../shared/review'
-import { addSuggestion, dropSuggestion, findSuggestion, stepsOf, takeSuggestion } from '../../shared/tasks'
+import { appendLearned, cleanLearnLine, diffSize, isRisky, learnPrompt, LENS_FINDINGS, LUIZ_LENS, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, SEVERITIES, type Finding, type ReviewPolicy, type Suggestion } from '../../shared/review'
+import { addSuggestion, dropSuggestion, findSuggestion, polishing, stepsOf, takeSuggestion } from '../../shared/tasks'
 import { parseShowcase, showcasePrompt } from '../../shared/vitrine'
 import { InputQueue, type QueryFn } from '../claude/manager'
 import { insideProject } from './runner'
@@ -120,25 +120,50 @@ export class BoardHelpers {
   async lensReview(id: string): Promise<void> {
     const c = find(this.d.svc.board, id)
     const t = this.d.svc.board.tasks.find((x) => x.id === c.taskId)
-    if (!t || c.status !== 'review') return
+    if (!t || c.status !== 'review' || polishing(t)) return // Lapidar asks the lenses once per round (look), not once per slice
     const cwd = t.worktree && existsSync(t.worktree) ? t.worktree : this.d.dir
     const ranAt = c.history.filter((h) => h.status === 'doing').pop()?.at ?? 0
     const photos = c.shots && c.shots.at >= ranAt ? [c.shots.before, c.shots.after].filter(Boolean).map((f) => join(cwd, SHOT_DIR, f)) : []
     const { diff, evidence } = await this.material(c, cwd, t.base).catch(() => ({ diff: '', evidence: '' }))
     await Promise.all(t.lenses.map(async (name) => {
-      try {
-        const lens = this.d.lens(name)
-        if (!lens) return
-        const r = await this.oneShot(reviewerPrompt({ title: c.title, goal: c.goal, acceptance: c.acceptance, plan: t.summary, stat: c.diff, diff, evidence }, { name, prompt: lens.prompt, photos }), {
-          cwd, model: MODELS.find((m) => m === lens.model) ?? 'sonnet', tools: REVIEWER_TOOLS, maxTurns: 10, maxBudgetUsd: 0.5, // no Edit, Write or Bash: a lens cannot change anything
-          canUseTool: async (tool, input) => (REVIEWER_TOOLS.includes(tool) && insideProject(cwd, input) ? { behavior: 'allow', updatedInput: input } : deny('A lens only reads files inside the project.')),
-        }, c.taskId)
-        const points = parseFindings(r.text)?.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)).slice(0, LENS_FINDINGS)
-        if (!points) return
-        this.d.svc.mutate((b) => { find(b, id).costUsd += r.usd })
-        this.d.svc.event(id, { t: 'say', from: name, to: 'brain', text: points.length ? `${points.length === 1 ? 'Um ponto' : `${points.length} pontos`}: ${points.map((p) => p.summary).join(' ')}` : 'Olhei a fatia. Nada a apontar.' })
-      } catch { /* a lens that fails is silent: the room goes on */ }
+      const points = await this.askLens(name, this.d.lens(name), { c, t, cwd, photos, diff, evidence })
+      if (!points) return
+      this.d.svc.mutate((b) => { find(b, id).costUsd += points.usd })
+      this.d.svc.event(id, { t: 'say', from: name, to: 'brain', text: points.list.length ? `${points.list.length === 1 ? 'Um ponto' : `${points.list.length} pontos`}: ${points.list.map((p) => p.summary).join(' ')}` : 'Olhei a fatia. Nada a apontar.' })
     }))
+  }
+
+  // One lens, read only, on a slice: its points sorted by severity (at most 3), or null when the lens is gone, failed or answered nothing readable
+  private async askLens(name: string, lens: { prompt: string; model: string } | null, o: { c: ReturnType<typeof find>; t: Task; cwd: string; photos: string[]; diff: string; evidence: string }): Promise<{ list: Finding[]; usd: number } | null> {
+    try {
+      if (!lens) return null
+      const { c, t, cwd } = o
+      const r = await this.oneShot(reviewerPrompt({ title: c.title, goal: c.goal, acceptance: c.acceptance, plan: t.summary, stat: c.diff, diff: o.diff, evidence: o.evidence }, { name, prompt: lens.prompt, photos: o.photos }), {
+        cwd, model: MODELS.find((m) => m === lens.model) ?? 'sonnet', tools: REVIEWER_TOOLS, maxTurns: 10, maxBudgetUsd: 0.5, // no Edit, Write or Bash: a lens cannot change anything
+        canUseTool: async (tool, input) => (REVIEWER_TOOLS.includes(tool) && insideProject(cwd, input) ? { behavior: 'allow', updatedInput: input } : deny('A lens only reads files inside the project.')),
+      }, c.taskId)
+      const list = parseFindings(r.text)?.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)).slice(0, LENS_FINDINGS)
+      return list ? { list, usd: r.usd } : null
+    } catch { return null } // a lens that fails is silent: the room goes on
+  }
+
+  // Lapidar: the lens "Luiz" and the room's own lenses look at the app as it is now. Up to 3 important points (not 'low'), the worst first; [] when there are none; null when no lens could look.
+  async look(taskId: string): Promise<string[] | null> {
+    const b = this.d.svc.board
+    const t = b.tasks.find((x) => x.id === taskId)
+    const cs = t ? stepsOf(b, t).filter((x) => x.status !== 'inbox') : []
+    const c = [...cs].reverse().find((x) => x.shots) ?? cs[cs.length - 1]
+    if (!t || !c) return null
+    const cwd = t.worktree && existsSync(t.worktree) ? t.worktree : this.d.dir
+    const photos = c.shots ? [c.shots.after].filter(Boolean).map((f) => join(cwd, SHOT_DIR, f)) : []
+    const withDiff = [...cs].reverse().find((x) => x.diff) ?? c
+    const { diff, evidence } = await this.material(withDiff, cwd, t.base).catch(() => ({ diff: '', evidence: '' }))
+    const names = ['luiz', ...t.lenses.filter((n) => n !== 'luiz')]
+    const got = await Promise.all(names.map((n) => this.askLens(n, this.d.lens(n) ?? (n === 'luiz' ? LUIZ_LENS : null), { c: { ...c, title: t.title, goal: t.brief || t.title, acceptance: [], diff: withDiff.diff }, t, cwd, photos, diff, evidence })))
+    const ok = got.filter((x): x is { list: Finding[]; usd: number } => !!x)
+    if (!ok.length) return null
+    this.d.svc.mutate((x) => { find(x, c.id).costUsd += ok.reduce((s, y) => s + y.usd, 0) })
+    return ok.flatMap((x) => x.list).filter((f) => f.severity !== 'low').sort((a, b2) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b2.severity)).slice(0, 3).map((f) => f.summary)
   }
 
   // The brain's one line for CLAUDE.md after a Send back; '' when it has none or the call failed.

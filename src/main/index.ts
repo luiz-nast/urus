@@ -24,6 +24,7 @@ import { RepoGit } from './board/git'
 import { TaskLifecycle } from './board/lifecycle'
 import { BoardHelpers } from './board/helpers'
 import { autoApprove } from './board/autoapprove'
+import { Polisher } from './board/polish'
 import { runCheck } from './board/checkrun'
 import { SHOT_DIR, takeShots, touchesScreen } from './board/shots'
 import { BOARD_ALLOWED, buildBoardServer } from './board/mcp'
@@ -31,14 +32,14 @@ import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
-import { ACCEPT_GRACE_MS, answerAsk, approvePlan, approvePreview, askMore, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, redoTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
+import { ACCEPT_GRACE_MS, answerAsk, approvePlan, approvePreview, askMore, buildNeeds, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, polishing, redoTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
 import { brainOpening, findingLines, midnight } from '../shared/sessions'
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
 import { readDemo } from './board/demo'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
 import { SHOWCASE_DIR } from '../shared/vitrine'
-import { approve, find as findCard, SHOT_FILE, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
+import { approve, find as findCard, POLISH_CARDS, SHOT_FILE, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
 import { MAX_PARALLEL } from '../shared/worktree'
 import { validMoldName } from '../shared/molds'
 import { readFileSync } from 'node:fs'
@@ -302,6 +303,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
     }
     return h
   }
+  const polishers = new Map<string, Polisher>()
+  const polishOf = (slug: string): Polisher => {
+    let p = polishers.get(slug)
+    if (!p) { p = new Polisher({ svc: boardOf(slug), look: (id) => loadSdk().then(() => helpersOf(slug).look(id)), kick: () => { void loadSdk().then(() => runnerOf(slug).kick()) }, budget: () => readCardBudget(dirOf(slug)) * POLISH_CARDS }); polishers.set(slug, p) }
+    return p
+  }
   // a repo that was cloned or adopted can plant project.json: its autonomy counts only once the owner trusts the project
   const autonomyOf = (slug: string): Autonomy => (projects.isTrusted(slug) ? readAutonomy(dirOf(slug)) : 'ask')
   const moldList = (slug: string) => listMolds(dirOf(slug), home, readMoldsOff(dirOf(slug)))
@@ -348,12 +355,14 @@ if (!app.requestSingleInstanceLock({ paths })) {
         autonomy: () => autonomyOf(slug),
         review: (id) => helpersOf(slug).review(id),
         // the lenses wait for the photo: they look at the slice with it (no preview: the shots hook settles at once; a red check never gets here, so no lens looks at a broken slice)
-        shots: (id) => shootCard(slug, id).finally(() => helpersOf(slug).lensReview(id)),
+        shots: (id) => shootCard(slug, id).finally(() => helpersOf(slug).lensReview(id)).finally(() => polishOf(slug).settled(boardOf(slug).board.cards.find((c) => c.id === id)?.taskId ?? '')),
+        settled: (id) => { void polishOf(slug).settled(boardOf(slug).board.cards.find((c) => c.id === id)?.taskId ?? '') },
         session: { get: (c) => meta.cardSession(c), set: (c, id) => meta.setCardSession(c, id) },
         canStart: () => claude.hasSlot(),
         onWorkers: (n) => { workers += n },
       })
       runners.set(slug, r)
+      for (const t of boardOf(slug).board.tasks) if (polishing(t)) void polishOf(slug).settled(t.id) // a restart in the middle of Lapidar: pick the round up again
     }
     return r
   }
@@ -663,6 +672,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
         })
         return `${id} entra na main em ${ACCEPT_GRACE_MS / 1000} s.`
       }
+      case 'polish': { const id = taskId(a.task); await loadSdk(); polishOf(slug).start(id); return `${id}: lapidando. A sala volta a olhar o app.` }
+      case 'polishStop': { const id = taskId(a.task); const n = boardOf(slug).board.tasks.find((t) => t.id === id)?.polish?.round ?? 0; polishOf(slug).stop(id); return `Parou na volta ${Math.max(1, n)}. O que já ficou pronto está te esperando.` }
       case 'acceptHold': { lifeOf(slug).hold(taskId(a.task), a.on === true); return '' }
       case 'acceptUndo': { const id = taskId(a.task); return lifeOf(slug).undoAccept(id) ? `Desfeito. ${id} continua esperando você.` : `${id} já entrou na main.` }
       case 'redo': {

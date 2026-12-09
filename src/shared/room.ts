@@ -2,7 +2,7 @@
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/room.ts).
 import type { BoardSnap, Card } from './board'
 import { lensName, nowOf, NAME, oneLine, pipsOf, readyText, seatsOf, spoke, type AndarRoom, type Pip, type Seat, type Who } from './andar'
-import { ROOM_LABEL } from './sessions'
+import { labelOf } from './sessions'
 import { money } from './format'
 
 export type Speaker = string // Who, 'you' or a lens (its mold name)
@@ -73,7 +73,7 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
 
   const seated = new Set<string>(seats.map((x) => x.agent))
   const shot = mine.map((c, i) => ({ c, i })).reverse().find((x) => x.c.shots)
-  const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: ROOM_LABEL[v.room], seats, pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready' }
+  const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: labelOf(t, v.room), seats, pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready' }
   return {
     id, title: t.title, branch: room.branch, label: room.label, room: v.room,
     sub: cur >= 0 ? `fatia ${cur + 1} de ${pips.length}` : shaping ? 'planejando' : '',

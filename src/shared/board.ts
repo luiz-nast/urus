@@ -65,6 +65,13 @@ export interface TaskAsk { text: string; options: string[]; n: number; pick: num
 export interface Preview { command: string; url: string; ok: boolean }
 // What the Vitrine keeps of an accepted room: the owner-facing line, the area (the filter), the "pronto quando" lines and the two photos (file names under .urus/vitrine/)
 export interface Showcase { line: string; area: string; at: number; lines: string[]; before: string; after: string }
+// Lapidar: after the plan the room goes round: the lenses look, the brain makes up to 3 slices, builder, check and reviewer do them. It stops at `max` rounds, with no important point, when the room budget is used up, when the owner says enough, or when a slice needs the owner.
+export const POLISH_MAX = 3
+export const POLISH_CARDS = 6 // the room may spend this many cards' budgets in all
+export const POLISH_STOPS = ['rounds', 'clean', 'budget', 'luiz', 'stuck'] as const
+export type PolishStop = (typeof POLISH_STOPS)[number]
+export interface PolishRound { points: string[]; cards: string[] } // what the lenses found and the slices made from it
+export interface Polish { round: number; max: number; stop: PolishStop | ''; rounds: PolishRound[] } // stop '' while it goes on; rounds[round - 1] is the round in hand
 export interface Task {
   id: string
   title: string
@@ -91,6 +98,7 @@ export interface Task {
   showcase: Showcase | null // set when the room is accepted; the Vitrine reads it
   tests: Record<string, number> // per check command: the most tests a passing run of it showed; that count may not fall below it. A new command starts fresh
   lenses: string[] // 0 to LENS_MAX mold names that look at each finished slice, read only
+  polish: Polish | null // set when the owner starts Lapidar
 }
 export interface Board { v: 2; next: number; nextTask: number; nextSuggestion: number; tasks: Task[]; cards: Card[]; molds: ProposedMold[]; suggestions: Suggestion[] }
 
@@ -98,7 +106,7 @@ export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, nextSugges
 
 export const LEGACY_TITLE = 'Earlier work'
 export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
-  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, assumptions: [], created: at, updated: at, accepted: 0, preview: null, showcase: null, tests: {}, lenses: [] }
+  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, assumptions: [], created: at, updated: at, accepted: 0, preview: null, showcase: null, tests: {}, lenses: [], polish: null }
   b.tasks.push(t)
   return t
 }
@@ -390,6 +398,12 @@ const shotsOf = (v: unknown): Shots | null => {
   return p && typeof p === 'object' && name(p.after) ? { before: name(p.before), after: name(p.after), at: num(p.at) } : null
 }
 
+const polishOf = (v: unknown): Polish | null => {
+  const p = v as Record<string, unknown> | null
+  if (!p || typeof p !== 'object') return null
+  const rounds = (Array.isArray(p.rounds) ? p.rounds : []).slice(0, POLISH_MAX).map((r: Record<string, unknown>) => ({ points: strs(r?.points).slice(0, 3), cards: strs(r?.cards).slice(0, 3) }))
+  return { round: Math.min(rounds.length, Math.max(0, Math.floor(num(p.round)))), max: POLISH_MAX, stop: POLISH_STOPS.find((x) => x === p.stop) ?? '', rounds }
+}
 const showcaseOf = (v: unknown): Showcase | null => {
   const p = v as Record<string, unknown> | null
   const name = (x: unknown) => (isStr(x) && SHOT_FILE.test(x) ? x : '')
@@ -416,7 +430,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       id: raw.id, title: raw.title, brief: isStr(raw.brief) ? raw.brief : '', mode: TASK_MODES.find((m) => m === raw.mode) ?? 'plan', state: TASK_STATES.find((m) => m === raw.state) ?? 'open',
       sessionId: isStr(raw.sessionId) ? raw.sessionId : '', branch: raw.branch === `urus/${raw.id}` ? raw.branch : '', worktree: isStr(raw.worktree) && raw.worktree.split(/[\/]/).pop() === raw.id ? raw.worktree : '', // the file is shared through git: only the places Urus makes are believed
        base: isStr(raw.base) ? raw.base : '', summary: isStr(raw.summary) ? raw.summary : '',
-      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), deep: raw.deep === true, assumptions: strs(raw.assumptions), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted), preview: previewOf(raw.preview), showcase: showcaseOf(raw.showcase), tests: Object.fromEntries(Object.entries(raw.tests && typeof raw.tests === 'object' ? raw.tests : {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n))) as Record<string, number>, lenses: strs(raw.lenses).filter((l) => sayWho(l) && !SEAT_NAMES.includes(l)).slice(0, LENS_MAX), // an old number is dropped: the base starts again
+      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), deep: raw.deep === true, assumptions: strs(raw.assumptions), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted), preview: previewOf(raw.preview), showcase: showcaseOf(raw.showcase), tests: Object.fromEntries(Object.entries(raw.tests && typeof raw.tests === 'object' ? raw.tests : {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n))) as Record<string, number>, polish: polishOf(raw.polish), lenses: strs(raw.lenses).filter((l) => sayWho(l) && !SEAT_NAMES.includes(l)).slice(0, LENS_MAX), // an old number is dropped: the base starts again
     })
   }
   const cards: Card[] = []
@@ -526,6 +540,8 @@ export type BoardAct =
   | { a: 'setcheck'; id: string; command: string }
   | { a: 'park'; task: string; on: boolean }
   | { a: 'previewOk'; task: string; command: string } // the owner lets Urus run the preview command the brain wrote
+  | { a: 'polish'; task: string } // Lapidar até ficar bom
+  | { a: 'polishStop'; task: string } // Chega, tá bom assim
   | { a: 'run' }
   | { a: 'acceptTask'; task: string }
   | { a: 'acceptLater'; task: string } // the Review: the merge runs in 18 s unless undone
