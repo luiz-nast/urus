@@ -76,9 +76,9 @@ textarea.sx-field{resize:vertical;line-height:1.5}
 
 @media (prefers-reduced-motion:reduce){.sx *{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 
-/* light theme: the one primary is a solid terracotta with a cream label (AA), not the red to magenta gradient that reads as an error */
-:root[data-theme=light] .sx .k-btn.pri{background:var(--apricot);box-shadow:var(--e1)}
-:root[data-theme=light] .sx .k-btn.pri:hover{background:color-mix(in srgb,var(--apricot) 88%,var(--text))}
+/* the one primary is flat apricot (no gradient, no shadow), in both themes */
+.sx .k-btn.pri,.k-scrim[data-sx] .k-btn.pri{background:var(--apricot);box-shadow:none}
+.sx .k-btn.pri:hover,.k-scrim[data-sx] .k-btn.pri:hover{background:color-mix(in srgb,var(--apricot) 88%,var(--text))}
 /* apricot means you, and it lives on an edge, a dot, a chip and the primary: card bodies stay neutral */
 .sx-card.warm{background:var(--s1)}
 .sx .k-chip{height:24px}

@@ -7,7 +7,7 @@ import { buildSnap } from '../src/main/board/snap'
 import { boardTools } from '../src/main/board/tools'
 import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board'
 import type { Item } from '../src/shared/chat'
-import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, headline, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
+import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
 import { buildAndar, nextText, seatsOf } from '../src/shared/andar'
 import { buildMesa, buildRoom, msgOf, statFiles } from '../src/shared/room'
 import { createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
@@ -106,12 +106,7 @@ describe('floor', () => {
   })
 })
 
-describe('headline and spend', () => {
-  test('sentences with the right plural', () => {
-    expect(headline({ need: 5, running: 2, spent: 1.42 }, money)).toBe('5 things need you. 2 tasks are running. You spent $1.42 today.')
-    expect(headline({ need: 1, running: 1, spent: 0 }, money)).toBe('1 thing needs you. 1 task is running. You spent $0.00 today.')
-    expect(headline({ need: 0, running: 0, spent: 0.5 }, money)).toBe('Nothing needs you. Nothing is running. You spent $0.50 today.')
-  })
+describe('spend', () => {
   test('spent today counts cards touched since local midnight', () => {
     const b = emptyBoard()
     createTask(b, { title: 'a', brief: 'a', mode: 'quick' })

@@ -92,9 +92,9 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const parked = v.stage === 'parked'
     const done = v.stage === 'done'
     const meta = `<div class="tk-meta">${stageChip(v.stage, { label: stageText(v) })}<span class="k-cost">${esc(money(v.cost))}</span>${v.steps.length ? checkChip(v.check, v.checks) : ''}${t.branch ? `<span class="k-chip mono tk-br" aria-label="Branch">${ic('branch', 12)}${esc(t.branch)}</span>` : ''}</div>`
-    return `<div class="tk-top"><button type="button" class="k-btn sm ghost" data-do="back" data-fk="back">${ic('back', 14)}Back to tasks${kbd('Esc')}</button>
+    return `<div class="tk-top"><button type="button" class="k-btn sm ghost" data-do="back" data-fk="back">${ic('back', 14)}Voltar ao andar${kbd('Esc')}</button>
       <span class="k-chip mono">${esc(t.id)}</span><h1 class="tk-title">${esc(taskTitle(t, id))}</h1>${meta}
-      ${done ? '' : `<button type="button" class="k-btn sm${parked ? ' pri' : ''}" data-do="park" data-fk="park">${parked ? 'Unpark' : 'Park'}</button><button type="button" class="k-btn sm ghost warn" data-do="discard" data-fk="discard">Discard task</button>`}</div>`
+      ${done ? '' : `<button type="button" class="k-btn sm${parked ? ' pri' : ''}" data-do="park" data-fk="park">${parked ? 'Retomar' : 'Estacionar'}</button><button type="button" class="k-btn sm ghost warn" data-do="discard" data-fk="discard">Descartar sala</button>`}</div>`
   }
 
   type Rn = { sec: string; label: string; sub: string; st: 'done' | 'cur' | 'you' | 'todo' }
@@ -103,20 +103,20 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const k = kindOf()
     const cs = cardsOf()
     const done = cs.filter((c) => c.status === 'done').length
-    const plan: Rn = k === 'plan' ? { sec: 'plan', label: 'Plan', sub: 'Waiting for you', st: 'you' }
-      : k === 'ask' ? { sec: 'plan', label: 'Plan', sub: 'The brain asks', st: 'you' }
-      : k === 'shaping' ? { sec: 'plan', label: 'Plan', sub: 'The brain is writing', st: 'cur' }
-      : { sec: 'plan', label: 'Plan', sub: t.mode === 'quick' ? 'Quick task, no plan' : `${plural(cs.length, 'step')} approved`, st: 'done' }
+    const plan: Rn = k === 'plan' ? { sec: 'plan', label: 'Plano', sub: 'Espera você', st: 'you' }
+      : k === 'ask' ? { sec: 'plan', label: 'Plano', sub: 'O cérebro pergunta', st: 'you' }
+      : k === 'shaping' ? { sec: 'plan', label: 'Plano', sub: 'O cérebro está escrevendo', st: 'cur' }
+      : { sec: 'plan', label: 'Plano', sub: t.mode === 'quick' ? 'Rápido, sem plano' : `${plural(cs.length, 'fatia')} aprovada${cs.length === 1 ? '' : 's'}`, st: 'done' }
     const open = v.stage === 'ready' || v.stage === 'running' || v.stage === 'needs'
-    const steps: Rn = { sec: 'steps', label: 'Steps', sub: cs.length ? `${done} of ${cs.length} done` : k === 'plan' || k === 'ask' || k === 'shaping' ? 'After approval' : 'None yet', st: k === 'steps' ? (v.stage === 'needs' ? 'you' : 'cur') : open ? 'cur' : cs.length && done === cs.length ? 'done' : k === 'review' || k === 'conflict' || k === 'done' ? 'done' : 'todo' }
-    const review: Rn = { sec: 'review', label: 'Review', sub: k === 'done' ? `Accepted ${clock(t.accepted)}` : k === 'conflict' ? 'Merge stopped' : k === 'review' ? 'Waiting for you' : 'After the steps', st: k === 'done' ? 'done' : k === 'review' || k === 'conflict' ? 'you' : 'todo' }
-    const learned: Rn = { sec: 'learned', label: 'Learned', sub: t.learned.length ? `${plural(t.learned.length, 'line')} added` : 'Nothing yet', st: k === 'done' && t.learned.length ? 'done' : 'todo' }
-    return [{ sec: 'brief', label: 'Brief', sub: `Added ${clock(t.created)}`, st: 'done' }, plan, steps, review, learned]
+    const steps: Rn = { sec: 'steps', label: 'Fatias', sub: cs.length ? `${done} de ${cs.length} prontas` : k === 'plan' || k === 'ask' || k === 'shaping' ? 'Depois da aprovação' : 'Nenhuma ainda', st: k === 'steps' ? (v.stage === 'needs' ? 'you' : 'cur') : open ? 'cur' : cs.length && done === cs.length ? 'done' : k === 'review' || k === 'conflict' || k === 'done' ? 'done' : 'todo' }
+    const review: Rn = { sec: 'review', label: 'Revisão', sub: k === 'done' ? `Aceita ${clock(t.accepted)}` : k === 'conflict' ? 'Mesclagem parou' : k === 'review' ? 'Espera você' : 'Depois das fatias', st: k === 'done' ? 'done' : k === 'review' || k === 'conflict' ? 'you' : 'todo' }
+    const learned: Rn = { sec: 'learned', label: 'Aprendido', sub: t.learned.length ? `${t.learned.length} ${t.learned.length === 1 ? 'linha' : 'linhas'}` : 'Nada ainda', st: k === 'done' && t.learned.length ? 'done' : 'todo' }
+    return [{ sec: 'brief', label: 'Pedido', sub: `Criado ${clock(t.created)}`, st: 'done' }, plan, steps, review, learned]
   }
   function railHTML(): string {
     const items = railItems()
     const cur = Math.max(0, items.findIndex((r) => r.st === 'cur' || r.st === 'you'))
-    return `<h2 class="tk-rh">Stages</h2>${items.map((r, i) => `<button type="button" class="tk-rn" data-st="${r.st}" data-do="go" data-sec="${r.sec}" tabindex="${i === cur ? 0 : -1}"${r.st === 'cur' || r.st === 'you' ? ' aria-current="step"' : ''}><span class="c">${r.st === 'done' ? ic('check', 14) : ''}</span><span class="tx"><b>${r.label}</b><small>${esc(r.sub)}</small></span></button>`).join('')}`
+    return `<h2 class="tk-rh">Etapas</h2>${items.map((r, i) => `<button type="button" class="tk-rn" data-st="${r.st}" data-do="go" data-sec="${r.sec}" tabindex="${i === cur ? 0 : -1}"${r.st === 'cur' || r.st === 'you' ? ' aria-current="step"' : ''}><span class="c">${r.st === 'done' ? ic('check', 14) : ''}</span><span class="tx"><b>${r.label}</b><small>${esc(r.sub)}</small></span></button>`).join('')}`
   }
 
   // ---- sections ----
@@ -124,7 +124,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const t = T()!
     const b = (t.brief || t.title).trim()
     if (b === t.title.trim()) return '' // the title says it all
-    return `<section class="tk-sec sum" id="tk-sec-brief" aria-label="Brief">${b.length > 150 ? `<details><summary><b>Brief</b>${esc(cut(b, 150))}</summary><p class="tk-full">${esc(b)}</p></details>` : `<p class="tk-line"><b>Brief</b>${esc(b)}</p>`}</section>`
+    return `<section class="tk-sec sum" id="tk-sec-brief" aria-label="Pedido">${b.length > 150 ? `<details><summary><b>Pedido</b>${esc(cut(b, 150))}</summary><p class="tk-full">${esc(b)}</p></details>` : `<p class="tk-line"><b>Pedido</b>${esc(b)}</p>`}</section>`
   }
   function questionHTML(): string {
     const t = T()!; const a = t.ask!
@@ -163,7 +163,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
   function planSumHTML(): string {
     const t = T()!
     const n = cardsOf().length
-    return `<section class="tk-sec sum" id="tk-sec-plan" aria-label="Plan"><p class="tk-line"><b>Plan</b>${t.mode === 'quick' ? 'Quick task: one step, no plan.' : `${esc(plural(n, 'step'))} approved.${t.summary ? ' ' + esc(cut(t.summary, 160)) : ''}`}</p></section>`
+    return `<section class="tk-sec sum" id="tk-sec-plan" aria-label="Plano"><p class="tk-line"><b>Plano</b>${t.mode === 'quick' ? 'Rápido: uma fatia, sem plano.' : `${esc(plural(n, 'fatia'))} aprovada${n === 1 ? '' : 's'}.${t.summary ? ' ' + esc(cut(t.summary, 160)) : ''}`}</p></section>`
   }
 
   function permHTML(c: Card, a: AskDto): string {
@@ -309,7 +309,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     const mins = t.accepted && t.created ? age(t.created, t.accepted) : ''
     return `<section class="tk-sec done" id="tk-sec-review" aria-label="Merged"><h2>${ic('check', 22)}${esc(t.id)} is in main.</h2><p class="tk-lead">${esc(t.summary || taskTitle(t, id))}</p>
       <div class="tk-facts">${checkChip(v.check, v.checks)}<span class="k-chip">${esc(plural(rows.length || cs.reduce((n, c) => n + c.files.length, 0), 'file'))}, ${esc(plural(cs.length, 'step'))}</span><span class="k-chip">${mins ? esc(mins) + ', ' : ''}${esc(money(v.cost))}</span><span class="dim">Merged ${esc(clock(t.accepted))}</span></div>
-      <div class="acts"><button type="button" class="k-btn pri" data-do="back" data-fk="done-back">Back to tasks${kbd('Esc')}</button></div></section>
+      <div class="acts"><button type="button" class="k-btn pri" data-do="back" data-fk="done-back">Voltar ao andar${kbd('Esc')}</button></div></section>
       ${rows.length ? `<section class="tk-sec" aria-label="What shipped"><h2>What shipped</h2><ul class="tk-diff">${rows.map((r) => `<li><button type="button" class="sx-link mono" data-do="open" data-file="${esc(r.file)}">${esc(r.file)}</button><span class="bar" style="--a:${r.add ? 100 : 0}%;--d:${r.del ? 40 : 0}%"><i class="a"></i><i class="d"></i></span><span class="mono add">+${r.add}</span><span class="mono del">-${r.del}</span></li>`).join('')}</ul></section>` : ''}`
   }
   const learnedHTML = (): string => {
@@ -409,7 +409,7 @@ export function mountTask(ctx: Ctx, id: string): ScreenHandle {
     if (!built) {
       built = true
       fresh = true
-      el.innerHTML = `<div class="tk"><header class="tk-head"></header><div class="tk-grid"><nav class="tk-rail" aria-label="Stages of this task"></nav><div class="tk-main"><div class="tk-sections"></div><section class="tk-sec tk-brain" aria-label="Talk to the brain" hidden><div class="hd"><h2>Talk to the brain</h2></div><div class="tk-th"></div></section></div></div><div class="tk-bar" role="group" aria-label="Actions" hidden></div></div>`
+      el.innerHTML = `<div class="tk"><header class="tk-head"></header><div class="tk-grid"><nav class="tk-rail" aria-label="Etapas desta sala"></nav><div class="tk-main"><div class="tk-sections"></div><section class="tk-sec tk-brain" aria-label="Talk to the brain" hidden><div class="hd"><h2>Talk to the brain</h2></div><div class="tk-th"></div></section></div></div><div class="tk-bar" role="group" aria-label="Actions" hidden></div></div>`
     }
     const k = kindOf()
     const moved = S.kind !== k

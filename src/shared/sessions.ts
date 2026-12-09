@@ -189,15 +189,6 @@ export function buildDesks(b: Pick<Board, 'tasks' | 'cards'>, needs: NeedItem[],
   return out
 }
 
-// ---- the headline of Tasks: "5 things need you. 2 tasks are running. You spent $1.42 today." ----
-export function headline(v: { need: number; running: number; spent: number }, money: (n: number) => string): string {
-  const parts = [
-    v.need ? `${v.need === 1 ? '1 thing needs' : `${v.need} things need`} you.` : 'Nothing needs you.',
-    v.running ? `${plural(v.running, 'task is', 'tasks are')} running.` : 'Nothing is running.',
-    `You spent ${money(v.spent)} today.`,
-  ]
-  return parts.join(' ')
-}
 // dollars of cards touched since local midnight (card cost is cumulative, so this counts the cards updated today)
 export const midnight = (now = Date.now()): number => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime() }
 // chats: the cost of the chats (Ask, task brains) active since then, which main sums, since no card holds it

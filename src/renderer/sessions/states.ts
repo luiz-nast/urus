@@ -66,15 +66,14 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
     ].join('')
     return `<section class="sx-first" aria-labelledby="fr-h">
       <div class="sx-card sx-first-main">
-        <h2 id="fr-h">Describe your first task</h2>
+        <h2 id="fr-h">Descreva sua primeira tarefa</h2>
         <p class="mut">Describe something small. Urus works in its own copy of your project, checks the result, and shows you what changed. Nothing reaches your files until you accept it.</p>
-        <div class="sx-modes" role="group" aria-label="Start in a mode">
-          <button type="button" class="sx-mode" data-mode="quick" data-fk="fr-quick"><b>Quick</b><span>One step, no plan to approve. Good for a one-line fix.</span></button>
-          <button type="button" class="sx-mode" data-mode="plan" data-fk="fr-plan"><b>Plan</b><span>The brain reads the code, then shows a plan to approve.</span></button>
-          <button type="button" class="sx-mode" data-mode="interview" data-fk="fr-interview"><b>Interview</b><span>The brain asks a few questions, one at a time, then plans.</span></button>
+        <div class="sx-modes" role="group" aria-label="Começar por um modo">
+          <button type="button" class="sx-mode" data-mode="plan" data-fk="fr-plan"><b>Feature</b><span>O cérebro lê o código e mostra um plano para você aprovar.</span></button>
+          <button type="button" class="sx-mode" data-mode="quick" data-fk="fr-quick"><b>Rápido</b><span>Uma fatia, sem plano. Bom para um ajuste de uma linha.</span></button>
         </div>
         <ul class="sx-setup" aria-label="Setup">${rows}</ul>
-        <div class="sx-row sx-first-go"><span class="dim sx-grow">Nothing changes until you approve the plan.</span><button type="button" class="k-btn${commits ? ' pri' : ''}" data-act="first" data-fk="fr-first">${ic('plus', 16)}Describe your first task${kbd('n')}</button></div>
+        <div class="sx-row sx-first-go"><span class="dim sx-grow">Nada muda até você aprovar o plano.</span><button type="button" class="k-btn${commits ? ' pri' : ''}" data-act="first" data-fk="fr-first">${ic('plus', 16)}Descrever a primeira tarefa${kbd('n')}</button></div>
       </div>
       <aside class="sx-card sx-first-how" aria-labelledby="fr-how">
         <h3 id="fr-how">What Urus does</h3>
@@ -83,7 +82,7 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
           <li>${face('builder', 'idle', 32, false)}<div><b>Builders do the work</b><span class="dim">Each step runs in its own folder. Your files are never touched.</span></div></li>
           <li>${face('reviewer', 'idle', 32, false)}<div><b>A reviewer reads it</b><span class="dim">You see what changed and why, then accept or send it back.</span></div></li>
         </ol>
-        <p class="dim">Anything that needs you is pinned on the wall: plans to approve, questions, reviews, merge problems.</p>
+        <p class="dim">Tudo que precisa de você aparece no Andar, em Precisa de você: planos, perguntas, revisões e problemas de mesclagem.</p>
       </aside>
     </section>`
   }
@@ -91,7 +90,7 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
   const click = async (e: Event): Promise<void> => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],.sx-mode')
     if (!t || (t as HTMLButtonElement).disabled) return
-    if (t.dataset.mode) { ctx.intake.open({ mode: t.dataset.mode as 'quick' | 'plan' | 'interview' }); return }
+    if (t.dataset.mode) { ctx.intake.open({ mode: t.dataset.mode as 'quick' | 'plan' }); return }
     if (t.dataset.act === 'first') ctx.intake.open()
     else if (t.dataset.act === 'git') {
       busy = 'git'; paint()
@@ -235,6 +234,7 @@ export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): {
       body: `<div class="sx-dlg"><p>Your project folder goes back to how it was before the merge started. The task goes back to Review. Nothing in ${esc(t.base || 'main')} changes.</p><p class="dim">The work stays on <span class="mono">${esc(t.branch || t.id)}</span>, so you can merge it again later.</p></div>`,
       footer: '<button type="button" class="k-btn sm" data-kclose data-first>Keep the merge open</button><button type="button" class="k-btn pri sm" data-confirm>Abort merge</button>',
     })
+    ov.scrim.dataset.sx = ''
     ov.box.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick = async () => {
       ov.close()
       busy = 'abort'; paint()
@@ -309,14 +309,4 @@ export function skeleton(kind: 'wall' | 'rows' | 'task'): string {
   if (kind === 'wall') return `<div class="sx-skel" aria-hidden="true">${[0, 1, 2].map(() => `<div class="sx-card sk-note">${sk(30)}${sk(70, 'tall')}${sk(90)}<div class="sx-row">${sk(25, 'btn')}${sk(20, 'btn')}</div></div>`).join('')}</div>${lbl}`
   if (kind === 'rows') return `<div class="sx-skel" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(() => `<div class="sk-row"><span class="k-skel dot"></span><div class="sx-grow">${sk(60)}${sk(35, 'sub')}</div>${sk(10, 'pill')}${sk(6)}</div>`).join('')}</div>${lbl}`
   return `<div class="sx-skel sk-task" aria-hidden="true"><div class="sk-rail">${[0, 1, 2, 3, 4].map(() => `<div class="sx-row"><span class="k-skel dot"></span><div class="sx-grow">${sk(60)}${sk(40, 'sub')}</div></div>`).join('')}</div><div class="sk-main">${[0, 1, 2].map(() => `<div class="sx-card">${sk(35, 'tall')}${sk(90)}${sk(75)}</div>`).join('')}</div></div>${lbl}`
-}
-
-/** The list filter matches nothing. `chip` is a stage, "needs" or "all". */
-export function emptyFilter(o: { query: string; chip: string }): string {
-  const label = o.chip === 'needs' ? 'Needs you' : STAGE_LABEL[o.chip as Stage] ?? o.chip
-  const text = o.query
-    ? `<h3>Nothing matches “${esc(o.query)}”</h3><p>${o.chip && o.chip !== 'all' ? `Searched in ${esc(label)} only. ` : ''}Check the spelling, or clear the filter.</p>`
-    : o.chip === 'needs' ? '<h3>Nothing needs you</h3><p>Everything is moving on its own.</p>'
-      : `<h3>No tasks in ${esc(label)}</h3><p>Everything else is under All.</p>`
-  return `<div class="sx-calm" role="status">${text}</div>`
 }

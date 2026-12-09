@@ -378,7 +378,7 @@ async function recipe(app) {
   await settle(app.recipe, 600)
   return app.recipe
 }
-const tasksTab = async (p) => { await go(p, { tab: 'tasks', task: null, list: 'list', chip: 'all', filter: '' }, 'tasks'); await settle(p, 200) }
+const tasksTab = async (p) => { await go(p, { tab: 'tasks', task: null }, 'tasks'); await settle(p, 200) }
 
 screen('andar', async ({ app, theme }) => {
   const p = await recipe(app)

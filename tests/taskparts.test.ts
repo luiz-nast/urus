@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { parseFindings } from '../src/shared/review'
 import { verdictOf } from '../src/shared/sessions'
-import { findingBullets, parseStat, passText, rowMatches } from '../src/shared/taskparts'
+import { findingBullets, parseStat, passText } from '../src/shared/taskparts'
 
 const f = (summary: string, extra: object = {}) => ({ file: 'src/a.ts', line: 4, summary, severity: 'high' as const, ...extra })
 
@@ -45,23 +45,5 @@ describe('passText', () => {
     expect(passText('npm run lint')).toMatch(/linter/)
     expect(passText('npm run build')).toMatch(/builds/)
     expect(passText('make ship')).toBe('The command succeeds.')
-  })
-})
-
-describe('rowMatches', () => {
-  const r = { id: 'T-12', title: 'Keep sessions in the store', now: 'Review: 1 finding', group: 'review', needs: 1 }
-  test('chip: all, needs, or the stage of the row', () => {
-    expect(rowMatches(r, 'all', '')).toBe(true)
-    expect(rowMatches(r, 'needs', '')).toBe(true)
-    expect(rowMatches({ ...r, needs: 0 }, 'needs', '')).toBe(false)
-    expect(rowMatches(r, 'review', '')).toBe(true)
-    expect(rowMatches(r, 'running', '')).toBe(false)
-  })
-  test('text looks in id, title and the line of the row, any case', () => {
-    expect(rowMatches(r, 'all', ' t-12 ')).toBe(true)
-    expect(rowMatches(r, 'all', 'STORE')).toBe(true)
-    expect(rowMatches(r, 'all', 'finding')).toBe(true)
-    expect(rowMatches(r, 'all', 'webhook')).toBe(false)
-    expect(rowMatches(r, 'running', 'store')).toBe(false)
   })
 })

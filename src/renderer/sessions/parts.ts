@@ -2,7 +2,7 @@
 // All return HTML strings (the app renders with innerHTML); the classes live in sessions.css.
 import { ageText, money } from '../../shared/format'
 import type { Task } from '../../shared/board'
-import type { CheckState, StepView, TaskCheck, TaskView, Verdict } from '../../shared/sessions'
+import { needVerb, type CheckState, type StepView, TaskCheck, TaskView, Verdict } from '../../shared/sessions'
 import { STAGE_LABEL, type NeedItem, type NeedKind, type Stage } from '../../shared/tasks'
 import { av, esc, kbdHTML, type Agent, type AvState } from '../kit'
 import { sicon } from './icons'
@@ -25,7 +25,6 @@ export function tickTimers(root: ParentNode, now = Date.now()): void {
 }
 
 // ---- stage ----
-export const STAGE_ORDER: readonly Stage[] = ['running', 'review', 'ready', 'shaping', 'done', 'parked']
 const STAGE_ICON: Record<Stage, string> = { shaping: 'pencil', ready: 'play', running: 'spark', needs: 'bell', review: 'eye', done: 'check', parked: 'pin' }
 /** "Running, step 2 of 4" when a view is given */
 export function stageChip(stage: Stage, o: { label?: string; icon?: boolean } = {}): string {
@@ -51,16 +50,14 @@ export function stepDots(steps: Pick<StepView, 'status'>[], o: { text?: boolean 
 }
 
 // ---- needs ----
-export const NEED_LABEL: Record<NeedKind, string> = { conflict: 'Merge conflict', failure: 'Check failed', finding: 'Serious finding', timeout: 'Time limit', permission: 'Permission', chat: 'Question', review: 'Review', plan: 'Plan', question: 'Question', mold: 'New agent' }
+export const NEED_LABEL: Record<NeedKind, string> = { conflict: 'Conflito', failure: 'Check falhou', finding: 'Achado grave', timeout: 'Tempo limite', permission: 'Permissão', chat: 'Pergunta', review: 'Revisão', plan: 'Plano', question: 'Pergunta', mold: 'Novo agente' }
 const NEED_ICON: Record<NeedKind, string> = { conflict: 'merge', failure: 'xmark', finding: 'warn', timeout: 'xmark', permission: 'lock', chat: 'chat', review: 'eye', plan: 'note', question: 'chat', mold: 'spark' }
-/** the verb on the button of a need, by kind */
-export const NEED_VERB: Record<NeedKind, string> = { conflict: 'Open editor', failure: 'Open step', finding: 'Open step', timeout: 'Open step', permission: 'See command', chat: 'Answer', review: 'Review', plan: 'Open plan', question: 'Answer', mold: 'Open Studio' }
 export const needKindIcon = (k: NeedKind, size = 16): string => sicon(NEED_ICON[k], size)
 /** The key of a need for data-need, stable across redraws */
 export const needId = (n: NeedItem): string => `${n.kind}:${n.taskId}:${n.cardId}:${n.askId}`
 /** A one-line need: kind, task chip, text, age, one button. Click or Enter on the button opens it (data-open). Used by the wall drawer and lists. */
 export function needLine(n: NeedItem, o: { title?: string; now?: number; verb?: string } = {}): string {
-  return `<div class="sx-need" data-kind="${n.kind}" data-need="${esc(needId(n))}"><span class="k">${needKindIcon(n.kind)}${esc(NEED_LABEL[n.kind])}</span>${n.taskId ? `<span class="k-chip mono">${esc(n.taskId)}</span>` : ''}<span class="t">${esc(o.title ?? n.title)}</span><span class="a">${esc(age(n.at, o.now))}</span><button type="button" class="k-btn sm ow" data-open="${esc(n.taskId)}" data-step="${esc(n.cardId)}">${esc(o.verb ?? NEED_VERB[n.kind])}</button></div>`
+  return `<div class="sx-need" data-kind="${n.kind}" data-need="${esc(needId(n))}"><span class="k">${needKindIcon(n.kind)}${esc(NEED_LABEL[n.kind])}</span>${n.taskId ? `<span class="k-chip mono">${esc(n.taskId)}</span>` : ''}<span class="t">${esc(o.title ?? n.title)}</span><span class="a">${esc(age(n.at, o.now))}</span><button type="button" class="k-btn sm ow" data-open="${esc(n.taskId)}" data-step="${esc(n.cardId)}">${esc(o.verb ?? needVerb(n.kind))}</button></div>`
 }
 
 // ---- the verdict of a review, one sentence everywhere ----

@@ -1,4 +1,4 @@
-// The Sessions shell: sub-tabs Tasks, Studio, Memory, Ask; the floor band; routing to a Task view; the intake sheet; keys by region.
+// The Sessions shell: sub-tabs Escritório, Vitrine, Time, Memória, Pergunte; the floor band; routing to a Task view; the intake sheet; keys by region.
 // One store (store.ts) feeds every screen. Screens are mounted and destroyed here, one at a time, and only talk to the shell through Ctx (ctx.ts).
 import './sessions.css'
 import './floor.css'
@@ -44,12 +44,12 @@ const TAB_KEY: Record<string, Tab> = { t: 'tasks', v: 'vitrine', s: 'studio', m:
 const HINTS: Record<Tab, [string, string][]> = {
   tasks: [['h j k l', 'andar pelas salas'], ['Enter', 'abrir a sala'], ['w', 'o que precisa de você'], ['n', 'nova feature']],
   vitrine: [['1 2 3', 'filtrar por área'], ['w', 'a sala que espera'], ['g t', 'escritório'], ['n', 'nova feature']],
-  studio: [['h l', 'move between desks'], ['Enter', 'open a desk'], ['g t', 'tasks'], ['n', 'new task']],
-  memory: [['a', 'add the suggestion'], ['d', 'drop it'], ['n', 'new task']],
-  ask: [['i', 'type'], ['t', 'make a task'], ['n', 'new task'], ['g t', 'tasks']],
+  studio: [['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['g t', 'escritório'], ['n', 'nova feature']],
+  memory: [['a', 'adicionar a sugestão'], ['d', 'descartar'], ['n', 'nova feature']],
+  ask: [['i', 'escrever'], ['t', 'virar sala'], ['n', 'nova feature'], ['g t', 'escritório']],
 }
-const FIRST_HINTS: [string, string][] = [['n', 'new task']]
-const TASK_HINTS: [string, string][] = [['j k', 'stages'], ['w', 'the wall'], ['Esc', 'back']]
+const FIRST_HINTS: [string, string][] = [['n', 'nova feature']]
+const TASK_HINTS: [string, string][] = [['j k', 'etapas'], ['w', 'o que precisa de você'], ['Esc', 'voltar ao andar']]
 const ROOM_HINTS: [string, string][] = [['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3 4', 'uma mesa'], ['Esc', 'voltar ao andar']]
 const MESA_HINTS: [string, string][] = [['i', 'mandar um recado'], ['Esc', 'voltar à sala']]
 const LAPIDAR_HINTS: [string, string][] = [['c', 'chega, tá bom assim'], ['Esc', 'voltar ao andar']]
@@ -69,9 +69,9 @@ export class SessionsView {
     root.innerHTML = `<div class="sx" data-tab="tasks">
       <div class="sr-only" id="sx-live" role="status" aria-live="polite" aria-atomic="true"></div>
       <header class="sx-sub">
-        <div class="sx-tabs" role="tablist" aria-label="Sessions views">${TABS.map((t) => `<button type="button" role="tab" id="sx-t-${t}" data-tab="${t}" aria-selected="${t === 'tasks'}" tabindex="${t === 'tasks' ? 0 : -1}">${TAB_LABEL[t]}<span class="k-chip need" data-need hidden></span></button>`).join('')}</div>
+        <div class="sx-tabs" role="tablist" aria-label="Sessions">${TABS.map((t) => `<button type="button" role="tab" id="sx-t-${t}" data-tab="${t}" aria-selected="${t === 'tasks'}" tabindex="${t === 'tasks' ? 0 : -1}">${TAB_LABEL[t]}<span class="k-chip need" data-need hidden></span></button>`).join('')}</div>
         <div class="sx-spend" id="sx-spend"></div>
-        <button type="button" class="k-btn sm" id="sx-new">${icon('plus', 14)}New task${kbdHTML('n')}</button>
+        <button type="button" class="k-btn sm" id="sx-new">${icon('plus', 14)}Nova feature${kbdHTML('n')}</button>
       </header>
       <div class="sx-trust" id="sx-trust" role="status" hidden></div>
       <div class="sx-floor" id="sx-floor"></div>
@@ -228,9 +228,9 @@ export class SessionsView {
     const u = snap?.usage
     const age = u ? Date.now() - u.at : 0
     this.q('#sx-spend').innerHTML = u
-      ? `<span title="Read from the Claude app. Cost in dollars today: ${esc(money(snap!.spent))}">Week ${Math.round(u.week)}% used${u.session !== null ? ` · 5 h ${Math.round(u.session)}%` : ''}${age > 3_600_000 ? ` <span class="dim">(${age > 86_400_000 ? `${Math.floor(age / 86_400_000)} d` : `${Math.floor(age / 3_600_000)} h`} ago)</span>` : ''}</span><span class="k-meter${u.week > 80 ? ' warm' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(u.week)}" aria-label="Share of the weekly Claude plan the account has used"><i style="width:${Math.min(100, Math.round(u.week))}%"></i></span>`
+      ? `<span title="Lido do app do Claude. Custo de hoje: ${esc(money(snap!.spent))}">Semana ${Math.round(u.week)}% usada${u.session !== null ? ` · 5 h ${Math.round(u.session)}%` : ''}${age > 3_600_000 ? ` <span class="dim">(há ${age > 86_400_000 ? `${Math.floor(age / 86_400_000)} d` : `${Math.floor(age / 3_600_000)} h`})</span>` : ''}</span><span class="k-meter${u.week > 80 ? ' warm' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(u.week)}" aria-label="Parte do plano semanal do Claude já usada"><i style="width:${Math.min(100, Math.round(u.week))}%"></i></span>`
       : snap
-      ? `<span>Spent ${esc(money(snap.spent))}${budget ? ` of ${esc(money(budget))}` : ' today'}</span>${budget ? `<span class="k-meter${snap.spent / budget > 0.8 ? ' warm' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${snap.spent.toFixed(2)}" aria-label="Spent today against the project budget"><i style="width:${Math.min(100, Math.round((snap.spent / budget) * 100))}%"></i></span>` : ''}`
+      ? `<span>${budget ? 'Gasto' : 'Hoje:'} ${esc(money(snap.spent))}${budget ? ` de ${esc(money(budget))}` : ''}</span>${budget ? `<span class="k-meter${snap.spent / budget > 0.8 ? ' warm' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${snap.spent.toFixed(2)}" aria-label="Gasto de hoje contra o orçamento do projeto"><i style="width:${Math.min(100, Math.round((snap.spent / budget) * 100))}%"></i></span>` : ''}`
       : ''
     this.paintTrust()
     this.paintSlot()

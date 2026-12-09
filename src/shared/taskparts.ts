@@ -30,11 +30,3 @@ export function passText(command: string): string {
   if (/build/.test(c)) return 'The project builds.'
   return 'The command succeeds.'
 }
-
-/** The Tasks list filter: a stage chip ("all", "needs" or a stage) and the "/" text, which looks in the id, the title and what the task does now. */
-export interface RowLike { id: string; title: string; now: string; group: string; needs: number }
-export function rowMatches(r: RowLike, chip: string, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  const inChip = chip === 'all' || (chip === 'needs' ? r.needs > 0 : r.group === chip)
-  return inChip && (!q || `${r.id} ${r.title} ${r.now}`.toLowerCase().includes(q))
-}

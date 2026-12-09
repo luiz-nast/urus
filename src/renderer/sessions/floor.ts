@@ -77,7 +77,7 @@ export function mountFloor(el: HTMLElement, ctx: Ctx, o: { onWall(): void }): Fl
     if (!v) return undefined
     const need = v.needs[0]
     const agent: Idle['agent'] = v.stage === 'shaping' ? 'brain' : v.stage === 'review' || v.stage === 'needs' ? 'reviewer' : 'builder'
-    const line = need ? `Waiting for you: ${NEED_LABEL[need.kind].toLowerCase()}` : v.stage === 'done' ? 'Merged. Nothing left to do.' : v.stage === 'ready' ? 'Waits for a free desk' : v.now || STAGE_LABEL[v.stage]
+    const line = need ? `Espera você: ${NEED_LABEL[need.kind].toLowerCase()}` : v.stage === 'done' ? 'Integrada. Nada a fazer.' : v.stage === 'ready' ? 'Espera uma mesa livre' : v.now || STAGE_LABEL[v.stage]
     return { agent, line, since: 0, waiting: !!need }
   }
   function paint(): void {

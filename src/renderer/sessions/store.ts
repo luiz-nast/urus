@@ -6,21 +6,15 @@ import type { BoardAct, BoardSnap, Card, Task } from '../../shared/board'
 import type { AskDecision, ClaudeSettingsDto, SessionRow, SessionSnap } from '../../shared/claude'
 import type { MoldDto } from '../../shared/molds'
 import { buildDesks, type Desk, type TaskView } from '../../shared/sessions'
-import type { Stage } from '../../shared/tasks'
 import { showToast } from '../kit'
 
 export type Tab = 'tasks' | 'vitrine' | 'studio' | 'memory' | 'ask'
 export const TABS: readonly Tab[] = ['tasks', 'vitrine', 'studio', 'memory', 'ask']
-export const TAB_LABEL: Record<Tab, string> = { tasks: 'Escritório', vitrine: 'Vitrine', studio: 'Studio', memory: 'Memory', ask: 'Ask' }
-export type ListMode = 'list' | 'board'
-export type Chip = 'all' | 'needs' | Stage
+export const TAB_LABEL: Record<Tab, string> = { tasks: 'Escritório', vitrine: 'Vitrine', studio: 'Time', memory: 'Memória', ask: 'Pergunte' }
 
 export interface Selection {
   tab: Tab
   task: string | null // set: the Task view of that task is open (only with tab 'tasks')
-  list: ListMode
-  chip: Chip
-  filter: string // the "/" text filter of the task list
   focus: string // task id of the row that had focus; the Tasks screen puts focus back there after Esc from a task
   step: string // card id the Task view should open on ('' = the current stage)
   agent: string | null // set with a task: the Mesa of that desk (brain, builder, reviewer) opens inside the Sala
@@ -38,7 +32,7 @@ export class SessionsStore {
   molds: MoldDto[] = []
   settings: ClaudeSettingsDto | null = null
   threads = new Map<string, SessionSnap>() // the threads that were opened: brain threads of tasks and Ask chats
-  sel: Selection = { tab: 'tasks', task: null, list: 'list', chip: 'all', filter: '', focus: '', step: '', agent: null }
+  sel: Selection = { tab: 'tasks', task: null, focus: '', step: '', agent: null }
   loaded = false // the first board answer is in
   failed: string | null = null // main could not give the board
   live: (msg: string) => void = () => {} // index.ts points this at the aria-live region
