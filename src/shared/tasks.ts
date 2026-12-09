@@ -1,6 +1,6 @@
 // Tasks: the object the owner works with. A task owns steps (cards), a plan and a branch. Urus owns every transition.
 // Pure functions over a Board, like board.ts. No Node or DOM imports.
-import { addCard, addTask, approve, ASK_CAP, BoardError, find, LENS_MAX, POLISH_MAX, type AskDto, type Board, type Card, type PolishStop, type Task, type TaskMode } from './board'
+import { addCard, addTask, approve, BoardError, find, LENS_MAX, POLISH_MAX, type AskDto, type Board, type Card, type PolishStop, type Task, type TaskMode } from './board'
 import { isGrave, type Suggestion } from './review'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -58,6 +58,7 @@ export function createTask(b: Board, i: { title: string; brief: string; mode: Ta
   const brief = i.brief.trim()
   if (!title && !brief) throw new BoardError('Diga o que você quer feito')
   const t = addTask(b, { title: title || shortTitle(brief), brief, mode: i.mode, state: i.mode === 'quick' ? 'open' : 'shaping' }, at)
+  t.deep = i.mode !== 'quick' // every chat with the chef may ask as many questions as it needs
   if (i.mode === 'quick') {
     const c = addCard(b, { title: t.title, goal: brief || t.title, taskId: t.id, check: i.check }, 'human', at)
     approve(b, [c.id], at)
@@ -219,7 +220,7 @@ export function setAsk(b: Board, taskId: string, a: { text: string; options: str
   const t = findTask(b, taskId)
   if (t.state !== 'shaping') throw new BoardError(`${t.id} is not being shaped`)
   if (t.mode === 'quick') throw new BoardError('A quick task has no interview. Do not ask.')
-  if (t.asked >= ASK_CAP && !t.deep) throw new BoardError(`You asked ${t.asked} questions. Stop asking: put what is still open in task_update assumptions and write the plan now.`)
+  if (!t.deep) throw new BoardError('Stop asking: the owner said so. Put what is still open in task_update assumptions and write the plan now.')
   const text = a.text.trim()
   const options = a.options.map((o) => o.trim()).filter(Boolean)
   if (!text) throw new BoardError('The question is empty')
@@ -233,12 +234,11 @@ export function setAsk(b: Board, taskId: string, a: { text: string; options: str
 export function startNow(b: Board, taskId: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
   t.ask = null
-  t.deep = false
-  t.asked = Math.max(t.asked, ASK_CAP)
+  t.deep = false // setAsk refuses from now on
   t.updated = at
   return t
 }
-// the owner lifts the cap on questions
+// the owner lets the chef ask again
 export function askMore(b: Board, taskId: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (t.state !== 'shaping') throw new BoardError(`${t.id} is not being shaped`)

@@ -8,6 +8,7 @@ import { MODELS } from '../../shared/claude'
 import { appendLearned, cleanLearnLine, diffSize, isRisky, learnPrompt, LENS_FINDINGS, LUIZ_LENS, parseFindings, reviewDue, reviewerPrompt, REVIEWER_TOOLS, SEVERITIES, type Finding, type ReviewPolicy, type Suggestion } from '../../shared/review'
 import { addSuggestion, dropSuggestion, findSuggestion, polishing, stepsOf, takeSuggestion } from '../../shared/tasks'
 import { parseShowcase, showcasePrompt } from '../../shared/vitrine'
+import { TRIAGE_MS, triagePrompt } from '../../shared/triagem'
 import { InputQueue, type QueryFn } from '../claude/manager'
 import { insideProject } from './runner'
 import { SHOT_DIR } from './shots'
@@ -175,6 +176,14 @@ export class BoardHelpers {
       this.d.svc.mutate((b) => { find(b, id).costUsd += r.usd }) // the draft is paid by the step it is about
       return cleanLearnLine(r.text)
     } catch { return '' }
+  }
+
+  // The counter's triage: one short question to Haiku, no tools, no settings, so no file of the repository can decide the route. The raw text (or null on any failure) goes to triageOf.
+  async triage(text: string): Promise<string | null> {
+    try {
+      const r = await this.oneShot(triagePrompt(text), { cwd: this.d.dir, model: 'haiku', tools: [], maxTurns: 1, maxBudgetUsd: 0.05, settingSources: [], canUseTool: async () => deny('No tools here.') }, '', TRIAGE_MS)
+      return r.text
+    } catch { return null }
   }
 
   // The Vitrine entry of an accepted room: the "Agora dá pra…" line and its area. Null when the cheap model has nothing usable; the caller then falls back to the title.

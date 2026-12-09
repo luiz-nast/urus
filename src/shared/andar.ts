@@ -1,6 +1,6 @@
 // The floor ("o Andar") as plain data: one room per open task, what waits for the owner, the doors closed today.
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/andar.ts).
-import { ASK_CAP, cheapCard, type BoardSnap, type Task } from './board'
+import { cheapCard, type BoardSnap, type Task } from './board'
 import { isNight, labelOf, midnight, needVerb, type Room, type TaskView, type Verb } from './sessions'
 import { chefDev } from './ptbr'
 import type { NeedItem, NeedKind } from './tasks'
@@ -41,7 +41,7 @@ export function readyText(p: Pip[]): string {
 /** One plain line about what the owner has to do, by kind. */
 function needLine(n: NeedItem, t: Task | undefined, v: TaskView | undefined): string {
   switch (n.kind) {
-    case 'question': return `Pergunta ${t?.ask?.n ?? t?.asked ?? 1} de ${ASK_CAP}: ${oneLine(t?.ask?.text || n.title)}`
+    case 'question': return `Pergunta ${t?.ask?.n ?? t?.asked ?? 1}: ${oneLine(t?.ask?.text || n.title)}`
     case 'plan': return 'O plano está pronto. Falta o seu OK.'
     case 'review': return v?.verdict && (v.verdict.open || v.verdict.failed) ? `Pronto pra ver, com ${plural(v.verdict.open + v.verdict.failed, 'ponto', 'pontos')} pra olhar.` : 'Pronto pra ver, sem achado grave.'
     case 'finding': return 'A leitura achou um problema grave. Resolva antes de aceitar.'
@@ -66,7 +66,7 @@ export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, nigh
   const ok = p.filter((x) => x === 'ok').length
   if (v.stage === 'shaping') {
     const brain: Seat = need
-      ? { agent: 'brain', name: NAME.brain, state: 'waiting', line: need.kind === 'question' ? `pergunta ${t.ask?.n ?? t.asked} de ${ASK_CAP}` : need.kind === 'stopped' ? 'parou' : 'plano pronto' }
+      ? { agent: 'brain', name: NAME.brain, state: 'waiting', line: need.kind === 'question' ? `pergunta ${t.ask?.n ?? t.asked}` : need.kind === 'stopped' ? 'parou' : 'plano pronto' }
       : { agent: 'brain', name: NAME.brain, state: 'working', line: 'planejando' }
     return [brain, { agent: 'builder', name: NAME.builder, state: 'idle', line: 'espera o plano' }]
   }

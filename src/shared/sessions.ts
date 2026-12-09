@@ -1,6 +1,6 @@
 // The view model of the Sessions screens, derived from the board. Pure: main fills BoardSnap with it, the renderer only draws it.
 // No Node or DOM imports.
-import { ASK_CAP, cheapCard, type AskDto, type Board, type Card, type Status, type Task } from './board'
+import { cheapCard, type AskDto, type Board, type Card, type Status, type Task } from './board'
 import type { Item } from './chat'
 import { chefDev } from './ptbr'
 import type { Finding } from './review'
@@ -249,6 +249,6 @@ export function brainOpening(t: Pick<Task, 'id' | 'title' | 'brief' | 'mode'>): 
   const head = `Task ${t.id}: ${t.title}${t.brief && t.brief !== t.title ? `\n\n${t.brief}` : ''}`
   const plan = 'Read the code (you may only read), then write the plan: one card_create per step (a thin vertical slice that runs end to end, small enough that one worker can finish it alone, with a check = the command that passes when it is done), then task_update with a title for the room (a short name of up to 5 words), a plain-language summary and the risks. Create every step before you stop.'
   return t.mode === 'interview'
-    ? `${head}\n\nThe request is still fuzzy. Before you plan, ask me at most ${ASK_CAP} questions, one at a time, with task_ask (a short question, 2 to 4 short options, and recommended = the index of the answer you would pick). Only ask what you cannot find out by reading the code. Before the first question call task_update with summary = your draft plan in 3 to 5 short lines (the steps, each a vertical slice end to end, and how each is checked). Whatever stays open, put in task_update assumptions. Then ${plan[0].toLowerCase() + plan.slice(1)}`
+    ? `${head}\n\nThe request is still fuzzy. Before you plan, ask me as many questions as you need, one at a time, with task_ask (a short question, 2 to 4 short options, and recommended = the index of the answer you would pick). Only ask what you cannot find out by reading the code; stop asking when you know enough to plan. Before the first question call task_update with summary = your draft plan in 3 to 5 short lines (the steps, each a vertical slice end to end, and how each is checked). Whatever stays open, put in task_update assumptions. Then ${plan[0].toLowerCase() + plan.slice(1)}`
     : `${head}\n\n${plan}`
 }

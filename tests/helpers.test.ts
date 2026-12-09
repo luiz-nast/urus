@@ -189,3 +189,13 @@ test('the lenses never run by themselves: nothing but the Lapidar and the owner 
   const wired = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8')
   expect(wired).not.toMatch(/\.lensReview\(/) // the runner's shots hook used to chain it after every slice
 })
+
+test('the triage asks Haiku with no tools and no settings; an error gives null (the caller then says conversar)', async () => {
+  const ok = make('{"rota":"ja"}')
+  expect(await ok.h.triage('troca o texto do botão')).toBe('{"rota":"ja"}')
+  expect(ok.calls[0].options).toMatchObject({ model: 'haiku', tools: [], maxTurns: 1, settingSources: [], persistSession: false })
+  expect(ok.calls[0].prompt).toContain('troca o texto do botão')
+  const bad = make(new Error('quota'))
+  expect(await bad.h.triage('x')).toBeNull()
+  expect(bad.workers).toEqual([1, -1])
+})

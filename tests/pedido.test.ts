@@ -8,14 +8,14 @@ const snapOf = (b: Board, checks: { kind: 'test' | 'typecheck'; command: string;
 const shaping = (b: Board) => { const t = createTask(b, { title: 'Login', brief: 'b', mode: 'interview' }); t.state = 'shaping'; return t }
 
 describe('the pedido (a room that waits for the owner before it opens)', () => {
-  test('a question: the recommended option is marked, "Outra coisa" is the screen\'s own, N of 3 shows', () => {
+  test('a question: the recommended option is marked, "Outra coisa" is the screen\'s own, the number shows', () => {
     const b = emptyBoard()
     const t = shaping(b)
     t.ask = { text: 'Quem pode entrar?', options: ['Qualquer conta', 'Só convidados', 'Outra coisa'], n: 2, pick: 1 }
     const p = buildPedido(snapOf(b), t.id)!
-    expect(p).toMatchObject({ kind: 'ask', head: 'Pergunta 2 de 3', label: 'Precisa de você', deep: false, plan: [] })
+    expect(p).toMatchObject({ kind: 'ask', head: 'Pergunta 2', label: 'Precisa de você', deep: true, plan: [] })
     expect(p.ask).toEqual({ text: 'Quem pode entrar?', options: [{ text: 'Qualquer conta', rec: false }, { text: 'Só convidados', rec: true }] })
-    expect(p.now).toMatch(/pergunta 2 de 3/)
+    expect(p.now).toMatch(/pergunta 2 e espera/)
   })
   test('a pick that points at the dropped "Outra coisa" falls back to the first option; deep drops the cap', () => {
     const b = emptyBoard()

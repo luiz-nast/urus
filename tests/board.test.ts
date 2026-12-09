@@ -8,7 +8,7 @@ import {
   recover, resultEvents, retry, sendBack, STATUSES, type Board,
 } from '../src/shared/board'
 import { BoardService, boardFile } from '../src/main/board/service'
-import { createTask } from '../src/shared/tasks'
+import { createTask, startNow } from '../src/shared/tasks'
 
 const two = (): Board => {
   const b = emptyBoard()
@@ -187,6 +187,23 @@ describe('schema check and strip', () => {
     createTask(b, { title: 'Q', brief: 'q', mode: 'plan' }).lenses = ['design', 'brain', 'reviewer', 'you']
     const r = parseBoard(JSON.stringify(b))
     expect(r.ok && r.board.tasks[0].lenses).toEqual(['design'])
+  })
+  test('parseBoard: an interview room saved before the cap went away keeps asking; a quick one does not', () => {
+    const b = emptyBoard()
+    const a = createTask(b, { title: 'A', brief: 'a', mode: 'interview' }); a.deep = false
+    const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    const old = JSON.parse(JSON.stringify(b)) // an old file has no "triage" key at all
+    for (const t of old.tasks) delete t.triage
+    const r = parseBoard(JSON.stringify(old))
+    expect(r.ok && r.board.tasks.map((t) => t.deep)).toEqual([true, false])
+    void q
+  })
+  test('parseBoard: a room stopped with "Faz assim mesmo" stays stopped after a reload', () => {
+    const b = emptyBoard()
+    createTask(b, { title: 'A', brief: 'a', mode: 'interview' })
+    startNow(b, 'T-1')
+    const r = parseBoard(JSON.stringify(b))
+    expect(r.ok && r.board.tasks[0].deep).toBe(false)
   })
   test('parseBoard accepts what it wrote and refuses anything else', () => {
     const b = two()

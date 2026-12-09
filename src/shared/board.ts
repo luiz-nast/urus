@@ -61,7 +61,10 @@ export type TaskMode = (typeof TASK_MODES)[number]
 export const TASK_STATES = ['shaping', 'open', 'merged', 'parked'] as const
 export type TaskState = (typeof TASK_STATES)[number]
 // The question the brain asks in an interview: the owner answers with a chip (1 to 4) or in words.
-export const ASK_CAP = 3 // questions the brain may ask unless the owner clicked "Ask me more"
+// A room made at the counter (the balcão): what the triage said, shown on the "Agora:" line. null for a room made some other way.
+export const TRIAGE_ROUTES = ['ja', 'conversar'] as const
+export type TriageRoute = (typeof TRIAGE_ROUTES)[number]
+export interface TaskTriage { route: TriageRoute; reason: string; ready: string; at: number } // ready: the "pronto quando" line, shown, never run
 export interface TaskAsk { text: string; options: string[]; n: number; pick: number } // pick: the option the brain recommends (0-based)
 export interface Preview { command: string; url: string; ok: boolean }
 // What the Vitrine keeps of an accepted room: the owner-facing line, the area (the filter), the "pronto quando" lines and the two photos (file names under .urus/vitrine/)
@@ -90,7 +93,8 @@ export interface Task {
   conflictFiles: string[] // the files that conflict, relative to the project
   ask: TaskAsk | null // the interview question that waits for an answer
   asked: number // how many questions the brain asked so far
-  deep: boolean // the owner clicked "Ask me more": the cap on questions is lifted
+  deep: boolean // the chef may ask as many questions as it needs; "Faz assim mesmo" (startNow) turns it off
+  triage: TaskTriage | null // the counter's route for this room; null when it was not made at the counter
   assumptions: string[] // open points the brain decided by itself
   created: number
   updated: number
@@ -107,7 +111,7 @@ export const emptyBoard = (): Board => ({ v: 2, next: 1, nextTask: 1, nextSugges
 
 export const LEGACY_TITLE = 'Trabalho anterior'
 export function addTask(b: Board, i: { title: string; brief?: string; mode?: TaskMode; state?: TaskState }, at = Date.now()): Task {
-  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, assumptions: [], created: at, updated: at, accepted: 0, preview: null, showcase: null, tests: {}, lenses: [], polish: null }
+  const t: Task = { id: `T-${b.nextTask++}`, title: i.title, brief: i.brief ?? '', mode: i.mode ?? 'plan', state: i.state ?? 'open', sessionId: '', branch: '', worktree: '', base: '', summary: '', risks: [], learned: [], conflict: '', conflictFiles: [], ask: null, asked: 0, deep: false, triage: null, assumptions: [], created: at, updated: at, accepted: 0, preview: null, showcase: null, tests: {}, lenses: [], polish: null }
   b.tasks.push(t)
   return t
 }
@@ -392,6 +396,10 @@ const checkOf = (v: unknown): Check | null => {
 // A preview is a shell command plus the page to photograph. The page must be on this machine: a plan cannot send the photo bot elsewhere.
 export const PREVIEW_URL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?(\/\S*)?$/
 export const SHOT_FILE = /^[\w-]+\.png$/ // the photos live in one folder: a name from a shared file never walks out of it
+const triageOf = (v: unknown): TaskTriage | null => {
+  const o = v as Partial<TaskTriage> | null
+  return o && typeof o === 'object' && TRIAGE_ROUTES.some((r) => r === o.route) ? { route: o.route as TriageRoute, reason: isStr(o.reason) ? o.reason : '', ready: isStr(o.ready) ? o.ready : '', at: num(o.at) } : null
+}
 const previewOf = (v: unknown): Preview | null => {
   const p = v as Record<string, unknown> | null
   return p && typeof p === 'object' && isStr(p.command) && p.command.trim() && isStr(p.url) && PREVIEW_URL.test(p.url) ? { command: p.command.trim().slice(0, 300), url: p.url, ok: p.ok === true } : null
@@ -434,7 +442,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       id: raw.id, title: raw.title, brief: isStr(raw.brief) ? raw.brief : '', mode: TASK_MODES.find((m) => m === raw.mode) ?? 'plan', state: TASK_STATES.find((m) => m === raw.state) ?? 'open',
       sessionId: isStr(raw.sessionId) ? raw.sessionId : '', branch: raw.branch === `urus/${raw.id}` ? raw.branch : '', worktree: isStr(raw.worktree) && raw.worktree.split(/[\/]/).pop() === raw.id ? raw.worktree : '', // the file is shared through git: only the places Urus makes are believed
        base: isStr(raw.base) ? raw.base : '', summary: isStr(raw.summary) ? raw.summary : '',
-      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), deep: raw.deep === true, assumptions: strs(raw.assumptions), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted), preview: previewOf(raw.preview), showcase: showcaseOf(raw.showcase), tests: Object.fromEntries(Object.entries(raw.tests && typeof raw.tests === 'object' ? raw.tests : {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n))) as Record<string, number>, polish: polishOf(raw.polish), lenses: strs(raw.lenses).filter((l) => sayWho(l) && !SEAT_NAMES.includes(l)).slice(0, LENS_MAX), // an old number is dropped: the base starts again
+      risks: strs(raw.risks), learned: strs(raw.learned), conflict: isStr(raw.conflict) ? raw.conflict : '', conflictFiles: strs(raw.conflictFiles), ask: askOf(raw.ask), asked: num(raw.asked), deep: raw.deep === true || (!('triage' in raw) && raw.state === 'shaping' && raw.mode !== 'quick' && num(raw.asked) < 3), /* a room saved before the cap went away keeps asking */ triage: triageOf(raw.triage), assumptions: strs(raw.assumptions), created: num(raw.created), updated: num(raw.updated), accepted: num(raw.accepted), preview: previewOf(raw.preview), showcase: showcaseOf(raw.showcase), tests: Object.fromEntries(Object.entries(raw.tests && typeof raw.tests === 'object' ? raw.tests : {}).filter(([, n]) => typeof n === 'number' && Number.isFinite(n))) as Record<string, number>, polish: polishOf(raw.polish), lenses: strs(raw.lenses).filter((l) => sayWho(l) && !SEAT_NAMES.includes(l)).slice(0, LENS_MAX), // an old number is dropped: the base starts again
     })
   }
   const cards: Card[] = []
@@ -537,9 +545,11 @@ export type BoardAct =
   | { a: 'retry'; id: string }
   | { a: 'stop'; id: string }
   | { a: 'task'; mode: TaskMode; title: string; brief: string; check?: string }
+  | { a: 'balcao'; text: string } // the one door: the room appears at once, the triage and the worktree run side by side
+  | { a: 'talk'; task: string } // "Na verdade, vamos conversar": a Faço já room becomes a chat with the chef
   | { a: 'answer'; task: string; text: string } // the owner answers the interview question
   | { a: 'startNow'; task: string } // the owner stops the interview: the brain takes its recommended answers
-  | { a: 'askMore'; task: string } // the owner lifts the cap on questions
+  | { a: 'askMore'; task: string } // the owner lets the chef ask again after "Faz assim mesmo"
   | { a: 'approvePlan'; task: string; ids: string[] }
   | { a: 'setcheck'; id: string; command: string }
   | { a: 'park'; task: string; on: boolean }

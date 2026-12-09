@@ -17,7 +17,7 @@ import { validSlug, type CreateInput, type LayoutOp } from '../shared/projects'
 import { ClaudeSettings } from './claude/settings'
 import { SessionManager } from './claude/manager'
 import { settingSourcesFor } from './claude/trust'
-import { readAutonomy, readBudget, readCardBudget, readMoldsOff, readParallel, readPreviewCommand, readReviewer, SessionMetaStore, writeAutonomy, writeBudget, writeCardBudget, writeMoldsOff, writeParallel, writeReviewer } from './claude/meta'
+import { readAsking, readAutonomy, readBudget, readCardBudget, readMoldsOff, readParallel, readPreviewCommand, readReviewer, SessionMetaStore, writeAutonomy, writeBudget, writeCardBudget, writeMoldsOff, writeParallel, writeReviewer } from './claude/meta'
 import { BoardService, boardFile } from './board/service'
 import { NO_COMMIT, ProjectRunner } from './board/runner'
 import { RepoGit } from './board/git'
@@ -32,8 +32,9 @@ import { BRAIN_PROMPT, boardTools } from './board/tools'
 import { listMolds, saveMold } from './molds'
 import { readCheckFiles } from './board/checks'
 import { detectChecks, defaultCheck } from '../shared/checks'
-import { ACCEPT_GRACE_MS, answerAsk, approvePlan, approvePreview, askMore, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, polishing, redoTask, setCheck, setSession, startNow, taskOfSession } from '../shared/tasks'
+import { ACCEPT_GRACE_MS, answerAsk, approvePlan, approvePreview, askMore, createTask, findTask, freshNeeds, needKey, needNotice, parkTask, polishing, redoTask, setCheck, shortTitle, setSession, startNow, taskOfSession } from '../shared/tasks'
 import { brainOpening, findingLines, midnight } from '../shared/sessions'
+import { applyTriage, timesLine, toConversation, triageOf } from '../shared/triagem'
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
 import { readDemo } from './board/demo'
@@ -279,6 +280,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
     return b
   }
   const dirOf = (slug: string) => projectDir(projectsRoot, slug)
+  // the check of a quick room: the one Urus detected itself, and only in a trusted project
+  const autoCheck = (slug: string): string => (projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : '')
   const gitOf = (slug: string): RepoGit => {
     let g = gits.get(slug)
     if (!g) { g = new RepoGit(dirOf(slug), win32.join(projectsRoot, '.urus', 'worktrees', slug)); gits.set(slug, g) }
@@ -574,6 +577,35 @@ if (!app.requestSingleInstanceLock({ paths })) {
         new Notification({ title: 'Urus', body }).show()
       })
     }
+    // the chef's thread of a room: a new session that reads the opening, its questions come back through task_ask
+    const chat = async (id: string, opening: string): Promise<void> => {
+      const sid = claude.create(slug)
+      svc.mutate((b) => { setSession(b, id, sid) })
+      try { await claude.send(slug, sid, opening) } catch (e) { if (Notification.isSupported()) new Notification({ title: 'Urus', body: `${id}: o chef não começou: ${msg(e)}` }).show() }
+    }
+    // The counter: the triage and the worktree run side by side; the route is applied when the triage answers, the dev joins the worktree work.
+    const counter = async (id: string, text: string, t0: number): Promise<void> => {
+      try {
+        const copy = run.worktree(id).then(() => Date.now() - t0, async () => {
+          // the owner discarded the room while the copy was made: the folder and branch are left over, take them away
+          if (!svc.board.tasks.some((x) => x.id === id)) { const g = gitOf(slug); await g.remove(g.worktreePath(id), `urus/${id}`, false).catch(() => {}) }
+          return null // any other failure shows when the dev starts (the runner asks again)
+        })
+        const t1 = Date.now()
+        const ask = readAsking(dirOf(slug)) === 'tudo' // the owner wants to be asked about everything: no triage
+        const raw = ask ? null : await loadSdk().then(() => helpersOf(slug).triage(text), () => null)
+        const tri = ask ? { ...triageOf(null, text), reason: 'você pediu para ser consultado sempre' } : triageOf(raw, text)
+        const triMs = Date.now() - t1
+        const t = svc.mutate((b) => applyTriage(b, id, tri, { check: autoCheck(slug) }))
+        if (t.mode === 'quick') {
+          await kick()
+          const took = await copy
+          const c = svc.board.cards.find((x) => x.taskId === id)
+          // shortcut: the line is written only if the card already left 'ready'; a quick room that waited in the queue is not measured, upgrade when the 10 s goal needs those cases
+          if (c && c.status !== 'ready') svc.event(c.id, { t: 'say', from: 'urus', to: 'you', text: timesLine({ total: Date.now() - t0, triage: triMs, copy: took }) })
+        } else await chat(id, brainOpening(t))
+      } catch { /* the owner discarded the room, or moved on, while the triage ran */ }
+    }
     switch (a.a) {
       case 'approve': {
         const ids = Array.isArray(a.ids) ? a.ids.map(cardId) : []
@@ -623,7 +655,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (a.check !== undefined && typeof a.check !== 'string') throw new Error('Pedido inválido')
         const mode = a.mode as TaskMode
         const given = a.check as string | undefined // given, even empty, is the owner's word; only a missing one falls back to the project's default
-        const check = mode === 'quick' ? (given !== undefined ? given.trim().slice(0, 300) : projects.isTrusted(slug) ? defaultCheck(detectChecks(readCheckFiles(dirOf(slug)))) : '') : ''
+        const check = mode === 'quick' ? (given !== undefined ? given.trim().slice(0, 300) : autoCheck(slug)) : ''
         const t = svc.mutate((b) => createTask(b, { title: a.title!.slice(0, 120), brief: (a.brief as string).slice(0, 4000), mode, check }))
         if (mode === 'quick') { await kick(); return `${t.id} criada.` }
         // plan and interview: the task gets its own brain thread, whose card_create calls attach to it (see boardServer)
@@ -632,6 +664,28 @@ if (!app.requestSingleInstanceLock({ paths })) {
         try { await claude.send(slug, sid, brainOpening(t)) } catch (e) { return `${t.id} criada, mas o chef não começou: ${msg(e)}` }
         if (mode === 'plan') openRoom(t.id, sid)
         return `${t.id} criada.`
+      }
+      case 'balcao': {
+        if (typeof a.text !== 'string') throw new Error('Pedido inválido')
+        const text = a.text.trim().slice(0, 4000)
+        if (!text) throw new Error('Diga o que você quer feito')
+        const t0 = Date.now()
+        // the room exists before the triage answers, so the owner sees the idea came in
+        const t = svc.mutate((b) => createTask(b, { title: shortTitle(text), brief: text, mode: 'interview' }))
+        void counter(t.id, text, t0)
+        return `${t.id} criada.`
+      }
+      case 'talk': {
+        const id = taskId(a.task)
+        const t = findTask(svc.board, id)
+        if (t.mode !== 'quick' || t.state !== 'open') throw new Error(`${id} não é uma sala Faço já aberta`)
+        const doing = svc.board.cards.filter((c) => c.taskId === id && run.isRunning(c.id)).map((c) => c.id)
+        await Promise.all(doing.map((c) => run.stop(c)))
+        for (let i = 0; i < 60 && doing.some((c) => run.isRunning(c)); i++) await new Promise((r) => setTimeout(r, 100)) // the dev lets go of the folder before its diff is read
+        const diff = t.worktree && t.base ? await gitOf(slug).diffText(t.worktree, t.base).catch(() => '') : ''
+        const { opening } = svc.mutate((b) => toConversation(b, id, diff))
+        await chat(id, opening)
+        return `${id} virou conversa com o chef.`
       }
       case 'answer': {
         const id = taskId(a.task)

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { PREVIEW_URL } from '../../shared/board'
 import { clampParallel } from '../../shared/worktree'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../../shared/review'
+import { ASKING, type Asking } from '../../shared/triagem'
 import { EFFORTS, MODELS, PERM_MODES, type Effort, type Model, type PermMode } from '../../shared/claude'
 
 // Urus's own notes about a session. The conversation itself lives in the SDK's transcript.
@@ -128,6 +129,10 @@ export const writeCardBudget = (dir: string, usd: number | null): void => patchP
 // how many tasks may run at once (1 to 3, default 1)
 export const readParallel = (dir: string): number => clampParallel((read(projectJson(dir)) as { parallelTasks?: unknown }).parallelTasks)
 export const writeParallel = (dir: string, n: number): void => patchProject(dir, (j) => { if (clampParallel(n) === 1) delete j.parallelTasks; else j.parallelTasks = clampParallel(n) })
+
+// project.json "asking" ("Quanto me perguntar": tudo | plano | essencial, default plano). P5 wires the Chef tab to it; the counter reads it now: tudo skips the triage.
+export const readAsking = (dir: string): Asking => ASKING.find((p) => p === (read(projectJson(dir)) as { asking?: unknown }).asking) ?? 'plano'
+export const writeAsking = (dir: string, v: Asking): void => patchProject(dir, (j) => { if (v === 'plano') delete j.asking; else j.asking = v })
 
 // project.json "reviewer" (off | risky | always, default risky: a project that saved off before reads risky until it picks off again) and "autonomy" (ask | edits, default ask); anything else on disk reads as the default
 export const readReviewer = (dir: string): ReviewPolicy => REVIEW_POLICIES.find((p) => p === (read(projectJson(dir)) as { reviewer?: unknown }).reviewer) ?? 'risky'

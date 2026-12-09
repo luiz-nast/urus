@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { accept, addCard, applyEvent, approve, emptyBoard, parseBoard, sendBack, ASK_CAP, type Board } from '../src/shared/board'
+import { accept, addCard, applyEvent, approve, emptyBoard, parseBoard, sendBack, type Board } from '../src/shared/board'
 import { defaultCheck, detectChecks } from '../src/shared/checks'
 import { acceptTask, addLearned, answerAsk, approvePlan, askMore, startNow, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setAsk, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
 import { BoardService, boardFile } from '../src/main/board/service'
@@ -311,13 +311,15 @@ describe('interview question', () => {
     const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
     expect(() => setAsk(b, q.id, { text: 'Q', options: ['a', 'b'], pick: 0 })).toThrow('not being shaped')
   })
-  test('the 4th question is refused until the owner asks for more; a quick task cannot ask; pick must be inside the options', () => {
+  test('a chat with the chef has no cap on questions until the owner says stop; a quick task cannot ask; pick must be inside the options', () => {
     const b = emptyBoard()
     const t = createTask(b, { title: 'Fuzzy', brief: '', mode: 'interview' })
-    for (let i = 0; i < ASK_CAP; i++) setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 0 })
+    expect(t.deep).toBe(true)
+    for (let i = 0; i < 5; i++) setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 0 })
+    startNow(b, t.id)
     expect(() => setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 0 })).toThrow('task_update assumptions')
     askMore(b, t.id)
-    expect(setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 1 }).ask?.n).toBe(4)
+    expect(setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 1 }).ask?.n).toBe(6)
     expect(() => setAsk(b, t.id, { text: 'Q', options: ['a', 'b'], pick: 2 })).toThrow('recommended')
     const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
     expect(() => setAsk(b, q.id, { text: 'Q', options: ['a', 'b'], pick: 0 })).toThrow()

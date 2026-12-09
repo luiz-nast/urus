@@ -44,11 +44,12 @@ export interface RunnerDeps {
 
 // a failed check starts a new worker process twice at most, then the step goes to Review marked "Check failed"
 export const MAX_FIX_ROUNDS = 2
-// The plantão ladder: a cheap card starts on Haiku, climbs to Sonnet after 2 failed checks or at once on a quota error. '' keeps the card's own model (or its mold's).
+// The plantão ladder: a cheap card starts on Haiku, climbs to Sonnet after 2 failed checks (1 in a Faço já room) or at once on a quota error. '' keeps the card's own model (or its mold's).
 export const LADDER_FAILS = 2
+export const QUICK_FAILS = 1 // a Faço já room is watched live: a second Haiku is minutes of visible failure to save cents
 export function ladder(c: Pick<Card, 'cheap' | 'model'>, t: Pick<Task, 'mode'> | undefined, fails: number, quota: boolean): string {
   if (!cheapCard(c, t)) return c.model
-  return quota || fails >= LADDER_FAILS ? 'sonnet' : 'haiku'
+  return quota || fails >= (t?.mode === 'quick' ? QUICK_FAILS : LADDER_FAILS) ? 'sonnet' : 'haiku'
 }
 // a slice with no green check for this long stops and goes to Needs you (Resolver)
 export const LIMIT_MS = 20 * 60_000
@@ -101,10 +102,11 @@ export class ProjectRunner {
   }
 
   // A task never runs two steps at once (they share one worktree); a parked task or one in a merge conflict does not start.
-  private pick(): Card | undefined {
+  // quickOnly: the place past the cap is only for a Faço já room
+  private pick(quickOnly = false): Card | undefined {
     const b = this.d.svc.board
     const skip = new Set([...this.runs.values()].map((r) => r.taskId))
-    for (const t of b.tasks) if (t.state === 'parked' || t.conflict) skip.add(t.id)
+    for (const t of b.tasks) if (t.state === 'parked' || t.conflict || (quickOnly && t.mode !== 'quick')) skip.add(t.id)
     return nextCard(b.cards, skip)
   }
 
@@ -112,14 +114,16 @@ export class ProjectRunner {
     const live = new Set<Promise<void>>()
     while (!this.halted) {
       let blocked = false
-      while (live.size < Math.max(1, this.d.parallel?.() ?? 1)) {
-        const card = this.pick()
+      const cap = Math.max(1, this.d.parallel?.() ?? 1)
+      while (live.size < cap + 1) { // the one place past the cap is only for a Faço já room
+        const card = this.pick(live.size >= cap)
         if (!card) break
         if (!this.d.canStart()) { this.ev(card.id, { t: 'now', text: 'Esperando uma vaga livre' }); blocked = true; break }
         // runCard marks the card Doing before its first await, so the next pick cannot return it again
         const p: Promise<void> = this.runCard(card).catch(() => {}).finally(() => { live.delete(p) })
         live.add(p)
       }
+      if (live.size >= cap && !blocked) this.queueNote() // a Faço já room that waits says so; "Esperando uma vaga livre" already speaks when blocked
       if (!live.size && !blocked) return
       await new Promise<void>((r) => {
         const t = blocked ? setTimeout(r, this.d.retryMs ?? 2000) : undefined
@@ -130,6 +134,12 @@ export class ProjectRunner {
       this.wake = null
     }
     await Promise.allSettled(live)
+  }
+
+  private queueNote(): void {
+    const room = this.task([...this.runs.values()][0]?.taskId ?? '')?.title
+    const text = `Na fila: começa quando ${room || 'uma sala'} terminar.`
+    for (const c of this.d.svc.board.cards) if (c.status === 'ready' && c.now !== text && this.task(c.taskId)?.mode === 'quick') this.ev(c.id, { t: 'now', text })
   }
 
   private ev(id: string, e: BoardEvent): void {
@@ -152,16 +162,33 @@ export class ProjectRunner {
   private task(id: string): Task | undefined { return this.d.svc.board.tasks.find((t) => t.id === id) }
 
   // the folder the worker runs in: the task's worktree, made on the first step
+  // the counter prepares it while the triage runs, so the card must join that work, not start a second one
+  private preparing = new Map<string, Promise<string>>()
+  private firstCommit = new Map<string, string>() // the recado of a first commit made before any card existed; shortcut: a discarded room leaves its entry until restart, one short string, upgrade if rooms get many
   private async workdir(card: Card): Promise<string> {
+    const path = await this.worktree(card.taskId, card.id)
+    const say = this.firstCommit.get(card.taskId)
+    if (say) { this.firstCommit.delete(card.taskId); this.ev(card.id, { t: 'say', from: 'urus', to: 'you', text: say }) }
+    return path
+  }
+  worktree(taskId: string, cardId = ''): Promise<string> {
+    let p = this.preparing.get(taskId)
+    if (!p) { p = this.prepare(taskId, cardId).finally(() => this.preparing.delete(taskId)); this.preparing.set(taskId, p) }
+    return p
+  }
+  private async prepare(taskId: string, cardId: string): Promise<string> {
     const git = this.d.git
-    const t = this.task(card.taskId)
+    const t = this.task(taskId)
     if (!git || !t) return this.d.dir
     if (t.worktree && existsSync(git.worktreePath(t.id))) return git.worktreePath(t.id)
-    this.ev(card.id, { t: 'now', text: 'Preparando a pasta de trabalho' })
+    if (cardId) this.ev(cardId, { t: 'now', text: 'Preparando a pasta de trabalho' })
     if (!(await git.hasCommits())) {
       const r = await git.ensureCommit()
       if (r.nested) throw new BoardError(NO_COMMIT)
-      if (r.made) this.ev(card.id, { t: 'say', from: 'urus', to: 'you', text: `Fiz o primeiro commit do projeto (${r.files} ${r.files === 1 ? 'arquivo' : 'arquivos'}${r.left.length ? `; deixei ${r.left.slice(0, 6).join(', ')}${r.left.length > 6 ? '…' : ''} de fora` : ''}) pra sala ter a própria cópia.` })
+      if (r.made) {
+        const text = `Fiz o primeiro commit do projeto (${r.files} ${r.files === 1 ? 'arquivo' : 'arquivos'}${r.left.length ? `; deixei ${r.left.slice(0, 6).join(', ')}${r.left.length > 6 ? '…' : ''} de fora` : ''}) pra sala ter a própria cópia.`
+        if (cardId) this.ev(cardId, { t: 'say', from: 'urus', to: 'you', text }); else this.firstCommit.set(taskId, text)
+      }
     }
     const base = t.base || (await git.branch())
     if (!base) throw new BoardError('O projeto não está numa branch. Mude para uma (git switch <branch>) e tente de novo.')

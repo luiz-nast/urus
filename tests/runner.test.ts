@@ -7,6 +7,7 @@ import { BoardService } from '../src/main/board/service'
 import { ladder, ProjectRunner, type RunnerDeps } from '../src/main/board/runner'
 import { settingSourcesFor } from '../src/main/claude/trust'
 import { addCard, approve, sendBack, type Card } from '../src/shared/board'
+import { createTask } from '../src/shared/tasks'
 
 type Step = SDKMessage | ((o: Options) => Promise<void> | void)
 interface Spec { steps: Step[]; hold?: Promise<void> }
@@ -293,4 +294,58 @@ test('plantão: a quota error on Haiku climbs to Sonnet at once and does not spe
   expect(h.calls.map((c) => c.options.model)).toEqual(['haiku', 'sonnet'])
   expect(h.svc.board.cards[0].status).toBe('failed')
   expect(nows).toEqual(['Plantão: começa no Haiku', 'Plantão: limite no Haiku, sobe para o Sonnet'])
+})
+
+test('Faço já: a quick room climbs to Sonnet after 1 failed check, a plan room still needs 2', async () => {
+  const outs = [false, true]
+  const h = harness({ 'C-1': [result()] }, { runCheck: async () => ({ ok: outs.shift() ?? true, output: 'x', timedOut: false }) })
+  h.svc.mutate((b) => { createTask(b, { title: 'Troca o texto', brief: 'troca', mode: 'quick', check: 'npm test' }) })
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls.map((c) => c.options.model)).toEqual(['haiku', 'sonnet'])
+  expect(ladder({ cheap: false, model: '' }, { mode: 'quick' }, 1, false)).toBe('sonnet')
+  expect(ladder({ cheap: true, model: '' }, { mode: 'plan' }, 1, false)).toBe('haiku')
+})
+
+test('Faço já: one place past the cap, only for quick rooms; the room that waits says so', async () => {
+  let open!: () => void
+  const gate = new Promise<void>((r) => { open = r })
+  const h = harness({ 'C-1': [async () => { await gate }, result()], 'C-2': [async () => { await gate }, result()], 'C-3': [result()] }, { parallel: () => 1 })
+  h.svc.mutate((b) => { for (const n of ['Um', 'Dois', 'Tres']) createTask(b, { title: n, brief: n, mode: 'quick' }) })
+  h.runner.kick()
+  await new Promise((r) => setTimeout(r, 80))
+  expect(h.started).toEqual(['C-1', 'C-2'])
+  expect(h.svc.board.cards[2]).toMatchObject({ status: 'ready', now: 'Na fila: começa quando Um terminar.' })
+  open()
+  await h.idle()
+  expect(h.started).toEqual(['C-1', 'C-2', 'C-3'])
+  expect(h.maxLive()).toBe(2)
+})
+
+test('a plan room never takes the place past the cap', async () => {
+  let open!: () => void
+  const gate = new Promise<void>((r) => { open = r })
+  const h = harness({ 'C-1': [async () => { await gate }, result()], 'C-2': [result()] }, { parallel: () => 1 })
+  h.svc.mutate((b) => { createTask(b, { title: 'Um', brief: 'um', mode: 'quick' }); const t = createTask(b, { title: 'Dois', brief: 'dois', mode: 'plan' }); const c = addCard(b, { title: 'Dois', goal: 'dois', taskId: t.id }, 'orchestrator'); approve(b, [c.id]) })
+  h.runner.kick()
+  await new Promise((r) => setTimeout(r, 60))
+  expect(h.started).toEqual(['C-1'])
+  open()
+  await h.idle()
+  expect(h.started).toEqual(['C-1', 'C-2'])
+})
+
+test('the counter prepares the worktree before any card: the first card joins it (one copy) and carries the first-commit recado', async () => {
+  let adds = 0
+  const git = { hasCommits: async () => false, ensureCommit: async () => ({ made: true, files: 3, left: [], nested: false }), branch: async () => 'main', worktreePath: (id: string) => join(tmpdir(), 'urus-wt-x', id), addWorktree: async () => { adds++; await new Promise((r) => setTimeout(r, 20)) }, diffStat: async () => '', linked: async () => [] } as unknown as RunnerDeps['git']
+  const h = harness({ 'C-1': [result()] }, { git })
+  let id = ''
+  h.svc.mutate((b) => { id = createTask(b, { title: 'Um', brief: 'um', mode: 'plan' }).id })
+  const early = h.runner.worktree(id) // the counter, before the triage answers
+  h.svc.mutate((b) => { const c = addCard(b, { title: 'Um', goal: 'um', taskId: id }, 'orchestrator'); approve(b, [c.id]) })
+  h.runner.kick()
+  await early
+  await h.idle()
+  expect(adds).toBe(1)
+  expect(JSON.stringify(h.svc.board.cards[0].history)).toContain('Fiz o primeiro commit do projeto (3 arquivos)')
 })
