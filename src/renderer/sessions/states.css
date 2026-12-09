@@ -1,17 +1,15 @@
 /* Small state components: first run, check failed, conflict, discard confirm, restart notice, errors, empty and skeleton.
    Tokens only, prefix sx-. Dialog bodies (.sx-dlg) live outside .sx, so they do not depend on it. */
 
-/* ---- first run ---- */
-.sx-first{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:12px;align-items:start;max-width:1040px;width:100%;margin:0 auto}
-@media (max-width:860px){.sx-first{grid-template-columns:minmax(0,1fr)}}
-.sx-first-main{display:flex;flex-direction:column;gap:14px;padding:20px 22px}
-.sx-first-main h2{font-size:var(--t-xl)}
-.sx-first-main p{margin:0;max-width:60ch;line-height:1.5}
-.sx-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.sx-mode{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:64px;padding:8px 12px;text-align:left;border-radius:var(--r-md);border:1px solid var(--line-ctl);background:var(--s2);color:var(--text-2);transition:border-color var(--d1),background-color var(--d1)}
-.sx-mode b{color:var(--text)}
-.sx-mode span{font-size:var(--t-xs);line-height:1.4}
-.sx-mode:hover{border-color:var(--peri);background:var(--hover)}
+/* ---- first run: the Andar with one empty room; classes of the Andar (an-*) do the rest ---- */
+.an-floor[data-first]{flex:0 0 auto;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr);grid-auto-rows:minmax(330px,auto);align-items:start}
+@media (max-width:860px){.an-floor[data-first]{grid-template-columns:minmax(0,1fr)}}
+.fr-room{cursor:default}.fr-room:hover{transform:none}
+.fr-room .an-dk .top{bottom:14px}
+.an-pill[data-k=empty]{background:#fff}
+.fr-panel{gap:12px;overflow:visible}
+.fr-go{display:flex;justify-content:flex-end}
+.fr-go .an-btn{display:inline-flex;align-items:center;gap:8px;min-height:40px}
 .sx-setup{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
 .sx-setup-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px}
 .sx-setup-row+.sx-setup-row{border-top:1px solid var(--line)}
@@ -19,14 +17,7 @@
 .sx-setup-row[data-ok=warn] .ico{color:var(--butter)}
 .sx-setup-row .sx-grow{display:flex;flex-direction:column;gap:2px}
 .sx-setup-row .sx-grow .dim{font-size:var(--t-sm)}
-.sx-setup-row .k-btn{flex:none}
-.sx-first-go{padding-top:2px}
-.sx-first-how{display:flex;flex-direction:column;gap:12px}
-.sx-first-how ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
-.sx-first-how li{display:flex;gap:12px;align-items:flex-start}
-.sx-first-how li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.sx-first-how li .dim{font-size:var(--t-sm);line-height:1.4}
-.sx-first-how p{margin:0;font-size:var(--t-sm);line-height:1.5}
+.sx-setup-row .an-btn,.sx-setup-row .k-chip{flex:none}
 
 /* ---- check failed and conflict panels: one coral frame, three actions each with a sentence ---- */
 .sx-fail,.sx-conf{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border-radius:var(--r-lg);background:var(--s1);border:1px solid var(--err)}
@@ -91,4 +82,4 @@
 .sk-task{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:start}
 .sk-rail,.sk-main{display:flex;flex-direction:column;gap:14px}
 .sk-main .sx-card{display:flex;flex-direction:column;gap:10px}
-@media (prefers-reduced-motion:reduce){.sx-skel .k-skel,.sx-mode{animation:none;transition:none}}
+@media (prefers-reduced-motion:reduce){.sx-skel .k-skel{animation:none;transition:none}}

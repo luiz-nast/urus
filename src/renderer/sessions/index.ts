@@ -156,8 +156,8 @@ export class SessionsView {
   private variant(): { v: FloorVariant | null; task: string } {
     const k = this.key
     if (k.startsWith('task:')) return { v: 'strip', task: k.slice(5) }
-    if (k === 'first-run' || k === 'loading' || k === 'error') return { v: 'band', task: '' }
-    if (k === 'studio' || k === 'vitrine' || k === 'tasks' || k.startsWith('room:') || k.startsWith('mesa:') || k.startsWith('review:') || k.startsWith('lapidar:')) return { v: null, task: '' } // Studio, the Andar, the Sala and the Mesa draw their own floor
+    if (k === 'loading' || k === 'error') return { v: 'band', task: '' }
+    if (k === 'first-run' || k === 'studio' || k === 'vitrine' || k === 'tasks' || k.startsWith('room:') || k.startsWith('mesa:') || k.startsWith('review:') || k.startsWith('lapidar:')) return { v: null, task: '' } // Studio, the Andar, the Sala and the Mesa draw their own floor
     return { v: 'mini', task: '' }
   }
 

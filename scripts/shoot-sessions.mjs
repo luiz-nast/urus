@@ -598,7 +598,7 @@ screen('first-run', async ({ app, theme }) => {
   await setTheme(q, theme)
   await waitFor(q, '.sx')
   await go(q, { tab: 'tasks', task: null }, 'first-run')
-  await shot(q, 'first-run', theme, 'First run: a project with no commit and no task')
+  await shot(q, 'first-run', theme, 'First run: the empty Andar, one room, Nova feature as the one main action')
 })
 
 // ---- keyboard path (only with --only keys): Tab and arrows on the Andar, Enter, Esc returns to the room, w, n, a arms Accept. Nothing is merged or sent. ----

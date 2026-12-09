@@ -39,7 +39,7 @@ const letter = (e: KeyboardEvent): string => (e.ctrlKey || e.altKey || e.metaKey
 const press = (el: HTMLElement, sel: string): boolean => { const b = el.querySelector<HTMLButtonElement>(sel); if (!b || b.disabled) return false; b.click(); return true }
 
 // ---- first run ----
-/** First run (no task yet): what Urus does, the setup facts, and one first-task button. "Make the first commit" is the primary when the project has no commit. */
+/** First run (no room yet): the Andar with one empty room and one main action, "Nova feature" (n). "Salvar o primeiro registro" takes the main place when the project has no commit. */
 export function mountFirstRun(ctx: Ctx): ScreenHandle {
   const el = ctx.el
   let busy = ''
@@ -53,44 +53,34 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
     const checks = s?.checks ?? []
     const rows = [
       commits
-        ? row('ok', 'branch', 'Cópia própria do projeto, com git', 'Cada sala trabalha na própria pasta e branch, então seus arquivos ficam como estão.')
-        : row('warn', 'branch', 'Esta pasta ainda não tem o primeiro registro', 'Salve um primeiro registro da pasta para as salas terem de onde partir. Arquivos do .gitignore ficam de fora.',
-          `<button type="button" class="k-btn pri${busy === 'git' ? ' load' : ''}" data-act="git" data-fk="fr-git"${busy ? ' disabled' : ''}>${busy === 'git' ? 'Salvando o registro' : 'Salvar o primeiro registro'}</button>`),
+        ? row('ok', 'branch', 'Cópia própria do projeto, com git', 'Cada sala trabalha na própria pasta e branch.')
+        : row('warn', 'branch', 'Esta pasta ainda não tem o primeiro registro', 'Salve um primeiro registro para as salas terem de onde partir. Arquivos do .gitignore ficam de fora.',
+          `<button type="button" class="an-btn pr${busy === 'git' ? ' load' : ''}" data-act="git" data-fk="fr-git"${busy ? ' disabled' : ''}>${busy === 'git' ? 'Salvando o registro' : 'Salvar o primeiro registro'}</button>`),
       checks.length
         ? row(trusted ? 'ok' : 'warn', 'check', `Checks encontrados: ${checks.map((c) => plain(c.command)).join(', ')}`, trusted ? 'O Urus roda depois de cada fatia, para a fatia provar que funciona.' : 'Ficam desligados até você confiar neste projeto.',
-          trusted ? '' : `<button type="button" class="k-btn sm" data-act="trust" data-fk="fr-trust">Confiar neste projeto</button>`)
+          trusted ? '' : `<button type="button" class="an-btn" data-act="trust" data-fk="fr-trust">Confiar neste projeto</button>`)
         : row('warn', 'warn', 'Nenhum check encontrado', 'Sem check, o teste é você. Adicione um comando por sala ao planejar.'),
       set && (set.mode === 'login' || set.hasKey)
         ? row('ok', 'spark', set.mode === 'login' ? 'Usa seu login do Claude Code' : 'Usa sua chave de API', 'Os agentes cobram dessa conta. Um orçamento segura o gasto de cada sala.')
         : set ? row('warn', 'warn', 'Ainda sem chave de API', 'Adicione uma chave em Configurações ou use seu login do Claude Code.') : '',
     ].join('')
-    return `<section class="sx-first" aria-labelledby="fr-h">
-      <div class="sx-card sx-first-main">
-        <h2 id="fr-h">Descreva sua primeira tarefa</h2>
-        <p class="mut">Descreva algo pequeno. O Urus trabalha numa cópia própria do projeto, confere o resultado e mostra o que mudou. Nada chega aos seus arquivos até você aceitar.</p>
-        <div class="sx-modes" role="group" aria-label="Começar por um modo">
-          <button type="button" class="sx-mode" data-mode="plan" data-fk="fr-plan"><b>Feature</b><span>O cérebro lê o código e mostra um plano para você aprovar.</span></button>
-          <button type="button" class="sx-mode" data-mode="quick" data-fk="fr-quick"><b>Rápido</b><span>Uma fatia, sem plano. Bom para um ajuste de uma linha.</span></button>
-        </div>
-        <ul class="sx-setup" aria-label="Preparação">${rows}</ul>
-        <div class="sx-row sx-first-go"><span class="dim sx-grow">Nada muda até você aprovar o plano.</span><button type="button" class="k-btn${commits ? ' pri' : ''}" data-act="first" data-fk="fr-first">${ic('plus', 16)}Descrever a primeira tarefa${kbd('n')}</button></div>
+    const pips = '<i data-s="todo" aria-hidden="true"></i>'.repeat(3)
+    return `<div class="an"><div class="an-floor" data-first role="group" aria-label="O andar">
+      <div class="an-room fr-room" aria-label="Sala vazia. Agora: nenhuma sala ainda.">
+        <div class="an-wall"><div class="an-plq"><span class="an-door" aria-hidden="true"></span><b>Primeira sala</b><span class="an-pill" data-k="empty">vazia</span></div></div>
+        <div class="an-flr"><div class="an-seats"><div class="an-seat"><div class="an-dk"><span class="top"></span><span class="lap"></span><span class="leg l"></span><span class="leg r"></span></div><div class="an-nm"><b>Cérebro</b><span>mesa livre</span></div></div></div>
+          <div class="an-foot"><div class="an-prg"><span class="an-pg">${pips}</span><span>Pronto quando: você disser o que quer</span></div><p class="an-now"><b>Agora:</b> nenhuma sala ainda.</p></div></div>
       </div>
-      <aside class="sx-card sx-first-how" aria-labelledby="fr-how">
-        <h3 id="fr-how">O que o Urus faz</h3>
-        <ol>
-          <li>${face('brain', 'idle', 32, false)}<div><b>O cérebro planeja</b><span class="dim">Lê seu código e escreve as fatias, cada uma com um check que prova.</span></div></li>
-          <li>${face('builder', 'idle', 32, false)}<div><b>Os builders fazem</b><span class="dim">Cada fatia roda na própria pasta. Seus arquivos nunca são tocados.</span></div></li>
-          <li>${face('reviewer', 'idle', 32, false)}<div><b>Um revisor lê</b><span class="dim">Você vê o que mudou e por quê, depois aceita ou devolve.</span></div></li>
-        </ol>
-        <p class="dim">Tudo que precisa de você aparece no Andar, em Precisa de você: planos, perguntas, revisões e problemas de mesclagem.</p>
-      </aside>
-    </section>`
+      <aside class="an-panel fr-panel" aria-labelledby="fr-h"><h2 id="fr-h">Seu andar está vazio</h2>
+        <ul class="sx-setup" aria-label="Preparação">${rows}</ul>
+        <p class="an-eg"><b>E agora?</b> Descreva a feature que você quer. O cérebro faz até 3 perguntas, já com as respostas que ele marcaria, e o Começar abre a sala sozinho. Nada chega aos seus arquivos até você aceitar.</p>
+        <div class="fr-go"><button type="button" class="an-btn${commits ? ' pr' : ''}" data-act="first" data-fk="fr-first">${ic('plus', 16)} Nova feature ${kbd('n')}</button></div>
+      </aside></div></div>`
   }
   const paint = (): void => { renderKeep(el, html()) }
   const click = async (e: Event): Promise<void> => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],.sx-mode')
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
     if (!t || (t as HTMLButtonElement).disabled) return
-    if (t.dataset.mode) { ctx.intake.open({ mode: t.dataset.mode as 'quick' | 'plan' }); return }
     if (t.dataset.act === 'first') ctx.intake.open()
     else if (t.dataset.act === 'git') {
       busy = 'git'; paint()
@@ -108,7 +98,7 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
   paint()
   return {
     update: paint,
-    focus: () => (el.querySelector<HTMLElement>('.k-btn.pri') ?? el.querySelector<HTMLElement>('[data-act=first]'))?.focus(),
+    focus: () => (el.querySelector<HTMLElement>('.an-btn.pr') ?? el.querySelector<HTMLElement>('[data-act=first]'))?.focus(),
     destroy: () => { el.removeEventListener('click', click); delete el.dataset.sig; el.replaceChildren() },
   }
 }
