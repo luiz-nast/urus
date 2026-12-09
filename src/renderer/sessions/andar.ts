@@ -3,6 +3,7 @@
 import './andar.css'
 import { buildAndar, type Andar, type AndarNeed, type AndarRoom, type Pip, type Seat } from '../../shared/andar'
 import { av, esc, kbdHTML } from '../kit'
+import { mountBalcao } from './balcao'
 import type { Ctx, ScreenHandle } from './ctx'
 
 const NAV = new Set(['h', 'j', 'k', 'l', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
@@ -43,23 +44,38 @@ export function andarHTML(a: Andar): string {
 
 export function mountAndar(ctx: Ctx): ScreenHandle {
   const el = ctx.el
+  // the floor is redrawn on every board change; the balcão under it is mounted once, so what is typed in it is never lost
+  const wrap = document.createElement('div')
+  wrap.className = 'an an-wrap'
+  const floor = document.createElement('div')
+  floor.className = 'an-host'
+  const counter = document.createElement('div')
+  wrap.append(floor, counter)
+  el.replaceChildren(wrap)
   let sig = ''
+  let fresh = '' // the room just made at the balcão: scrolled into view once it is drawn
   const stops = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('.an-room')]
+  const bal = mountBalcao(counter, ctx, { leave: () => handle.focus?.(), sent: (id) => { fresh = id; reveal() } })
 
   function paint(): void {
     const s = ctx.store.snap
     if (!s) return
     const html = andarHTML(buildAndar(s))
     if (html === sig) return
-    const ae = el.contains(document.activeElement) ? document.activeElement as HTMLElement : null
+    const ae = floor.contains(document.activeElement) ? document.activeElement as HTMLElement : null
     const had = ae?.dataset.task
     const hadBtn = ae?.classList.contains('an-btn') ? `.an-btn[data-need="${CSS.escape(ae.dataset.need ?? '')}"][data-nk="${CSS.escape(ae.dataset.nk ?? '')}"]` : ''
     sig = html
-    el.innerHTML = `<div class="an">${html}</div>`
+    floor.innerHTML = html
     const r = stops()
     r.forEach((x, i) => { x.tabIndex = i === 0 ? 0 : -1 })
     if (hadBtn) el.querySelector<HTMLElement>(hadBtn)?.focus({ preventScroll: true })
     if (had) { const n = el.querySelector<HTMLElement>(`.an-room[data-task="${CSS.escape(had)}"]`); if (n) { r.forEach((x) => { x.tabIndex = -1 }); n.tabIndex = 0; n.focus({ preventScroll: true }) } }
+    reveal()
+  }
+  function reveal(): void {
+    const n = fresh ? el.querySelector<HTMLElement>(`.an-room[data-task="${CSS.escape(fresh)}"]`) : null
+    if (n) { fresh = ''; n.scrollIntoView({ block: 'nearest' }) }
   }
   const open = (id: string, step = ''): void => ctx.go({ task: id, step })
   function goNeed(b: HTMLElement): void {
@@ -97,7 +113,7 @@ export function mountAndar(ctx: Ctx): ScreenHandle {
   el.addEventListener('click', click)
   el.addEventListener('keydown', keydown)
   paint()
-  return {
+  const handle: ScreenHandle = {
     update() { paint() },
     keys(e) {
       // h j k l and the arrows from outside the floor (landing, a tab click, a blur): land on the roving room first
@@ -116,6 +132,7 @@ export function mountAndar(ctx: Ctx): ScreenHandle {
       n.tabIndex = 0
       n.focus({ preventScroll: true })
     },
-    destroy() { el.removeEventListener('click', click); el.removeEventListener('keydown', keydown); el.replaceChildren() },
+    destroy() { bal.destroy(); el.removeEventListener('click', click); el.removeEventListener('keydown', keydown); el.replaceChildren() },
   }
+  return handle
 }

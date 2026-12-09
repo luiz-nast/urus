@@ -545,7 +545,7 @@ export type BoardAct =
   | { a: 'retry'; id: string }
   | { a: 'stop'; id: string }
   | { a: 'task'; mode: TaskMode; title: string; brief: string; check?: string }
-  | { a: 'balcao'; text: string } // the one door: the room appears at once, the triage and the worktree run side by side
+  | { a: 'balcao'; text: string; title?: string; talk?: string } // the one door: the room appears at once, the triage and the worktree run side by side. talk: the reason to skip the triage and go to the chat (the Pergunte summary)
   | { a: 'talk'; task: string } // "Na verdade, vamos conversar": a Faço já room becomes a chat with the chef
   | { a: 'answer'; task: string; text: string } // the owner answers the interview question
   | { a: 'startNow'; task: string } // the owner stops the interview: the brain takes its recommended answers

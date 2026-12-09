@@ -1,0 +1,27 @@
+/* The balcão: one line under the floor. Flat app surface, no pixel. Apricot only on the `n` hint (it is the owner's key). Text 13px or more.
+   It sits at the bottom of the screen: the floor above it scrolls on its own, so typing never moves the balcão. */
+.bal-w{flex:none;margin:8px -12px 0;padding:6px 12px 8px;background:var(--col-bg);border-top:1px solid var(--line)}
+.bal{display:flex;align-items:center;gap:10px;min-height:52px}
+.bal .ava{flex:none}
+.bal-f{position:relative;flex:1;min-width:0;display:flex;align-items:center;min-height:48px;padding:6px 14px;border:1px solid var(--line-ctl);border-radius:12px;background:var(--s1);cursor:text}
+.bal-f:focus-within{border-color:var(--peri);box-shadow:inset 0 0 0 1px var(--peri)}
+.bal-f textarea{flex:1;min-width:0;display:block;max-height:96px;padding:0;border:0;outline:0;background:none;color:var(--text);font:600 16px/1.35 var(--font-ui);resize:none;overflow-y:auto}
+.bal-f textarea:focus,.bal-f textarea:focus-visible{outline:0;box-shadow:none;border:0}
+.bal-f textarea::placeholder{color:var(--text-3);font-weight:400}
+.bal-n,.bal-h{flex:none;margin-left:10px;font-size:13px;color:var(--text-2);white-space:nowrap}
+.bal-n kbd,.bal-h kbd{font-size:13px}
+.bal-n kbd{color:var(--apricot);border-color:var(--apricot)}
+:root[data-theme=light] .bal-n kbd{color:#a85a14;border-color:#e0904a}
+.bal-h{display:none}
+.bal-f:focus-within .bal-h{display:inline}
+.bal-f:focus-within .bal-n,.bal-f:has(textarea:not(:placeholder-shown)) .bal-n{display:none}
+.bal-go{flex:none;min-height:48px}
+.bal-err{flex-basis:100%;margin:0;font-size:13.5px;color:var(--err)}
+.bal-err[hidden]{display:none}
+.bal{flex-wrap:wrap}
+.bal-f{flex:1 1 0}
+.bal-go:focus-visible,.bal-f textarea:focus-visible{outline:0}
+.bal-go:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.sx-screen[data-screen=tasks],.sx-screen[data-screen=first-run]{overflow:hidden;padding-bottom:0}
+.an-wrap{min-height:0}
+.an-wrap>.an-host{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:auto;scrollbar-gutter:stable}

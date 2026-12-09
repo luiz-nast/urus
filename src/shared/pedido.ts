@@ -6,7 +6,7 @@ import { ROOM_LABEL } from './sessions'
 export interface PedidoView {
   id: string; title: string; branch: string; label: string
   kind: 'ask' | 'plan'
-  deep: boolean // the owner already asked for more questions: no cap, no "Me interroga"
+  deep: boolean // the chef may ask as many questions as it needs
   head: string // "Pergunta 2" or "O plano, em 4 fatias"
   ask: { text: string; options: { text: string; rec: boolean }[] } | null // "Outra coisa" is the screen's own, never one of the options
   plan: { n: number; id: string; title: string; command: string; fresh: boolean }[] // fresh: a check Urus did not detect in the project, so the brain wrote it
@@ -29,12 +29,12 @@ export function buildPedido(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'ch
     const fresh = plan.some((p) => p.fresh)
     return { ...base, kind: 'plan', head: `O plano, em ${plan.length} ${plan.length === 1 ? 'fatia' : 'fatias'}`, ask: null, plan,
       now: `O plano está pronto, em ${plan.length} ${plan.length === 1 ? 'fatia' : 'fatias'}. É só leitura: nada mudou nos seus arquivos.`,
-      next: `Aprovar abre a sala: o dev começa a fatia 1 e o Urus roda a prova de cada fatia.${fresh ? ' Um comando novo roda no seu computador, então leia antes de aprovar.' : ''}` }
+      next: `Pode fazer abre a sala: o dev começa a fatia 1 e o Urus roda a prova de cada fatia.${fresh ? ' Um comando novo roda no seu computador, então leia antes de dar o OK.' : ''}` }
   }
   const a = t.ask!
   const own = a.options.filter((o) => !OTHER.test(o))
   const options = own.map((text, i) => ({ text, rec: i === (a.pick < own.length ? a.pick : 0) }))
   return { ...base, kind: 'ask', head: `Pergunta ${a.n}`, ask: { text: a.text, options }, plan: [],
     now: `O chef fez a pergunta ${a.n} e espera a sua resposta.`,
-    next: 'Escolha uma resposta e confirme. Começar já aceita as marcadas e abre a sala; o resto vira suposição.' }
+    next: 'Escolha uma resposta e confirme. Faz assim mesmo aceita as marcadas, e o chef planeja com o que tem; o resto vira suposição.' }
 }

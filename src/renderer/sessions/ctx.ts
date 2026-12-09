@@ -1,5 +1,5 @@
 // The contract between the Sessions shell (index.ts) and the screens. Types only.
-import type { BoardAct, TaskMode } from '../../shared/board'
+import type { BoardAct } from '../../shared/board'
 import type { ToastOpts } from '../kit'
 import type { ActResult, Selection, SessionsStore, Why } from './store'
 
@@ -18,15 +18,6 @@ export interface ScreenHandle {
   destroy(): void
 }
 
-export interface IntakeOpts {
-  mode?: TaskMode
-  title?: string
-  brief?: string
-  /** set when the sheet opens from Ask: what was carried over */
-  from?: { summary: string; files: string[]; asked: number }
-}
-export interface IntakeHandle { open(o?: IntakeOpts): void; close(): void; key(e: KeyboardEvent): boolean; readonly isOpen: boolean }
-
 export interface Ctx {
   store: SessionsStore
   /** the element the screen draws in */
@@ -38,8 +29,6 @@ export interface Ctx {
   /** announce to screen readers (polite) */
   say(msg: string): void
   toast(o: ToastOpts): void
-  /** the intake sheet (Quick, Plan, Interview), always mounted by the shell */
-  intake: IntakeHandle
   /** open a project file in the Editor view; rel is project-relative with "/" */
   openFile(rel: string, line?: number): void
 }

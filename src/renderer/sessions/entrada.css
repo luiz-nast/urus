@@ -1,4 +1,4 @@
-/* The Entrada: "Nova sala" (intake.ts) and the question and plan of the chef (pedido.ts) share this look.
+/* The Entrada look: the question and the plan of the chef (pedido.ts) use it.
    Flat app surface, no pixel. Apricot only for "you": the one primary button. Text is 13px or more. */
 .en{--en-ap:var(--apricot);--en-on:#2a2443}
 :root[data-theme=light] .en{--en-ap:#f2a05c}

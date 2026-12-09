@@ -5,6 +5,7 @@ import type { ProblemKind } from '../../shared/route'
 import { findingBullets } from '../../shared/taskparts'
 import type { StepView } from '../../shared/sessions'
 import { openOverlay, switchHTML, switchOn } from '../kit'
+import { mountBalcao } from './balcao'
 import type { Ctx, ScreenHandle } from './ctx'
 import { esc, ic, kbd, money, plural, renderKeep, typing } from './parts'
 
@@ -40,7 +41,7 @@ export const letter = (e: KeyboardEvent): string => (e.ctrlKey || e.altKey || e.
 export const press = (el: HTMLElement, sel: string): boolean => { const b = el.querySelector<HTMLButtonElement>(sel); if (!b || b.disabled) return false; b.click(); return true }
 
 // ---- first run ----
-/** First run (no room yet): the Andar with one empty room and one main action, "Nova feature" (n). "Salvar o primeiro registro" takes the main place when the project has no commit. */
+/** First run (no room yet): the Andar with one empty room and the balcão under it (the one door). "Salvar o primeiro registro" takes the main place when the project has no commit. */
 export function mountFirstRun(ctx: Ctx): ScreenHandle {
   const el = ctx.el
   let busy = ''
@@ -66,7 +67,7 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
         : set ? row('warn', 'warn', 'Ainda sem chave de API', 'Adicione uma chave em Configurações ou use seu login do Claude Code.') : '',
     ].join('')
     const pips = '<i data-s="todo" aria-hidden="true"></i>'.repeat(3)
-    return `<div class="an"><div class="an-floor" data-first role="group" aria-label="O andar">
+    return `<div class="an-floor" data-first role="group" aria-label="O andar">
       <div class="an-room fr-room" aria-label="Sala vazia. Agora: nenhuma sala ainda.">
         <div class="an-wall"><div class="an-plq"><span class="an-door" aria-hidden="true"></span><b>Primeira sala</b><span class="an-pill" data-k="empty">vazia</span></div></div>
         <div class="an-flr"><div class="an-seats"><div class="an-seat"><div class="an-dk"><span class="top"></span><span class="lap"></span><span class="leg l"></span><span class="leg r"></span></div><div class="an-nm"><b>Chef</b><span>mesa livre</span></div></div></div>
@@ -74,16 +75,22 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
       </div>
       <aside class="an-panel fr-panel" aria-labelledby="fr-h"><h2 id="fr-h">Seu andar está vazio</h2>
         <ul class="sx-setup" aria-label="Preparação">${rows}</ul>
-        <p class="an-eg"><b>E agora?</b> Descreva a feature que você quer. O chef faz até 3 perguntas, já com as respostas que ele marcaria, e o Começar abre a sala sozinho. Nada chega aos seus arquivos até você aceitar.</p>
-        <div class="fr-go"><button type="button" class="an-btn${commits ? ' pr' : ''}" data-act="first" data-fk="fr-first">${ic('plus', 16)} Nova feature ${kbd('n')}</button></div>
-      </aside></div></div>`
+        <p class="an-eg"><b>E agora?</b> Conte no balcão, aqui embaixo, o que você quer (tecla ${kbd('n')}). O chef vê se é pequeno e faz já, ou conversa com você antes. Nada chega aos seus arquivos até você aceitar.</p>
+      </aside></div>`
   }
-  const paint = (): void => { renderKeep(el, html()) }
+  const wrap = document.createElement('div')
+  wrap.className = 'an an-wrap'
+  const host = document.createElement('div')
+  host.className = 'an-host'
+  const counter = document.createElement('div')
+  wrap.append(host, counter)
+  el.replaceChildren(wrap)
+  const bal = mountBalcao(counter, ctx, { leave: () => { (document.activeElement as HTMLElement | null)?.blur() } })
+  const paint = (): void => { renderKeep(host, html()) }
   const click = async (e: Event): Promise<void> => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
     if (!t || (t as HTMLButtonElement).disabled) return
-    if (t.dataset.act === 'first') ctx.intake.open()
-    else if (t.dataset.act === 'git') {
+    if (t.dataset.act === 'git') {
       busy = 'git'; paint()
       await ctx.act({ a: 'initGit' })
       busy = ''; paint()
@@ -95,12 +102,11 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
     }
   }
   el.addEventListener('click', click)
-  delete el.dataset.sig
   paint()
   return {
     update: paint,
-    focus: () => (el.querySelector<HTMLElement>('.an-btn.pr') ?? el.querySelector<HTMLElement>('[data-act=first]'))?.focus(),
-    destroy: () => { el.removeEventListener('click', click); delete el.dataset.sig; el.replaceChildren() },
+    focus: () => el.querySelector<HTMLElement>('.an-btn.pr')?.focus(),
+    destroy: () => { bal.destroy(); el.removeEventListener('click', click); el.replaceChildren() },
   }
 }
 

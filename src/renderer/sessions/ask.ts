@@ -1,9 +1,9 @@
 // Ask: a free, read-only chat with the scout. Chats on the left (store.askRows), the thread in the middle (thread.ts),
-// what the scout looked at on the right. "Virar sala" turns the chat into a brief and opens the intake sheet in Plan.
+// what the scout looked at on the right. "Virar sala" turns the chat into a brief and opens a room in conversation with the chef (the balcão, without the triage).
 import type { Item } from '../../shared/chat'
 import { briefFromChat } from '../../shared/sessions'
 import type { Ctx, ScreenHandle } from './ctx'
-import type { Why } from './store'
+import { SessionsStore, type Why } from './store'
 import { ago, esc, face, ic, kbd, plural, renderKeep, rove, typing } from './parts'
 import { mountThread } from './thread'
 
@@ -128,10 +128,13 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     if (first) await store.send(id, first)
   }
 
-  function makeTask(): void {
+  // "Virar sala": the summary of the chat goes to the balcão as a conversation with the chef (no triage: the owner already talked it through)
+  async function makeTask(): Promise<void> {
     const b = briefFromChat(items())
     if (!b.asked) { ctx.say('Pergunte algo primeiro, depois vire uma sala.'); return }
-    ctx.intake.open({ mode: 'plan', title: b.title, brief: b.brief, from: { summary: `Um resumo de ${plural(b.asked, 'pergunta')} sua${b.asked === 1 ? '' : 's'} e do que o scout achou.`, files: b.files, asked: b.asked } })
+    const r = await ctx.act({ a: 'balcao', text: b.brief, title: b.title, talk: 'veio da sua conversa no Pergunte' }, { quiet: true })
+    const id = r.ok ? SessionsStore.taskIdOf(r.msg) : null
+    if (id) { ctx.toast({ text: `${id} criada. O chef leu o resumo da conversa.` }); ctx.go({ task: id }) }
   }
 
   function starter(text: string): void {
@@ -160,7 +163,7 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     if (f) { ctx.openFile(f.dataset.file!); return }
     const a = t.closest<HTMLElement>('[data-ak]')?.dataset.ak
     if (a === 'new') void newChat()
-    else if (a === 'task') makeTask()
+    else if (a === 'task') void makeTask()
   })
 
   choose(valid(lastChat) ? lastChat : rows()[0]?.id ?? null)
@@ -178,7 +181,7 @@ export function mountAsk(ctx: Ctx): ScreenHandle {
     keys(e) {
       if (e.ctrlKey || e.altKey || e.metaKey) return false
       if (thread.keys(e)) return true
-      if (e.key === 't') { makeTask(); return true }
+      if (e.key === 't') { void makeTask(); return true }
       if (e.key === 'i') { if (sid) thread.focusInput(); else q<HTMLElement>('[data-fk=ak-first]')?.focus(); return true }
       const n = Number(e.key)
       if ((!sid || !items().length) && n >= 1 && n <= STARTERS.length && !typing(e.target)) { starter(STARTERS[n - 1]); return true }

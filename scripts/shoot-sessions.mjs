@@ -1,4 +1,4 @@
-// Screenshots of every Sessions screen (Tasks, Task view, Studio, Memory, Ask, intake, first run) in dark and light, 1440x900.
+// Screenshots of every Sessions screen (Andar, Sala, Mesa, Review, Lapidar, Studio, Memory, Ask, the balcão, first run) in dark and light, 1440x900.
 //   node scripts/shoot-sessions.mjs [--out .shots/sessions] [--only a,b] [--theme dark|light|both] [--no-build] [--port 9340]
 // It launches the REAL built app (scripts/lib/urus-app.mjs), seeds the "Atlas API" project as a real git repo with one commit,
 // a v2 .urus/board.json (12 tasks, the demo states of docs/design/sessions/team-c/NOTES.md) and a CLAUDE.md with a
@@ -9,7 +9,7 @@
 // board and main lays it over the snapshot it sends. No worker starts and no Claude session is launched: nothing here submits a task.
 //
 // Routing uses the harness hook window event "urus:sessions" ({ tab, task }); everything else is driven with the real keyboard.
-// Selectors the screens must keep: .an-room[data-task="T-n"] (a room of the Andar), [data-mode="feature|quick"] (Entrada),
+// Selectors the screens must keep: .an-room[data-task="T-n"] (a room of the Andar), #bal-tx (the balcão),
 // [data-panel="sendback"] (send back panel), .sx-screen[data-screen] (set by the shell).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -354,7 +354,7 @@ function seedRecipe(projectsRoot) {
   vit(15, 5, 'Receitas', 'trocar a foto de cada receita', ['escolho uma foto do computador', 'a foto nova aparece no card', 'a foto antiga volta se eu desfizer'], [[40, 84, 120, 64, '#e04a3a']])
   vit(16, 8, 'Busca', 'ver o tempo de preparo em cada card', ['cada card mostra os minutos', 'receita sem tempo mostra um traço', 'o card não quebra em tela pequena'], [[40, 140, 60, 10, '#8d6a48'], [40, 246, 60, 10, '#8d6a48']])
   vit(19, 0, 'Visual', 'usar o recipe-box no escuro', ['troco pro escuro com um botão', 'a escolha fica salva', 'o texto continua legível'], [], true)
-  const board = { v: 2, next: cn + 1, nextTask: 24, nextSuggestion: 1, tasks, cards, molds: [], suggestions: [] }
+  const board = { v: 2, next: cn + 1, nextTask: 30, nextSuggestion: 1, tasks, cards, molds: [], suggestions: [] }
   const put = (rel, text) => { mkdirSync(join(dir, ...rel.split('/').slice(0, -1)), { recursive: true }); writeFileSync(join(dir, ...rel.split('/')), text) }
   put('.urus/board.json', JSON.stringify(board, null, 2) + '\n')
   put('.urus/demo-live.json', JSON.stringify(demo, null, 2) + '\n')
@@ -476,22 +476,72 @@ screen('tasks', async ({ app, theme }) => {
   await tasksTab(p)
   await shot(p, 'tasks', theme, 'Escritório (Andar) of the Atlas API demo: rooms, the Precisa de você panel')
 })
-for (const [name, mode, text, shows] of [
-  ['entrada', 'feature', 'Entrar no recipe-box com a conta Google', 'Entrada, Feature: the field, Começar já (apricot) and Me interroga'],
-  ['entrada-rapido', 'quick', 'Corrigir acento no título da receita', 'Entrada, Rápido: one slice, no plan, the proof command, Mandar pro plantão, Mudar pra Feature'],
-]) {
-  screen(name, async ({ app, theme }) => {
-    const p = await atlas(app)
-    await tasksTab(p)
-    await press(p, 'n'); await waitFor(p, '.sx-sheet:not([hidden])')
-    try { await click(p, `.sx-sheet [data-mode="${mode}"]`) } catch { /* the stub has no modes */ }
-    await settle(p, 250)
-    await p.evaluate(() => { const t = document.querySelector('.sx-sheet textarea'); if (t) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })) } }) // the sheet keeps a draft between openings: start clean
-    await type(p, text) // the sheet focuses its field when it opens; a stub ignores it
-    await shot(p, name, theme, shows)
-    await press(p, 'Escape'); await settle(p, 200)
-  })
+// ---- the balcão (P4b): the one door. Scenes that need a room in a state the demo cannot hold in board.json put it there for the length of the scene and take it away afterwards ----
+async function withBoard(app, mutate, f) {
+  const p = await recipe(app)
+  const board = join(app.projectsRoot, 'pixel-garden', '.urus', 'board.json')
+  const orig = readFileSync(board, 'utf8')
+  // the board file is touched, so a refused act makes main read it from disk and push the snapshot
+  const push = async () => { await p.evaluate(() => window.urus.boardAct('pixel-garden', { a: 'previewOk', task: 'T-23', command: '' }).catch(() => {})); await settle(p, 500) }
+  try {
+    if (mutate) { const j = JSON.parse(orig); mutate(j); writeFileSync(board, JSON.stringify(j, null, 2) + '\n'); await push() }
+    await f(p)
+  } finally { writeFileSync(board, orig); await push() }
 }
+const clearBalcao = (p) => p.evaluate(() => { const t = document.querySelector('#bal-tx'); if (t) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })) } }) // the draft is per scene
+const asRoom = (j, id, o) => { const t = { ...JSON.parse(JSON.stringify(j.tasks.find((x) => x.id === 'T-23'))), id, branch: '', worktree: '', base: '', ask: null, asked: 0, preview: null, updated: Date.now() - MIN, ...o }; j.tasks.push(t); return t }
+const triage = (route, reason, ready) => ({ route, reason, ready, at: Date.now() - MIN })
+const roomScene2 = (name, key, shows, setup, id) => screen(name, async ({ app, theme }) => withBoard(app, setup, async (p) => {
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: id }, `room:${id}`)
+  await waitFor(p, '.rm-desk')
+  check(await p.evaluate(() => !!document.querySelector('[data-do=talk],[data-do=now]')), `${name}: the Sala offers the other route`)
+  await shot(p, name, theme, shows)
+}))
+screen('balcao', async ({ app, theme }) => withBoard(app, null, async (p) => {
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await waitFor(p, '#bal-tx'); await clearBalcao(p); await blur(p)
+  check(await p.evaluate(() => document.activeElement === document.body), 'balcao: the balcão never takes the focus by itself')
+  await press(p, 'n'); await settle(p, 150) // from the page body
+  check(await p.evaluate(() => document.activeElement?.id === 'bal-tx'), 'balcao: n from the body should focus the balcão')
+  check(/sai do balcão/.test(await p.evaluate(() => document.querySelector('#st-slot')?.textContent ?? '')), 'balcao: the footer should say Esc sai do balcão')
+  const box = await p.evaluate(() => { const r = document.querySelector('.bal').getBoundingClientRect(); return { h: r.height, w: r.width } })
+  check(box.h >= 48 && box.h <= 56, `balcao: one line of 48 to 56 px, got ${box.h}`)
+  await type(p, 'Trocar o texto do botão Salvar para Guardar')
+  await shot(p, 'balcao', theme, 'Balcão: the line under the floor, focused, with the text typed; the footer says Esc sai do balcão')
+  const had = await p.evaluate(() => document.querySelectorAll('.an-room').length)
+  const t0 = Date.now()
+  await press(p, 'Enter')
+  await p.waitForFunction((n) => document.querySelectorAll('.an-room').length > n, { timeout: 4000 }, had)
+  const took = Date.now() - t0
+  check(took < 1500, `balcao: the room should appear at once, took ${took} ms`)
+  await settle(p, 200)
+  check(await p.evaluate(() => { const t = document.querySelector('#bal-tx'); return document.activeElement === t && t.value === '' }), 'balcao: after Enter the field is empty and keeps the focus')
+  check(await p.evaluate(() => /O chef está lendo o pedido/.test([...document.querySelectorAll('.an-room')].pop()?.textContent ?? '')), 'balcao: the new room says the chef is reading the request')
+  check(await p.evaluate(() => { const r = document.querySelector('.an-room:last-of-type')?.getBoundingClientRect(); return !!r && r.top < innerHeight && r.bottom > 0 }), 'balcao: the new room is in view')
+  await shot(p, 'balcao-enviado', theme, 'Balcão: after Enter the new room is on the floor with the chef reading the request; the line is empty and still focused')
+  await press(p, 'Escape'); await settle(p, 150)
+  check(await p.evaluate(() => !!document.activeElement?.closest('.an-room')), 'balcao: Esc should put the focus on a room')
+  const r1 = await p.evaluate(() => document.activeElement?.dataset.task)
+  await press(p, 'l'); await settle(p, 150)
+  check(await p.evaluate((x) => !!document.activeElement?.closest('.an-room') && document.activeElement?.dataset.task !== x, r1), 'balcao: l should walk to the next room')
+}))
+roomScene2('balcao-conversa', 'room', 'Sala of a room that went to a conversation: Vamos conversar and the reason on Agora, the chef reads, Faz já (f)', (j) => {
+  asRoom(j, 'T-26', { title: 'Quem pode entrar', brief: 'Quero um jeito de entrar no app', mode: 'interview', state: 'shaping', sessionId: 'chef-26', deep: true, triage: triage('conversar', 'tem uma escolha sua (quem pode entrar)', '') })
+}, 'T-26')
+roomScene2('balcao-fila', 'room', 'Sala of a Faço já room that waits for a free desk: Na fila, the reason, Na verdade vamos conversar (c)', (j) => {
+  const c = JSON.parse(JSON.stringify(j.cards.find((x) => x.taskId === 'T-23')))
+  const t = asRoom(j, 'T-27', { title: 'Trocar o rótulo do botão', brief: 'Trocar o texto do botão Salvar para Guardar', triage: triage('ja', 'é só trocar um texto', 'pronto quando o botão diz Guardar') })
+  Object.assign(c, { id: 'C-90', taskId: t.id, title: 'Trocar o rótulo do botão', goal: 'Trocar o rótulo do botão', status: 'ready', now: 'Na fila: começa quando Busca por ingrediente terminar.', started: 0, cheap: false, shots: undefined })
+  j.cards.push(c)
+}, 'T-27')
+screen('sala-faco-ja', async ({ app, theme }) => withBoard(app, (j) => { j.tasks.find((x) => x.id === 'T-23').triage = triage('ja', 'é só trocar um texto', 'pronto quando o título mostra o acento') }, async (p) => {
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-23' }, 'room:T-23')
+  await waitFor(p, '.rm-desk')
+  check(await p.evaluate(() => /Faço já: é só trocar um texto/.test(document.querySelector('.rm-guide')?.textContent ?? '') && !!document.querySelector('[data-do=talk]')), 'sala-faco-ja: Agora says Faço já and why, and c is offered')
+  await shot(p, 'sala-faco-ja', theme, 'Sala of a Faço já room: the route and the reason on Agora, the dev works, Na verdade vamos conversar (c)')
+}))
 // the Review (B9): the room starts from the Andar each time, so a scene never inherits the Refazer or Descartar line of another
 const reviewOpen = async (app) => {
   const p = await recipe(app)
@@ -622,15 +672,15 @@ screen('responder', async ({ app, theme }) => {
   await go(p, { tab: 'tasks', task: 'T-22' }, 'pedido:T-22')
   await waitFor(p, '.pd-opt[aria-checked=true]')
   check(await p.evaluate(() => { const g = document.querySelector('.pd-guide').getBoundingClientRect(); const a = document.querySelector('.pd .en-acts').getBoundingClientRect(); return /Pergunta 2/.test(document.querySelector('.pd-q').textContent) && /Recomendada/.test(document.querySelector('.pd-opt[aria-checked=true]').textContent) && /Agora:/.test(document.querySelector('.pd-guide').textContent) && /E agora\?/.test(document.querySelector('.pd-guide').textContent) && a.bottom <= innerHeight && g.top < a.top }), 'responder: Pergunta 2, the recommended answer marked, Agora and E agora, the buttons inside the frame')
-  await shot(p, 'responder', theme, 'Pedido, a question: Pergunta 2 with the recommended answer marked, Outra coisa, Agora/E agora?, Responder (apricot, Enter)')
+  await shot(p, 'responder', theme, 'Pedido, a question: Pergunta 2 with the recommended answer marked, Outra coisa, Agora/E agora?, Responder (apricot, Enter) and Faz assim mesmo (f)')
 })
 screen('aprovar', async ({ app, theme }) => {
   const p = await atlas(app)
   await go(p, { tab: 'tasks', task: null }, 'tasks')
   await go(p, { tab: 'tasks', task: 'T-15' }, 'pedido:T-15')
   await waitFor(p, '.pd-plan')
-  check(await p.evaluate(() => { const a = document.querySelector('.pd .en-acts').getBoundingClientRect(); const li = [...document.querySelectorAll('.pd-plan li')]; return li.length === 3 && li.filter((x) => x.classList.contains('fresh')).length === 1 && /check-cursor/.test(li[1].textContent) && /Aprovar e abrir a sala/.test(document.querySelector('[data-do=approve]').textContent) && a.bottom <= innerHeight }), 'aprovar: 3 slices, exactly the new check marked with its whole command, Aprovar e abrir a sala inside the frame')
-  await shot(p, 'aprovar', theme, 'Pedido, the plan: O plano em 3 fatias with the proof of each, a new check marked with its whole command, Aprovar e abrir a sala (apricot, a)')
+  check(await p.evaluate(() => { const a = document.querySelector('.pd .en-acts').getBoundingClientRect(); const li = [...document.querySelectorAll('.pd-plan li')]; return li.length === 3 && li.filter((x) => x.classList.contains('fresh')).length === 1 && /check-cursor/.test(li[1].textContent) && /Pode fazer/.test(document.querySelector('[data-do=approve]').textContent) && a.bottom <= innerHeight }), 'aprovar: 3 slices, exactly the new check marked with its whole command, Pode fazer inside the frame')
+  await shot(p, 'aprovar', theme, 'Pedido, the plan: O plano em 3 fatias with the proof of each, a new check marked with its whole command, Pode fazer (apricot, Enter or a)')
 })
 for (const [name, tab, shows] of [
   ['studio', 'studio', 'Studio: the cast, autonomy, reviewer policy, parallel tasks'],
@@ -652,7 +702,8 @@ screen('first-run', async ({ app, theme }) => {
   await setTheme(q, theme)
   await waitFor(q, '.sx')
   await go(q, { tab: 'tasks', task: null }, 'first-run')
-  await shot(q, 'first-run', theme, 'First run: the empty Andar, one room, Nova feature as the one main action')
+  check(await q.evaluate(() => !!document.querySelector('#bal-tx') && !document.querySelector('[data-act=first]')), 'first-run: the balcão is the door, there is no Nova feature button')
+  await shot(q, 'first-run', theme, 'First run: the empty Andar, one room, the balcão under it as the one door')
 })
 
 // ---- keyboard path (only with --only keys): Tab and arrows on the Andar, Enter, Esc returns to the room, w, n, a arms Accept. Nothing is merged or sent. ----
@@ -680,27 +731,25 @@ screen('keys', async ({ app, theme }) => {
   check(/^(task|room|pedido):T-\d+$/.test(await screenKey(p)), `w should open the first room that needs you, got ${await screenKey(p)}`)
   await press(p, 'Escape'); await settle(p, 500)
   await blur(p)
-  await press(p, 'n'); await settle(p, 300)
-  check(await p.evaluate(() => !document.querySelector('.sx-sheet').hidden), 'n should open the intake')
-  const mode = () => p.evaluate(() => document.querySelector('.in-mode[aria-checked=true]')?.dataset.mode)
-  await blur(p) // focus on the body, as after a click on the inert bar: 1, 2 and Ctrl+Enter still reach the Entrada
-  await press(p, '2'); await settle(p, 120)
-  check((await mode()) === 'quick', '2 from the body should pick Rápido')
-  await blur(p); await press(p, '1'); await settle(p, 120)
-  check((await mode()) === 'feature', '1 from the body should pick Feature')
-  await p.evaluate(() => { document.querySelector('#sx-live').textContent = ''; document.querySelector('#in-tx').value = '' }) // an earlier scene may leave a draft
-  await blur(p); await p.keyboard.down('Control'); await press(p, 'Enter'); await p.keyboard.up('Control'); await settle(p, 200)
-  check(/Descreva/.test(await p.evaluate(() => document.querySelector('#sx-live').textContent)), 'Ctrl+Enter from the body should reach the Entrada')
+  await press(p, 'n'); await settle(p, 300) // the balcão (P4b): n from the body focuses it, Enter sends, Esc gives the focus back to the rooms
+  check(await p.evaluate(() => document.activeElement?.id === 'bal-tx'), 'n should focus the balcão')
+  await press(p, 'Enter'); await settle(p, 200) // empty: nothing is sent
+  check(await p.evaluate(() => document.activeElement?.id === 'bal-tx' && !document.querySelector('.an-room[data-task="T-30"]')), 'Enter on an empty balcão should send nothing')
+  await press(p, 'Escape'); await settle(p, 200)
+  check(await p.evaluate(() => !!document.activeElement?.closest('.an-room')), 'Esc should give the focus back to the rooms')
   await blur(p)
-  await press(p, 'Escape'); await settle(p, 300)
-  check(await p.evaluate(() => document.querySelector('.sx-sheet').hidden), 'Esc should close the intake')
+  await go(p, { tab: 'studio', task: null }, 'studio'); await blur(p) // n from any screen of Sessions goes to the Andar
+  await press(p, 'n'); await settle(p, 400)
+  check((await screenKey(p)) === 'tasks' && (await p.evaluate(() => document.activeElement?.id)) === 'bal-tx', 'n from the Studio should go to the Andar and focus the balcão')
+  await press(p, 'Escape'); await settle(p, 200)
   await blur(p)
   await go(p, { tab: 'tasks', task: 'T-14' }, 'room:T-14') // the Sala: h and l from the page body land on a desk and walk the desks, Esc goes back to the Andar
   await press(p, 'l'); await settle(p, 150)
   check((await active(p))?.cls.includes('rm-desk'), 'l from the body should land on a desk of the Sala')
   const d1 = await p.evaluate(() => document.activeElement?.dataset?.i)
-  await press(p, 'l'); await settle(p, 150)
-  check((await p.evaluate(() => document.activeElement?.dataset?.i)) !== d1, 'l should move to the next desk')
+  const last = await p.evaluate(() => document.activeElement?.dataset?.i === String(document.querySelectorAll('.rm-desk').length - 1)) // the landing is the working desk, the last one: walk back
+  await press(p, last ? 'h' : 'l'); await settle(p, 150)
+  check((await p.evaluate(() => document.activeElement?.dataset?.i)) !== d1, 'l and h should move between the desks')
   await press(p, 'Enter'); await settle(p, 400) // Enter on a desk opens its Mesa; i lands in the note field; Esc goes back to the Sala with focus on that desk
   check(/^mesa:T-14:/.test(await screenKey(p)), `Enter on a desk should open the Mesa, got ${await screenKey(p)}`)
   const ag = (await screenKey(p)).split(':')[2]

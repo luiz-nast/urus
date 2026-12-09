@@ -8,8 +8,6 @@
 .fr-room .an-dk .top{bottom:14px}
 .an-pill[data-k=empty]{background:#fff}
 .fr-panel{gap:12px;overflow:visible}
-.fr-go{display:flex;justify-content:flex-end}
-.fr-go .an-btn{display:inline-flex;align-items:center;gap:8px;min-height:40px}
 .sx-setup{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
 .sx-setup-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px}
 .sx-setup-row+.sx-setup-row{border-top:1px solid var(--line)}

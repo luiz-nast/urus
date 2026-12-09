@@ -105,7 +105,7 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
     const s = store.snap!
     if (s.queued > 0 && !s.running) return `<button type="button" class="k-btn pri" data-fk="run" data-run>${ic('play', 14)}Rodar ${plural(s.queued, 'fatia pronta', 'fatias prontas')}</button>`
     if (s.needs.length) return `<button type="button" class="k-btn pri" data-fk="needs" data-tasks>${ic('bell', 14)}${s.needs.length === 1 ? '1 coisa precisa' : `${s.needs.length} coisas precisam`} de você</button>`
-    return `<button type="button" class="k-btn pri" data-fk="new" data-new>${ic('plus', 14)}Nova sala${kbd('n')}</button>`
+    return `<button type="button" class="k-btn pri" data-fk="new" data-new>${ic('plus', 14)}Falar com o chef${kbd('n')}</button>`
   }
   const openSteps = () => store.snap?.cards.filter((c) => !c.check && c.status !== 'done') ?? []
 
@@ -165,7 +165,7 @@ export function mountStudio(ctx: Ctx): ScreenHandle {
     const t = e.target as HTMLElement
     if (t.closest('[data-run]')) void ctx.act({ a: 'run' })
     else if (t.closest('[data-tasks]')) ctx.go({ tab: 'tasks', task: null })
-    else if (t.closest('[data-new]')) ctx.intake.open()
+    else if (t.closest('[data-new]')) { ctx.go({ tab: 'tasks', task: null }); document.getElementById('bal-tx')?.focus({ preventScroll: true }) }
     else {
       const b = t.closest<HTMLElement>('[data-use]')
       if (!b) return

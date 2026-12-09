@@ -2,7 +2,7 @@
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/room.ts).
 import { cheapCard, type BoardSnap, type Card } from './board'
 import { chefDev } from './ptbr'
-import { lensName, nowOf, NAME, oneLine, pipsOf, readyText, seatsOf, type AndarRoom, type Pip, type Seat, type Who } from './andar'
+import { agoraOf, lensName, nowOf, NAME, oneLine, pipsOf, readyText, seatsOf, type AndarRoom, type Pip, type Seat, type Who } from './andar'
 import { isNight, labelOf } from './sessions'
 import { money } from './format'
 
@@ -23,6 +23,7 @@ export interface RoomView {
   retry: boolean // the brain stopped without a plan: the room offers "Tentar de novo"
   ro: '' | 'done' | 'parked' // a room that is over (merged) or shelved is only read; parked offers "Retomar"
   running: boolean // a dev works right now: the header menu offers "Parar"
+  swap: '' | 'talk' | 'now' // the route can change: a Faço já room turns into a chat (c), a chat starts the work with what the chef has (f)
 }
 
 const TAG: Record<Pip, string> = { ok: 'feita', run: 'agora', todo: 'depois', bad: 'travou' }
@@ -86,7 +87,7 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const stop = v.needs.find((n) => n.kind === 'stopped')
   const seated = new Set<string>(seats.map((x) => x.agent))
   const shot = mine.map((c, i) => ({ c, i })).reverse().find((x) => x.c.shots)
-  const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: labelOf(t, v.room, night), seats, pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready', queue: [] }
+  const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: labelOf(t, v.room, night), seats, pips, ready: readyText(pips), now: agoraOf(t, v), you: v.room === 'needs' || v.room === 'ready', queue: [] }
   return {
     id, title: t.title, branch: room.branch, label: v.stage === 'parked' ? 'Estacionada' : room.label, room: v.room,
     sub: cur >= 0 ? `fatia ${cur + 1} de ${pips.length}` : stop ? 'parou' : shaping ? 'planejando' : '',
@@ -98,6 +99,7 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
     now: v.stage === 'done' ? 'Esta sala já entrou na main. Aqui é só leitura.' : v.stage === 'parked' ? 'Sala estacionada: nada roda até você retomar.' : room.now, next: v.stage === 'done' ? 'Nada a fazer. A sala fica na Vitrine e na Memória.' : v.stage === 'parked' ? 'Retomar põe as fatias de volta na fila.' : stop ? (stop.detail.includes('continua sozinha') ? 'A sala volta sozinha na hora marcada, ou aperte Tentar de novo.' : 'Aperte Tentar de novo: o chef volta a escrever o plano.') : nextOf(room, shaping, t.mode === 'quick', !!t.preview && !t.preview.ok),
     retry: !!stop,
     ro: v.stage === 'done' ? 'done' : v.stage === 'parked' ? 'parked' : '', running: v.running,
+    swap: t.mode === 'quick' && t.state === 'open' && (v.stage === 'ready' || v.stage === 'running' || v.stage === 'needs') ? 'talk' : t.mode === 'interview' && v.stage === 'shaping' && !!t.sessionId ? 'now' : '',
   }
 }
 

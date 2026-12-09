@@ -1,7 +1,7 @@
 // The room that waits for the owner before it opens (design: Entrada, answered): the brain's question as a card with the recommended answer marked,
 // or the plan in N slices with the proof of each and the one primary button. Answers go through the same board acts as the old Task view:
-// answer, startNow, askMore, approvePlan; "Mudar o plano" is a note to the brain thread. Pure markup in pedidoHTML().
-// Keys work from the page body: 1 2 3 pick, o is "Outra coisa", Enter answers, a approves, m changes the plan, Esc goes back to the Andar.
+// answer, startNow, approvePlan; "Mudar o plano" is a note to the brain thread. Pure markup in pedidoHTML().
+// Keys work from the page body: 1 2 3 pick, o is "Outra coisa", Enter answers, f is "Faz assim mesmo", Enter or a is "Pode fazer", m changes the plan, Esc goes back to the Andar.
 import './entrada.css'
 import './pedido.css'
 import { renderMarkdown } from '../../shared/markdown'
@@ -31,8 +31,8 @@ export function pedidoHTML(v: PedidoView, ui: Ui, busy = false): string {
       ${v.assumptions.length || v.risks.length ? `<section class="en-plan pd-sum" aria-label="Suposições e riscos">${v.assumptions.length ? `<p class="en-sup"><b>Suposições</b>${esc(v.assumptions.join(' '))}</p>` : ''}${v.risks.length ? `<p class="en-sup"><b>Riscos</b>${esc(v.risks.join(' '))}</p>` : ''}</section>` : ''}` : ''
   const note = ui.note ? `<div class="pd-row"><input class="sx-field" data-keep data-fk="pd-note" aria-label="O que mudar no plano" placeholder="O que o chef deve mudar no plano?" maxlength="500"><button type="button" class="k-btn" data-do="note-go">Mandar ao chef</button></div>` : ''
   const acts = ask
-    ? `<button type="button" class="en-go" data-do="answer" data-fk="pd-go"${busy ? ' aria-disabled="true"' : ''}>Responder${kbdHTML('Enter')}</button><button type="button" class="k-btn lg" data-do="start-now">Começar já</button>${v.deep ? '' : '<button type="button" class="k-btn lg" data-do="ask-more">Me interroga</button>'}<span class="en-hint">Começar já aceita as respostas marcadas e abre a sala.</span>`
-    : `<button type="button" class="en-go" data-do="approve" data-fk="pd-go"${busy ? ' aria-disabled="true"' : ''}>Aprovar e abrir a sala${kbdHTML('a')}</button><button type="button" class="k-btn lg" data-do="note" aria-expanded="${ui.note}">Mudar o plano${kbdHTML('m')}</button><button type="button" class="k-btn lg ghost" data-do="discard">Começar de novo</button><span class="en-hint">Só leitura até você aprovar.</span>`
+    ? `<button type="button" class="en-go" data-do="answer" data-fk="pd-go"${busy ? ' aria-disabled="true"' : ''}>Responder${kbdHTML('Enter')}</button><button type="button" class="k-btn lg" data-do="start-now">Faz assim mesmo${kbdHTML('f')}</button><span class="en-hint">Faz assim mesmo aceita as respostas marcadas, e o chef planeja com o que tem.</span>`
+    : `<button type="button" class="en-go" data-do="approve" data-fk="pd-go"${busy ? ' aria-disabled="true"' : ''}>Pode fazer${kbdHTML('Enter')}</button><button type="button" class="k-btn lg" data-do="note" aria-expanded="${ui.note}">Mudar o plano${kbdHTML('m')}</button><button type="button" class="k-btn lg ghost" data-do="discard">Começar de novo</button><span class="en-hint">Só leitura até você aprovar.</span>`
   return `<div class="rm-crumb"><button type="button" class="rm-back" data-do="back" data-fk="pd-back" aria-label="Voltar ao Andar (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1L3 6l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Andar</button><h1>${esc(v.title)}</h1><code>${esc(v.branch)}</code><span class="an-pill" data-k="needs">${esc(v.label)}</span></div>
   <div class="en-col pd-col">
     <div class="en-note">${av('brain', 'waiting', 30, { label: false })}<span>${ask ? 'Li o código em silêncio. Só pergunto o que muda o plano, e já marquei o que eu escolheria.' : 'Li o código em silêncio. Este é o plano que eu faria, uma prova por fatia.'}</span></div>
@@ -96,7 +96,6 @@ export function mountPedido(ctx: Ctx, id: string): ScreenHandle {
       case 'pick': pick(Number(b.dataset.i)); break
       case 'answer': void answer(); break
       case 'start-now': void run({ a: 'startNow', task: id }, { quiet: true }); break
-      case 'ask-more': void run({ a: 'askMore', task: id }, { quiet: true }); break
       case 'approve': void approve(); break
       case 'note': if (ui.note) { ui.note = false; paint() } else openNote(); break
       case 'note-go': void sendNote(); break
@@ -131,8 +130,9 @@ export function mountPedido(ctx: Ctx, id: string): ScreenHandle {
         if (e.key === 'o' || n === v.ask.options.length) { pick(-1); return true }
         const free = document.activeElement === document.body || !!document.activeElement?.closest('.pd-opt')
         if (e.key === 'Enter' && !e.repeat && free) { void answer(); return true } // held down on the row that opened this screen it must not decide
+        if (e.key === 'f') { void run({ a: 'startNow', task: id }, { quiet: true }); return true }
       } else {
-        if (e.key === 'a') { void approve(); return true }
+        if (e.key === 'a' || (e.key === 'Enter' && !e.repeat && document.activeElement === document.body)) { void approve(); return true }
         if (e.key === 'm') { openNote(); return true }
       }
       return false

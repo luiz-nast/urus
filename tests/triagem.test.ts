@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { addCard, emptyBoard, parseBoard, type Board } from '../src/shared/board'
 import { applyTriage, parseTriage, routeLine, timesLine, toConversation, triageOf, triagePrompt } from '../src/shared/triagem'
+import { agoraOf, seatsOf } from '../src/shared/andar'
 import { createTask, shortTitle, stepsOf } from '../src/shared/tasks'
 
 const ja = '{"rota":"ja","titulo":"Trocar o texto","motivo":"é só trocar um texto.","pronto":"pronto quando o botão diz Salvar"}'
@@ -100,5 +101,45 @@ describe('"Na verdade, vamos conversar"', () => {
     const { b, t } = room()
     expect(toConversation(b, t.id, '').opening).toContain('had not changed any file')
     expect(() => toConversation(b, t.id, '')).toThrow('Faço já')
+  })
+})
+
+describe('the Agora line of a room made at the balcão', () => {
+  const view = (o: object) => ({ needs: [], stage: 'shaping', steps: [], running: false, now: '', ...o }) as never
+  test('before the triage answers the chef is reading', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Trocar o texto', brief: 'x', mode: 'interview' })
+    expect(agoraOf(t, view({}))).toBe('O chef está lendo o pedido…')
+    expect(seatsOf(t, view({}), [], false)[0].line).toBe('lendo o pedido')
+  })
+  test('after it, the route and the reason come first', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Quem entra', brief: 'x', mode: 'interview' })
+    applyTriage(b, t.id, { route: 'conversar', title: 'Quem entra', reason: 'tem uma escolha sua (quem pode entrar)', ready: '' })
+    expect(agoraOf(t, view({}))).toBe('Vamos conversar: tem uma escolha sua (quem pode entrar). O chef lê o código e monta o plano.')
+  })
+  test('a Faço já room that waits shows the queue line', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Texto', brief: 'x', mode: 'interview' })
+    applyTriage(b, t.id, { route: 'ja', title: 'Texto', reason: 'é só trocar um texto', ready: 'pronto quando o botão diz Salvar' })
+    expect(agoraOf(t, view({ stage: 'ready', steps: [{ status: 'ready', now: 'Na fila: começa quando Login terminar.' }] }))).toBe('Faço já: é só trocar um texto. Na fila: começa quando Login terminar.')
+  })
+})
+
+describe('shortTitle', () => {
+  test('stops at the first strong punctuation', () => {
+    expect(shortTitle('Busca por ingrediente: uma caixa de texto no topo da página filtra a lista e…')).toBe('Busca por ingrediente')
+    expect(shortTitle('Troca o botão. Depois ajusta a cor')).toBe('Troca o botão')
+    expect(shortTitle('Modo escuro - igual ao do Windows')).toBe('Modo escuro')
+  })
+  test('without punctuation it keeps about 6 whole words and marks the cut', () => {
+    expect(shortTitle('adicionar um filtro de tempo de preparo nas receitas')).toBe('adicionar um filtro de tempo de…')
+    expect(shortTitle('Modo escuro')).toBe('Modo escuro')
+  })
+  test('never cuts a word, keeps dots inside words, uses the first line', () => {
+    expect(shortTitle('Atualizar para v2.0 hoje')).toBe('Atualizar para v2.0 hoje')
+    expect(shortTitle('\n  Primeira linha\nsegunda')).toBe('Primeira linha')
+    expect(shortTitle('a'.repeat(100)).length).toBeLessThanOrEqual(60)
+    expect(shortTitle('')).toBe('')
   })
 })

@@ -37,7 +37,7 @@ import { brainOpening, findingLines, midnight } from '../shared/sessions'
 import { applyTriage, timesLine, toConversation, triageOf } from '../shared/triagem'
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
-import { readDemo } from './board/demo'
+import { demoOn, readDemo } from './board/demo'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
 import { SHOWCASE_DIR } from '../shared/vitrine'
 import { approve, find as findCard, POLISH_CARDS, SHOT_FILE, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
@@ -584,7 +584,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       try { await claude.send(slug, sid, opening) } catch (e) { if (Notification.isSupported()) new Notification({ title: 'Urus', body: `${id}: o chef não começou: ${msg(e)}` }).show() }
     }
     // The counter: the triage and the worktree run side by side; the route is applied when the triage answers, the dev joins the worktree work.
-    const counter = async (id: string, text: string, t0: number): Promise<void> => {
+    const counter = async (id: string, text: string, t0: number, skip = '', title = ''): Promise<void> => {
       try {
         const copy = run.worktree(id).then(() => Date.now() - t0, async () => {
           // the owner discarded the room while the copy was made: the folder and branch are left over, take them away
@@ -592,9 +592,9 @@ if (!app.requestSingleInstanceLock({ paths })) {
           return null // any other failure shows when the dev starts (the runner asks again)
         })
         const t1 = Date.now()
-        const ask = readAsking(dirOf(slug)) === 'tudo' // the owner wants to be asked about everything: no triage
-        const raw = ask ? null : await loadSdk().then(() => helpersOf(slug).triage(text), () => null)
-        const tri = ask ? { ...triageOf(null, text), reason: 'você pediu para ser consultado sempre' } : triageOf(raw, text)
+        const why = skip || (readAsking(dirOf(slug)) === 'tudo' ? 'você pediu para ser consultado sempre' : '') // asked about everything, or came from the Pergunte: no triage
+        const raw = why ? null : await loadSdk().then(() => helpersOf(slug).triage(text), () => null)
+        const tri = why ? { ...triageOf(null, text), reason: why, ...(title ? { title } : {}) } : triageOf(raw, text)
         const triMs = Date.now() - t1
         const t = svc.mutate((b) => applyTriage(b, id, tri, { check: autoCheck(slug) }))
         if (t.mode === 'quick') {
@@ -671,8 +671,10 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (!text) throw new Error('Diga o que você quer feito')
         const t0 = Date.now()
         // the room exists before the triage answers, so the owner sees the idea came in
-        const t = svc.mutate((b) => createTask(b, { title: shortTitle(text), brief: text, mode: 'interview' }))
-        void counter(t.id, text, t0)
+        const given = typeof a.title === 'string' ? a.title.trim().slice(0, 60) : ''
+        const t = svc.mutate((b) => createTask(b, { title: given || shortTitle(text), brief: text, mode: 'interview' }))
+        // the Urus demo (screenshots) has no model: the room is made and nothing else runs
+        if (!(demoOn() && app.isPackaged === false)) void counter(t.id, text, t0, typeof a.talk === 'string' ? a.talk.slice(0, 120) : '', given)
         return `${t.id} criada.`
       }
       case 'talk': {
@@ -702,7 +704,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       case 'startNow': {
         const id = taskId(a.task)
         const t = findTask(svc.board, id)
-        if (!t.ask || !t.sessionId) throw new Error(`${id} não pergunta nada agora`)
+        if (!t.sessionId || t.state !== 'shaping') throw new Error(`${id} não tem conversa com o chef agora`) // with a question open or while the chef still thinks
         await claude.send(slug, t.sessionId, 'Start now: stop asking. For every open point take the answer you recommended, list those with task_update assumptions, then write the plan.', { interrupt: true })
         svc.mutate((b) => startNow(b, id))
         const sid = t.sessionId

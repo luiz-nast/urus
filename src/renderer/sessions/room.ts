@@ -49,7 +49,7 @@ export function roomHTML(r: RoomView, shotSrc = '', missed = false, ui: RoomUi =
   const bi = b ? r.seats.findIndex((s) => s.agent === b.from) : -1
   const bj = b ? r.seats.findIndex((s) => s.agent === b.to) : -1
   const link = b && bi >= 0 && bj >= 0 ? `style="left:${((Math.min(bi, bj) + 0.5) / n) * 100}%;width:${(Math.abs(bi - bj) / n) * 100}%"` : ''
-  return `<div class="rm-crumb"><button type="button" class="rm-back" data-do="back" aria-label="Voltar ao Andar"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1L3 6l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Andar</button><h1>${esc(r.title)}</h1><code>${esc(r.branch)}</code><span class="an-pill" data-k="${r.room}">${esc(r.label)}</span>${r.sub ? `<span class="rm-sub">${esc(r.sub)}</span>` : ''}${r.ro === 'done' ? '<span class="rm-sub">só leitura</span>' : `<span class="rm-hint">Clique numa mesa pra ver o que ela faz</span>${r.ro === 'parked' ? `<button type="button" class="an-btn pr" data-do="resume" data-fk="rm-resume">Retomar ${kbdHTML('t')}</button>` : ''}${menuHTML(r, ui.menu)}`}</div>
+  return `<div class="rm-crumb"><button type="button" class="rm-back" data-do="back" aria-label="Voltar ao Andar"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1L3 6l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Andar</button><h1>${esc(r.title)}</h1><code>${esc(r.branch)}</code><span class="an-pill" data-k="${r.room}">${esc(r.label)}</span>${r.sub ? `<span class="rm-sub">${esc(r.sub)}</span>` : ''}${r.ro === 'done' ? '<span class="rm-sub">só leitura</span>' : `<span class="rm-hint">Clique numa mesa pra ver o que ela faz</span>${r.ro === 'parked' ? `<button type="button" class="an-btn pr" data-do="resume" data-fk="rm-resume">Retomar ${kbdHTML('t')}</button>` : ''}${r.swap === 'talk' ? `<button type="button" class="an-btn" data-do="talk" data-fk="rm-talk">Na verdade, vamos conversar ${kbdHTML('c')}</button>` : r.swap === 'now' ? `<button type="button" class="an-btn" data-do="now" data-fk="rm-now">Faz já ${kbdHTML('f')}</button>` : ''}${menuHTML(r, ui.menu)}`}</div>
   <div class="rm-box"><div class="rm-wall">
     <section class="rm-wb" aria-label="Pronto quando"><h2>Pronto quando</h2>${lines}${r.pips.length ? `<div class="rm-wbp"><span class="an-pg">${pg}</span><span>${done} de ${r.pips.length} linhas prontas</span></div>` : ''}<p>Quem confere cada linha é o check, rodado pelo Urus.</p></section>
     <div class="rm-tvw${r.previewAsk ? ' ask' : ''}">${r.tv && shotSrc ? `<div class="rm-tv has"><img src="${shotSrc}" alt="Foto da tela da sala"></div>` : `<div class="rm-tv" role="img" aria-label="TV sem foto ainda"><span>${r.tv && !missed ? 'abrindo a foto' : 'sem foto ainda'}</span></div>`}<p>${r.tv ? esc(r.tv.cap) : 'Ainda não tem foto'}</p>${r.previewAsk ? `<button type="button" class="rm-pv" data-do="preview" data-cmd="${esc(r.previewAsk)}" aria-label="Deixar o Urus subir o app pra tirar foto, com o comando ${esc(r.previewAsk)}">Deixar o Urus subir o app pra foto<code>${esc(r.previewAsk)}</code></button>` : ''}</div>
@@ -107,6 +107,8 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
     if (t.closest('[data-do=retry]')) { retry(); return }
     if (t.closest('[data-do=menu]')) { setMenu(!menu); return }
     if (t.closest('[data-do=resume]')) { void ctx.act({ a: 'park', task: id, on: false }); return }
+    if (t.closest('[data-do=talk]')) { void ctx.act({ a: 'talk', task: id }); return }
+    if (t.closest('[data-do=now]')) { void ctx.act({ a: 'startNow', task: id }); return }
     if (t.closest('[data-do=park]')) { menu = false; void ctx.act({ a: 'park', task: id, on: true }); return }
     if (t.closest('[data-do=discard]')) { menu = false; sig = ''; paint(); confirmDiscard(ctx, id); return }
     if (t.closest('[data-do=stop]')) { menu = false; sig = ''; paint(); const c = ctx.store.snap?.cards.find((x) => x.taskId === id && x.status === 'doing'); if (c) void ctx.act({ a: 'stop', id: c.id }); return }
@@ -139,6 +141,8 @@ export function mountRoom(ctx: Ctx, id: string): ScreenHandle {
     keys(e) {
       if (prob.keys(e)) return true
       if (e.key === 't' && el.querySelector('[data-do=resume]')) { void ctx.act({ a: 'park', task: id, on: false }); return true }
+      if (e.key === 'c' && el.querySelector('[data-do=talk]')) { void ctx.act({ a: 'talk', task: id }); return true }
+      if (e.key === 'f' && el.querySelector('[data-do=now]')) { void ctx.act({ a: 'startNow', task: id }); return true }
       const all = desks()
       if (!all.length) return false
       const on = (document.activeElement as HTMLElement | null)?.closest('.rm-desk')

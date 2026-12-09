@@ -3,6 +3,7 @@
 import { cheapCard, type BoardSnap, type Task } from './board'
 import { isNight, labelOf, midnight, needVerb, type Room, type TaskView, type Verb } from './sessions'
 import { chefDev } from './ptbr'
+import { routeLine } from './triagem'
 import type { NeedItem, NeedKind } from './tasks'
 
 export type Pip = 'ok' | 'run' | 'todo' | 'bad' // bad: the slice failed, timed out or has a red check
@@ -67,7 +68,7 @@ export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, nigh
   if (v.stage === 'shaping') {
     const brain: Seat = need
       ? { agent: 'brain', name: NAME.brain, state: 'waiting', line: need.kind === 'question' ? `pergunta ${t.ask?.n ?? t.asked}` : need.kind === 'stopped' ? 'parou' : 'plano pronto' }
-      : { agent: 'brain', name: NAME.brain, state: 'working', line: 'planejando' }
+      : { agent: 'brain', name: NAME.brain, state: 'working', line: reading(t) ? 'lendo o pedido' : 'planejando' }
     return [brain, { agent: 'builder', name: NAME.builder, state: 'idle', line: 'espera o plano' }]
   }
   const builder: Seat = v.needs.some((n) => n.kind === 'permission' || n.kind === 'failure' || n.kind === 'timeout' || n.kind === 'finding' || n.kind === 'conflict') // the dev that is stuck keeps the "!"
@@ -77,6 +78,19 @@ export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, nigh
     : { agent: 'builder', name: NAME.builder, state: 'idle', line: v.stage === 'ready' ? 'espera uma mesa' : 'espera a vez' }
   const team: Seat[] = t.mode === 'quick' ? [{ ...builder, name: `${NAME.builder} · faço já` }] : [{ agent: 'brain', name: NAME.brain, state: 'done', line: 'planejou' }, builder]
   return reviewing ? [...team, { agent: 'reviewer', name: NAME.reviewer, state: 'working', line: 'lendo a diff' }] : team // the reading desk sits only while a reading runs; no lens desks
+}
+
+/** A room made at the balcão that the triage has not answered yet: the chef is at the door, reading. */
+export const reading = (t: Task): boolean => t.state === 'shaping' && t.mode === 'interview' && !t.triage && !t.sessionId && !t.ask
+
+/** The "Agora:" line of a room: the route of the balcão first (Faço já or Vamos conversar, and why), then what happens. */
+export function agoraOf(t: Task, v: TaskView): string {
+  const n = v.needs[0]
+  if (reading(t)) return 'O chef está lendo o pedido…'
+  const rest = nowOf(t, v)
+  if (!t.triage || n?.kind === 'question' || n?.kind === 'plan') return rest // a question or a plan speaks for itself
+  if (t.mode === 'quick') return `${routeLine(t.triage)} ${v.stage === 'ready' ? v.steps.find((s) => s.status === 'ready' && s.now.startsWith('Na fila'))?.now || rest : rest}`
+  return `${routeLine(t.triage)} ${rest}`
 }
 
 export function nowOf(t: Task, v: TaskView): string {
@@ -111,7 +125,7 @@ export function buildAndar(s: Src, now = Date.now()): Andar {
     const night = v.room === 'working' && isNight(s.cards, t)
     rooms.push({
       id: t.id, title: t.title, branch: t.branch || `urus/${t.id}`, room: v.room, label: labelOf(t, v.room, night),
-      seats: seatsOf(t, v, pips, s.reviewing.includes(t.id), night), pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready',
+      seats: seatsOf(t, v, pips, s.reviewing.includes(t.id), night), pips, ready: readyText(pips), now: agoraOf(t, v), you: v.room === 'needs' || v.room === 'ready',
       queue: [],
     })
   }
