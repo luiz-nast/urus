@@ -30,7 +30,7 @@ export interface RunnerDeps {
   canStart(): boolean // the app-wide cap of live Claude processes
   onWorkers?(n: number): void
   // Without git the workers run in `dir` itself; without runCheck no check runs. Both are wired in main.
-  git?: Pick<RepoGit, 'hasCommits' | 'branch' | 'worktreePath' | 'addWorktree' | 'diffStat' | 'linked'>
+  git?: Pick<RepoGit, 'hasCommits' | 'ensureCommit' | 'branch' | 'worktreePath' | 'addWorktree' | 'diffStat' | 'linked'>
   runCheck?(command: string, cwd: string, o: { signal: AbortSignal }): Promise<CheckRun>
   parallel?(): number // tasks that may run at once, 1 to 3
   autonomy?(): Autonomy // ask (default): every change asks. edits: file edits need no question. Hard denies hold in both.
@@ -52,7 +52,7 @@ export function ladder(c: Pick<Card, 'cheap' | 'model'>, t: Pick<Task, 'mode'> |
 }
 // a slice with no green check for this long stops and goes to Needs you (Resolver)
 export const LIMIT_MS = 20 * 60_000
-export const NO_COMMIT = 'Este projeto ainda não tem nenhum commit, então a sala não pode ter a própria branch. Deixe o Urus fazer o primeiro commit e tente de novo.'
+export const NO_COMMIT = 'Esta pasta está dentro de outro repositório. Abra a pasta do repositório (ou crie um aqui por fora) e tente de novo.'
 const tail = (s: string, n: number) => (s.length > n ? '…' + s.slice(-(n - 1)) : s)
 
 interface Run { id: string; taskId: string; q: QueryLike | null; ac: AbortController; stopped: boolean; timedOut: boolean; waiting: number; waitedMs: number; waitSince: number }
@@ -158,7 +158,11 @@ export class ProjectRunner {
     if (!git || !t) return this.d.dir
     if (t.worktree && existsSync(git.worktreePath(t.id))) return git.worktreePath(t.id)
     this.ev(card.id, { t: 'now', text: 'Preparando a pasta de trabalho' })
-    if (!(await git.hasCommits())) throw new BoardError(NO_COMMIT)
+    if (!(await git.hasCommits())) {
+      const r = await git.ensureCommit()
+      if (r.nested) throw new BoardError(NO_COMMIT)
+      if (r.made) this.ev(card.id, { t: 'say', from: 'urus', to: 'you', text: `Fiz o primeiro commit do projeto (${r.files} ${r.files === 1 ? 'arquivo' : 'arquivos'}${r.left.length ? `; deixei ${r.left.slice(0, 6).join(', ')}${r.left.length > 6 ? '…' : ''} de fora` : ''}) pra sala ter a própria cópia.` })
+    }
     const base = t.base || (await git.branch())
     if (!base) throw new BoardError('O projeto não está numa branch. Mude para uma (git switch <branch>) e tente de novo.')
     const path = git.worktreePath(t.id)

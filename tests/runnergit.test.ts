@@ -1,5 +1,5 @@
 // The runner with a real temp git repo and the fake query: worktrees, checks run by Urus, retries, reset, parallel tasks, accept and merge.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
@@ -11,6 +11,7 @@ import { TaskLifecycle } from '../src/main/board/lifecycle'
 import { runCheck } from '../src/main/board/checkrun'
 import { addCard, approve, sendBack, type Board } from '../src/shared/board'
 import { createTask, checkFailed, TIMEOUT } from '../src/shared/tasks'
+import { speakerName } from '../src/shared/room'
 
 vi.setConfig({ testTimeout: 90_000 })
 
@@ -19,8 +20,9 @@ const result = (o: object = {}) => ({ type: 'result', subtype: 'success', is_err
 const node = (code: string) => `"${process.execPath}" -e "${code}"`
 const hasOk = node("process.exit(require('fs').existsSync('ok.txt')?0:1)")
 
-async function setup(scripts: Record<string, Step[]>, o: { init?: boolean; parallel?: number; now?: () => number; limitMs?: number; ask?: ConstructorParameters<typeof ProjectRunner>[0]['ask'] } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'urus-rg-'))
+async function setup(scripts: Record<string, Step[]>, o: { init?: boolean; dir?: string; parallel?: number; now?: () => number; limitMs?: number; ask?: ConstructorParameters<typeof ProjectRunner>[0]['ask'] } = {}) {
+  const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'urus-rg-'))
+  mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'a.txt'), 'one\n')
   const g = new RepoGit(dir, join(mkdtempSync(join(tmpdir(), 'urus-wt-')), 'wt'))
   if (o.init !== false) await g.ensureCommit()
@@ -221,18 +223,41 @@ test('a step without a check goes straight to Review', async () => {
   expect(h.svc.board.cards[0]).toMatchObject({ status: 'review', check: null })
 })
 
-test('a project with no commit fails the card with the reason, no worker starts', async () => {
+test('a project with no commit gets one from Urus, says so on the wall and leaves .env out', async () => {
   const h = await setup({}, { init: false })
+  writeFileSync(join(h.dir, '.env'), 'SECRET=1\n')
   h.task('Early')
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls).toHaveLength(1)
+  expect(h.svc.board.cards[0].status).toBe('review')
+  const say = h.svc.board.cards[0].history.find((e) => e.from === 'urus')
+  expect(say).toMatchObject({ to: 'you' })
+  expect(say!.note).toContain('deixei .env de fora')
+  expect((await git(h.dir, ['ls-files'])).out).not.toContain('.env\n')
+  expect(speakerName('urus')).toBe('urus')
+})
+
+test('a folder inside another repository is never git-inited: the card fails with the reason', async () => {
+  const outer = mkdtempSync(join(tmpdir(), 'urus-outer-'))
+  await git(outer, ['init'])
+  const h = await setup({}, { init: false, dir: join(outer, 'sub') })
+  h.task('Nested')
   h.runner.kick()
   await h.idle()
   expect(h.calls).toHaveLength(0)
   expect(h.svc.board.cards[0]).toMatchObject({ status: 'failed', reason: NO_COMMIT })
-  await h.g.ensureCommit()
-  h.svc.mutate((b) => { b.cards[0].status = 'ready' })
+  expect(existsSync(join(h.dir, '.git'))).toBe(false)
+})
+
+test('two rooms starting together make one commit', async () => {
+  const h = await setup({}, { init: false, parallel: 2 })
+  h.task('One')
+  h.task('Two')
   h.runner.kick()
   await h.idle()
-  expect(h.svc.board.cards[0].status).toBe('review')
+  expect((await git(h.dir, ['rev-list', '--count', 'HEAD'])).out.trim()).toBe('1')
+  expect(h.svc.board.cards.flatMap((c) => c.history).filter((e) => e.from === 'urus')).toHaveLength(1)
 })
 
 test('the second Send back starts a fresh worker with the brief and both reasons; the first resumes', async () => {

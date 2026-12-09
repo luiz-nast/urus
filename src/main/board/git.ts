@@ -27,6 +27,8 @@ const real = (p: string) => { try { return realpathSync.native(p) } catch { retu
 const same = (a: string, b: string) => (process.platform === 'win32' ? real(a).toLowerCase() === real(b).toLowerCase() : real(a) === real(b))
 const exclude = (names: string[]) => names.map((n) => `:(exclude)${n}`)
 
+// what the first commit never takes when the project has no .gitignore of its own
+const MIN_IGNORE = ['.env*', '*.pem', '*.key', 'node_modules', 'dist', 'build', '.venv', '__pycache__']
 export const KEEP_DAYS = 7 // a discarded task keeps its branch this long
 export type MergeResult = { kind: 'merged' } | { kind: 'conflict'; files: string[] }
 
@@ -58,7 +60,12 @@ export class RepoGit {
     try { text = readFileSync(join(this.dir, '.worktreeinclude'), 'utf8') } catch { /* none: the default */ }
     return worktreeIncludes(text)
   }
-  private skip(): string[] { return exclude([...this.includes(), '.urus/sessions.json']) }
+  // an include that .gitignore already covers must not be named again: git add refuses it
+  private async skip(cwd: string): Promise<string[]> {
+    const inc = this.includes()
+    const ignored = inc.length ? new Set((await git(cwd, ['check-ignore', '--', ...inc])).out.split('\n').map((l) => l.trim().replace(/\/$/, ''))) : new Set<string>()
+    return exclude(['.urus/sessions.json', ...inc.filter((n) => !ignored.has(n.replace(/\/$/, '')))])
+  }
 
   // Urus commits as itself only when the owner has no git identity
   private async ident(cwd: string): Promise<string[]> {
@@ -72,13 +79,25 @@ export class RepoGit {
   }
   async hasCommits(): Promise<boolean> { return (await this.isRepo()) && (await git(this.dir, ['rev-parse', '--verify', '-q', 'HEAD'])).code === 0 }
 
-  // The project gets a git repository and a first commit when it has none. Only the caller decides to ask the owner.
-  ensureCommit(): Promise<void> {
+  // The project gets a git repository and a first commit when it has none. Never inside another repository (nested) and never over an existing commit (made false).
+  // files: how many files the commit holds; left: what stayed out (ignored).
+  ensureCommit(): Promise<{ made: boolean; nested: boolean; files: number; left: string[] }> {
     return this.lock(async () => {
-      if (!(await this.isRepo())) await must(this.dir, ['init'])
-      if ((await git(this.dir, ['rev-parse', '--verify', '-q', 'HEAD'])).code === 0) return
-      await must(this.dir, ['add', '-A', '--', '.', ...this.skip()])
+      const out = { made: false, nested: false, files: 0, left: [] as string[] }
+      const top = await git(this.dir, ['rev-parse', '--show-toplevel'])
+      if (top.code === 0 && !same(top.out.trim(), this.dir)) return { ...out, nested: true }
+      if ((await git(this.dir, ['rev-parse', '--verify', '-q', 'HEAD'])).code === 0) return out // already has history, even when toplevel could not be read
+      if (top.code !== 0) await must(this.dir, ['init'])
+      const ignore = join(this.dir, '.gitignore')
+      if (!existsSync(ignore)) writeFileSync(ignore, MIN_IGNORE.join('\n') + '\n')
+      const sk = await this.skip(this.dir)
+      await must(this.dir, ['add', '-A', '--', '.', ...sk])
       await must(this.dir, [...(await this.ident(this.dir)), 'commit', '--allow-empty', '--no-verify', '-m', 'Initial commit'])
+      const files = (await git(this.dir, ['ls-tree', '-r', '--name-only', 'HEAD'])).out.split('\n').filter(Boolean).length
+      const ign = (await git(this.dir, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory'])).out.split('\n').map((l) => l.trim().replace(/\/$/, '')).filter((l) => l && !l.startsWith('.urus'))
+      // an include kept out by pathspec (not by .gitignore) is left out too
+      const left = [...new Set([...ign, ...sk.map((s) => s.slice(':(exclude)'.length)).filter((n) => n !== '.urus/sessions.json' && existsSync(join(this.dir, n)))])]
+      return { made: true, nested: false, files, left }
     })
   }
 
@@ -129,7 +148,7 @@ export class RepoGit {
       this.own(wt)
       if (files && !files.length) return false
       if (files) for (const f of files) await git(wt, ['add', '-A', '--', f]) // a path git refuses (ignored, gone, behind a link) must not block the accept
-      else await must(wt, ['add', '-A', '--', '.', ...this.skip()])
+      else await must(wt, ['add', '-A', '--', '.', ...(await this.skip(wt))])
       if ((await git(wt, ['diff', '--cached', '--quiet'])).code === 0) return false
       await must(wt, [...(await this.ident(wt)), 'commit', '--no-verify', '-m', message])
       return true
@@ -139,7 +158,7 @@ export class RepoGit {
   // what the task changed so far, committed or not, against the point where it left `base`
   diffStat(wt: string, base: string): Promise<string> {
     return this.lock(async () => {
-      await git(wt, ['add', '-A', '-N', '--', '.', ...this.skip()]) // new files show up too
+      await git(wt, ['add', '-A', '-N', '--', '.', ...(await this.skip(wt))]) // new files show up too
       const mb = (await git(wt, ['merge-base', 'HEAD', base])).out.trim() || 'HEAD'
       return (await must(wt, ['diff', '--stat', mb])).trim()
     })
@@ -148,7 +167,7 @@ export class RepoGit {
   // the same changes as diffStat, as a patch (for the reviewer)
   diffText(wt: string, base: string): Promise<string> {
     return this.lock(async () => {
-      await git(wt, ['add', '-A', '-N', '--', '.', ...this.skip()])
+      await git(wt, ['add', '-A', '-N', '--', '.', ...(await this.skip(wt))])
       const mb = (await git(wt, ['merge-base', 'HEAD', base])).out.trim() || 'HEAD'
       return (await must(wt, ['diff', '--no-color', mb])).trim()
     })

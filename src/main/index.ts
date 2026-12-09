@@ -19,7 +19,7 @@ import { SessionManager } from './claude/manager'
 import { settingSourcesFor } from './claude/trust'
 import { readAutonomy, readBudget, readCardBudget, readMoldsOff, readParallel, readPreviewCommand, readReviewer, SessionMetaStore, writeAutonomy, writeBudget, writeCardBudget, writeMoldsOff, writeParallel, writeReviewer } from './claude/meta'
 import { BoardService, boardFile } from './board/service'
-import { ProjectRunner } from './board/runner'
+import { NO_COMMIT, ProjectRunner } from './board/runner'
 import { RepoGit } from './board/git'
 import { TaskLifecycle } from './board/lifecycle'
 import { BoardHelpers } from './board/helpers'
@@ -699,7 +699,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (sid) { await claude.stop(slug, sid).catch(() => {}); await claude.archive(slug, sid, true) } // its brain thread must not keep working, or show up in Ask
         return a.keep === true ? `${id} descartada. A branch fica guardada por 7 dias como urus/kept/${id}-<hora>.` : `${id} descartada.`
       }
-      case 'initGit': { await gitOf(slug).ensureCommit(); await refreshCommits(slug); return 'O projeto tem o primeiro commit.' }
+      case 'initGit': { const r = await gitOf(slug).ensureCommit(); if (r.nested) throw new Error(NO_COMMIT); await refreshCommits(slug); return r.made ? 'O projeto tem o primeiro commit.' : 'Nada a fazer: o projeto já tem commit.' }
       case 'parallel': {
         if (typeof a.n !== 'number' || !Number.isInteger(a.n) || a.n < 1 || a.n > MAX_PARALLEL) throw new Error(`Salas em paralelo: de 1 a ${MAX_PARALLEL}`)
         writeParallel(dirOf(slug), a.n)

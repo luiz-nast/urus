@@ -42,7 +42,7 @@ export function msgOf(c: Pick<Card, 'title'>, e: { at: number; status: string; n
   }
 }
 
-export const speakerName = (s: Speaker | 'all'): string => (s === 'you' ? 'você' : s === 'all' ? 'todos' : (NAME as Record<string, string>)[s] ?? lensName(s))
+export const speakerName = (s: Speaker | 'all'): string => (s === 'you' ? 'você' : s === 'all' ? 'todos' : s === 'urus' ? 'urus' : (NAME as Record<string, string>)[s] ?? lensName(s))
 
 function nextOf(room: AndarRoom, shaping: boolean, quick: boolean, ask = false): string {
   if (room.room !== 'working') return room.you ? 'A sala espera por você.' : 'A sala segue sozinha.'

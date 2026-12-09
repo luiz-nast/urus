@@ -35,7 +35,7 @@ describe('RepoGit (real git)', () => {
   test('a folder with no repo gets one commit, without node_modules', async () => {
     const { dir, g } = await repo()
     expect(await g.hasCommits()).toBe(true)
-    expect((await git(dir, ['ls-files'])).out.trim()).toBe('a.txt')
+    expect((await git(dir, ['ls-files'])).out.trim()).toBe('.gitignore\na.txt') // the minimal .gitignore Urus wrote
     await g.ensureCommit() // again: nothing changes
     expect((await git(dir, ['rev-list', '--count', 'HEAD'])).out.trim()).toBe('1')
   })
