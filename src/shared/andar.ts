@@ -4,7 +4,7 @@ import { ASK_CAP, cheapCard, type BoardSnap, type Task } from './board'
 import { isNight, labelOf, midnight, needVerb, type Room, type TaskView, type Verb } from './sessions'
 import type { NeedItem, NeedKind } from './tasks'
 
-export type Pip = 'ok' | 'run' | 'todo'
+export type Pip = 'ok' | 'run' | 'todo' | 'bad' // bad: the slice failed, timed out or has a red check
 export type Who = 'brain' | 'builder' | 'reviewer' | 'scout' // scout: the one desk of the plantão room
 export const lensName = (l: string): string => `lente ${l === 'luiz' ? 'Luiz' : l}`
 export const SEATS_MAX = 4 // desks of a room: the team, then the lenses that fit
@@ -29,7 +29,8 @@ export const NAME: Record<Who, string> = { brain: 'cérebro', builder: 'builder'
 const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', chat: 'brain', mold: 'brain', review: 'reviewer', finding: 'reviewer', conflict: 'reviewer', failure: 'builder', timeout: 'builder', stopped: 'brain', permission: 'builder' }
 
 export function pipsOf(v: TaskView): Pip[] {
-  return v.steps.map((s) => (s.status === 'done' || (v.stage === 'review' && s.status === 'review') ? 'ok' : s.status === 'doing' || s.status === 'needs' ? 'run' : 'todo'))
+  const bad = new Set(v.needs.filter((n) => n.kind === 'failure' || n.kind === 'timeout').map((n) => n.cardId))
+  return v.steps.map((s) => (bad.has(s.id) ? 'bad' : s.status === 'done' || (v.stage === 'review' && s.status === 'review') ? 'ok' : s.status === 'doing' || s.status === 'needs' ? 'run' : 'todo'))
 }
 export function readyText(p: Pip[]): string {
   if (!p.length) return 'o plano ainda não saiu'
@@ -72,13 +73,13 @@ export function seatsOf(t: Task, v: TaskView, p: Pip[], reviewing: boolean, said
       : { agent: 'brain', name: NAME.brain, state: 'working', line: 'planejando' }
     return [brain, { agent: 'builder', name: NAME.builder, state: 'idle', line: 'espera o plano' }]
   }
-  const builder: Seat = v.needs.some((n) => n.kind === 'permission')
+  const builder: Seat = v.needs.some((n) => n.kind === 'permission' || n.kind === 'failure' || n.kind === 'timeout') // the dev that is stuck keeps the "!"
     ? { agent: 'builder', name: NAME.builder, state: 'waiting', line: 'espera você' }
     : v.running ? { agent: 'builder', name: NAME.builder, state: 'working', line: 'digitando' }
     : v.stage === 'review' || v.stage === 'done' ? { agent: 'builder', name: NAME.builder, state: 'done', line: plural(ok, 'fatia feita', 'fatias feitas') }
     : { agent: 'builder', name: NAME.builder, state: 'idle', line: v.stage === 'ready' ? 'espera uma mesa' : 'espera a vez' }
   const bad = v.verdict ? v.verdict.open + v.verdict.failed : 0
-  const reviewer: Seat = v.needs.some((n) => n.kind === 'finding') ? { agent: 'reviewer', name: NAME.reviewer, state: 'waiting', line: 'espera você' }
+  const reviewer: Seat = v.needs.some((n) => n.kind === 'finding' || n.kind === 'conflict') ? { agent: 'reviewer', name: NAME.reviewer, state: 'waiting', line: 'espera você' }
     : reviewing ? { agent: 'reviewer', name: NAME.reviewer, state: 'working', line: 'lendo a diff' }
     : v.stage === 'review' ? { agent: 'reviewer', name: NAME.reviewer, state: 'done', line: bad ? plural(bad, 'ponto', 'pontos') : 'sem achado' }
     : { agent: 'reviewer', name: NAME.reviewer, state: 'idle', line: 'espera a fatia' }

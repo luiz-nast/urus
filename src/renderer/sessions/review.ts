@@ -1,7 +1,7 @@
 // The Review ("Pronto pra ver"): Antes and Depois side by side, the three cards, "Pronto quando", the reviewer line, the folded diff and evidence.
 // Aceitar (apricot) starts a merge that waits 18 s in main: the toast has Desfazer, which only cancels. Refazer com nota opens one line that becomes a new slice.
 // Descartar asks first and keeps the branch 7 days. Pure markup in reviewHTML(); mountReview() draws, keeps focus and handles clicks.
-// Only a room with nothing to settle gets here (isReviewRoom); findings, failed checks and conflicts keep the Task view.
+// A room gets here when nothing blocks the merge (isReviewRoom): open lighter findings and slices with no check show here ("sem prova: o teste é você"). A problem card can also send the owner here to see the findings ("Ver na Review").
 import './review.css'
 import { buildReview, type ReviewView } from '../../shared/pronto'
 import { ACCEPT_GRACE_MS } from '../../shared/tasks'
@@ -12,7 +12,7 @@ import type { Pip } from '../../shared/andar'
 
 const MISS = '#miss' // the file could not be read: do not ask again
 const photos = new Map<string, string>() // data URLs already read, by room and file
-interface Ui { redo: boolean; disc: boolean; pending: boolean; open: ReadonlySet<string> }
+interface Ui { redo: boolean; disc: boolean; pending: boolean; open: ReadonlySet<string>; arm?: boolean } // arm: "Aceitar mesmo assim" waits for a second press
 export interface Pics { before: string; after: string }
 
 function frame(label: string, side: string, src: string, alt: string, stamp: boolean): string {
@@ -21,8 +21,10 @@ function frame(label: string, side: string, src: string, alt: string, stamp: boo
 // the smooth round check of the approved Review (pixel art stays inside scenes)
 export const tkS = (st: Pip): string => st === 'ok'
   ? '<svg class="tks" viewBox="0 0 16 16" role="img" aria-label="feito"><circle cx="8" cy="8" r="8" fill="var(--bd-ok)"/><path d="M4.5 8.3l2.4 2.4 4.6-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  : st === 'bad'
+    ? '<svg class="tks" viewBox="0 0 16 16" role="img" aria-label="travou"><circle cx="8" cy="8" r="8" fill="var(--bd-bad)"/><path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>'
   : st === 'run'
-    ? '<svg class="tks" viewBox="0 0 16 16" role="img" aria-label="rodando"><circle cx="8" cy="8" r="8" fill="var(--bd-run)"/><path d="M6.3 4.8v6.4l5-3.2z" fill="#fff"/></svg>'
+    ?'<svg class="tks" viewBox="0 0 16 16" role="img" aria-label="rodando"><circle cx="8" cy="8" r="8" fill="var(--bd-run)"/><path d="M6.3 4.8v6.4l5-3.2z" fill="#fff"/></svg>'
     : '<svg class="tks" viewBox="0 0 16 16" role="img" aria-label="ainda não"><circle cx="8" cy="8" r="7" fill="none" stroke="var(--bd-todo)" stroke-width="2"/></svg>'
 const fold = (id: string, ui: Ui, title: string, chip: string, body: string): string =>
   `<details class="rv-fold" data-fold="${id}"${ui.open.has(id) ? ' open' : ''}><summary>${title}<span class="chip">${esc(chip)}</span></summary><div>${body}</div></details>`
@@ -42,13 +44,15 @@ export function reviewHTML(r: ReviewView, ui: Ui, pics: Pics = { before: '', aft
     <div class="rv-folds">${fold('diff', ui, 'Ver o diff', plural(r.files.length, 'arquivo'), diff)}${fold('ev', ui, 'Ver a evidência', r.tests ? `${r.tests} testes` : plural(r.evidence.length, 'comando'), ev)}</div></div>
   <div class="rv-sums"><div class="rv-sum"><h2>O que mudou</h2><p>${esc(r.changed)}</p></div><div class="rv-sum"><h2>Por quê</h2><p>${esc(r.why)}</p></div><div class="rv-sum"><h2>O que supus</h2><p>${esc(r.assumed)}</p></div>
     <section class="rv-ticks" aria-label="Pronto quando"><h2>Pronto quando</h2>${r.lines.map((l) => `<div class="l">${tkS(l.st)}<span>${esc(l.text)}</span></div>`).join('')}</section>
-    <div class="rv-rvw">${av('reviewer', 'done', 32, { label: false })}<span>${esc(r.reviewer)}</span></div></div></div>
-  <div class="rv-bar"><button type="button" class="an-btn pr lg" data-do="accept" data-fk="rv-accept"${ui.pending ? ' disabled' : ''}>${ui.pending ? 'Juntando…' : 'Aceitar'}</button><p class="rv-cons">${ui.pending ? 'Entra na <code>main</code> em instantes. Desfazer está no aviso (tecla z).' : `Junta <code>${esc(r.branch)}</code> na <code>main</code> e põe na Vitrine. Dá pra desfazer.`}</p>${right}</div>`
+    <div class="rv-rvw">${av('reviewer', 'done', 32, { label: false })}<span>${esc(r.reviewer)}</span></div>
+    ${r.noProof.length ? `<div class="rv-np" role="note"><b>Sem prova: o teste é você.</b><span>${r.noProof.length === 1 ? 'Uma fatia não tem check' : `${r.noProof.length} fatias não têm check`}: ${esc(r.noProof.join(', '))}. Abra o app e confira antes de aceitar.</span></div>` : ''}
+    ${r.findings.length ? `<section class="rv-fnd" aria-label="Achados abertos"><h2>Achados abertos</h2>${r.findings.map((f) => `<div class="fd"><span class="sev" data-s="${f.severity}">${f.severity === 'high' ? 'Grave' : f.severity === 'medium' ? 'Médio' : 'Leve'}</span><span>${esc(f.summary)}${f.file ? ` <code>${esc(f.file)}${f.line ? `:${f.line}` : ''}</code>` : ''}</span><button type="button" class="an-btn sm" data-do="dismiss" data-id="${esc(f.cardId)}" data-i="${f.i}">Não é problema</button></div>`).join('')}</section>` : ''}</div></div>
+  <div class="rv-bar"><button type="button" class="an-btn${r.blocked ? '' : ' pr'} lg" data-do="accept" data-fk="rv-accept"${ui.pending ? ' disabled' : ''}>${ui.pending ? 'Juntando…' : r.blocked ? (ui.arm ? 'Aperte de novo para aceitar mesmo assim' : 'Aceitar mesmo assim') : 'Aceitar'}</button><p class="rv-cons">${ui.pending ? 'Entra na <code>main</code> em instantes. Desfazer está no aviso (tecla z).' : `${r.blocked ? esc(r.blocked) + ' ' : ''}Junta <code>${esc(r.branch)}</code> na <code>main</code> e põe na Vitrine. Dá pra desfazer.`}</p>${right}</div>`
 }
 
 export function mountReview(ctx: Ctx, id: string): ScreenHandle {
   const el = ctx.el
-  const ui = { redo: false, disc: false, pending: false, open: new Set<string>() }
+  const ui: Ui & { open: Set<string> } = { redo: false, disc: false, pending: false, open: new Set<string>() }
   let pendT = 0
   const box = document.createElement('div')
   box.className = 'an rv'
@@ -74,6 +78,9 @@ export function mountReview(ctx: Ctx, id: string): ScreenHandle {
 
   async function accept(): Promise<void> {
     if (ui.pending) return
+    const sn = ctx.store.snap
+    if (sn && buildReview(sn, id)?.blocked && !ui.arm) { ui.arm = true; paint(); focusOn('rv-accept'); return } // a blocked merge needs a second, deliberate press
+    ui.arm = false
     const r = await act({ a: 'acceptLater', task: id }, { quiet: true })
     if (!r.ok) return
     ui.pending = true; paint()
@@ -110,6 +117,7 @@ export function mountReview(ctx: Ctx, id: string): ScreenHandle {
       case 'disc-no': set({ disc: false }, 'rv-disc'); break
       case 'disc-go': void discard(); break
       case 'open': ctx.openFile(t.dataset.file ?? ''); break
+      case 'dismiss': void act({ a: 'dismissFinding', id: t.dataset.id ?? '', i: Number(t.dataset.i), on: true }, { quiet: true }); break
     }
   }
   const keydown = (e: KeyboardEvent): void => {
@@ -134,7 +142,7 @@ export function mountReview(ctx: Ctx, id: string): ScreenHandle {
       if (e.key === 'x') { set({ disc: true, redo: false }, 'rv-discno'); return true }
       return false
     },
-    back() { if (!ui.redo && !ui.disc) return false; const f = ui.redo ? 'rv-redo' : 'rv-disc'; set({ redo: false, disc: false }, f); return true },
+    back() { if (ui.arm) { ui.arm = false; paint(); focusOn('rv-accept'); return true } if (!ui.redo && !ui.disc) return false; const f = ui.redo ? 'rv-redo' : 'rv-disc'; set({ redo: false, disc: false }, f); return true },
     focus() { focusOn('rv-accept') },
     destroy() { clearTimeout(pendT); el.removeEventListener('click', click); el.removeEventListener('keydown', keydown); el.removeEventListener('toggle', toggle, true); el.replaceChildren() },
   }

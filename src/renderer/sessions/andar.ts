@@ -7,7 +7,7 @@ import type { Ctx, ScreenHandle } from './ctx'
 
 const NAV = new Set(['h', 'j', 'k', 'l', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
 
-export const PIP: Record<Pip, [string, string]> = { ok: ['✓', 'feito'], run: ['•', 'rodando'], todo: ['', 'ainda não'] }
+export const PIP: Record<Pip, [string, string]> = { ok: ['✓', 'feito'], run: ['•', 'rodando'], todo: ['', 'ainda não'], bad: ['✕', 'travou'] }
 const DOOR = '<span class="an-door" aria-hidden="true"></span>'
 
 function seat(s: Seat): string {

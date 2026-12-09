@@ -15,15 +15,18 @@ export interface ReviewView {
   files: StatRow[]
   tests: number // the most tests a passing check showed, 0 when unknown
   evidence: { command: string; ok: boolean | null; output: string }[]
+  blocked: string // what still stands in the way of the merge when the owner came here from a problem card ("Ver na Review"); '' when nothing does
+  noProof: string[] // the slices with no check: "sem prova, o teste é você"
+  findings: { cardId: string; i: number; severity: string; file: string; line: number; summary: string }[] // not dismissed, the owner can dismiss each
 }
 
-/** The Review replaces the Task view only when there is nothing to settle: every step is in review or done and no finding, failed check or missing check stands in the way. */
+/** The Review opens when every step is in review or done and nothing blocks the merge: no failed check, no grave finding, no conflict. Open lighter findings and steps without a check show in the Review ("sem prova: o teste é você"). */
 export function isReviewRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views'>, id: string): boolean {
   const t = s.tasks.find((x) => x.id === id)
   const v = s.views[id]
   if (!t || !v || v.room !== 'ready' || t.conflict || !v.verdict) return false
   const cs = s.cards.filter((c) => c.taskId === id && c.status !== 'inbox')
-  return cs.length > 0 && cs.every((c) => c.status === 'review' || c.status === 'done') && !v.verdict.open && !v.verdict.noCheck && !v.verdict.failed
+  return cs.length > 0 && cs.every((c) => c.status === 'review' || c.status === 'done') && !v.verdict.failed
 }
 
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -52,5 +55,8 @@ export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 're
     files: withDiff ? parseStat(withDiff.diff) : [],
     tests: Math.max(0, ...Object.values(t.tests)),
     evidence,
+    blocked: cs.some((c) => c.check?.ok === false) ? 'O check de uma fatia ainda falha.' : cs.some((c) => c.findings.some((f) => f.severity === 'high' && !f.dismissed)) ? 'Tem um achado grave aberto.' : '',
+    noProof: cs.filter((c) => !c.check).map((c) => c.title),
+    findings: cs.flatMap((c) => c.findings.map((f, i) => ({ cardId: c.id, i, severity: f.severity, file: f.file, line: f.line, summary: f.summary, dismissed: !!f.dismissed }))).filter((f) => !f.dismissed).map(({ dismissed: _d, ...f }) => f),
   }
 }

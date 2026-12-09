@@ -1,9 +1,11 @@
 // Small state components the other Sessions screens import: first run, check failed, merge conflict, discard confirm,
 // restart notice, board error, skeletons and the empty filter. Pure markup helpers plus three mounts. Classes live in states.css.
 import type { Card } from '../../shared/board'
+import type { ProblemKind } from '../../shared/route'
+import { findingBullets } from '../../shared/taskparts'
 import type { StepView } from '../../shared/sessions'
 import { STAGE_LABEL, type Stage } from '../../shared/tasks'
-import { openOverlay } from '../kit'
+import { openOverlay, switchHTML, switchOn } from '../kit'
 import type { Ctx, ScreenHandle } from './ctx'
 import { esc, face, ic, kbd, money, plural, renderKeep, typing, waiting } from './parts'
 
@@ -26,7 +28,7 @@ const sk = (w: number, cls = ''): string => `<span class="k-skel w${w}${cls ? ' 
 const live = (label: string): string => `<span class="sr-only" role="status">${esc(label)}</span>`
 
 /** Keys of a mounted panel. On the document in the capture phase so they work wherever focus is inside the Task view; a layer on top (dialog, drawer) keeps them. */
-function bindKeys(el: HTMLElement, take: (e: KeyboardEvent) => boolean): () => void {
+export function bindKeys(el: HTMLElement, take: (e: KeyboardEvent) => boolean): () => void {
   const f = (e: KeyboardEvent): void => {
     if (e.defaultPrevented || e.isComposing || !el.isConnected || el.offsetParent === null || el.closest('[inert]') || document.querySelector('.k-scrim')) return // inert: the intake sheet is open over this view
     if (take(e)) { e.preventDefault(); e.stopPropagation() }
@@ -35,8 +37,8 @@ function bindKeys(el: HTMLElement, take: (e: KeyboardEvent) => boolean): () => v
   return () => document.removeEventListener('keydown', f, true)
 }
 /** a plain single letter outside a text field */
-const letter = (e: KeyboardEvent): string => (e.ctrlKey || e.altKey || e.metaKey || typing(e.target) ? '' : e.key)
-const press = (el: HTMLElement, sel: string): boolean => { const b = el.querySelector<HTMLButtonElement>(sel); if (!b || b.disabled) return false; b.click(); return true }
+export const letter = (e: KeyboardEvent): string => (e.ctrlKey || e.altKey || e.metaKey || typing(e.target) ? '' : e.key)
+export const press = (el: HTMLElement, sel: string): boolean => { const b = el.querySelector<HTMLButtonElement>(sel); if (!b || b.disabled) return false; b.click(); return true }
 
 // ---- first run ----
 /** First run (no room yet): the Andar with one empty room and one main action, "Nova feature" (n). "Salvar o primeiro registro" takes the main place when the project has no commit. */
@@ -106,17 +108,44 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
 // ---- check failed ----
 /** The panel of a step whose check failed after its tries: what the check is, each try, the builder's own words, and what to do. Mounted by the Task view inside its Review section. */
 /** Send back lives in the Task view's action bar (one panel, one key), so this panel only offers what the bar does not: retry, stop, edit the check. */
-export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; step: string }): { destroy(): void } {
-  let mode: '' | 'edit' = ''
+export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; step: string; kind?: ProblemKind; onSee?(): void; onReview?(): void }): { destroy(): void } {
+  // p.kind set: the compact card of the Sala (retry t, recado r, ver o que falhou s, editar o check e); without it the long panel of the old Task view
+  let mode: '' | 'edit' | 'note' = ''
+  let armed = false // "Aceitar mesmo assim" juntar código vermelho: the first press arms, the second accepts
+  let atimer = 0
+  const N = { note: '', ticks: new Set<number>(), learnOn: true, learn: '', learnDirty: false, drafted: '' }
   let busy = false
   const card = (): Card | undefined => ctx.store.card(p.step)
   const tries = (c: Card): { ok: boolean; output: string }[] => {
     const runs = c.evidence.filter((x) => x.command === c.check?.command)
     return runs.length ? runs : c.check && c.check.ok === false ? [{ ok: false, output: c.check.output }] : []
   }
+  const act = (a: string, label: string, key = '', cls = ''): string => `<button type="button" class="an-btn${cls}" data-act="${a}" data-fk="cf-${a}"${busy ? ' disabled' : ''}>${label}${key ? kbd(key) : ''}</button>`
+  const compact = (c: Card): string => {
+    const kind = p.kind!
+    const cmd = c.check?.command ?? ''
+    const rid = `cf-${esc(c.id)}`
+    const acts: string[] = []
+    if (kind === 'finding') acts.push(act('note', 'Mandar recado', 'r', ' pr'), act('review', 'Ver na Review'))
+    else {
+      acts.push(act('retry', busy ? 'Tentando' : 'Tentar de novo', 't', ' pr'))
+      if (kind === 'check') acts.push(act('note', 'Mandar recado', 'r'), act('see', 'Ver o que falhou', 's'))
+      if (cmd && kind !== 'nocommit') acts.push(act('edit', 'Editar o check', 'e'))
+      acts.push(kind === 'check' ? act('accept', armed ? 'Aperte de novo para aceitar' : 'Aceitar mesmo assim', '', ' ghost') : act('discard', 'Descartar sala', '', ' ghost'))
+    }
+    const fs = c.findings.map((f, i) => ({ f, i })).filter((x) => !x.f.dismissed && (kind !== 'finding' || x.f.severity === 'high'))
+    const list = kind === 'finding' ? `<ul class="cf-fnd" aria-label="Achados">${fs.map(({ f, i }) => `<li>${mode === 'note' ? `<input type="checkbox" class="cf-ck" data-tick="${i}"${N.ticks.has(i) ? ' checked' : ''} aria-label="Mandar: ${esc(clip(f.summary, 60))}">` : ''}<span class="sx-grow">${esc(clip(f.summary, 150))}${f.file ? ` <code>${esc(f.file)}${f.line ? `:${f.line}` : ''}</code>` : ''}</span><button type="button" class="an-btn sm" data-act="dismiss" data-i="${i}">Dispensar</button></li>`).join('')}</ul>` : ''
+    const form = mode === 'edit'
+      ? `<form class="cf-form" data-form="edit"><label for="${rid}-cmd">O comando que precisa passar</label><div class="cf-row"><input id="${rid}-cmd" class="sx-field mono" maxlength="300" value="${esc(cmd)}" data-keep data-fk="cf-cmd" autocomplete="off" spellcheck="false"><button type="submit" class="an-btn pr${busy ? ' load' : ''}"${busy ? ' disabled' : ''}>Salvar o check${kbd('Enter')}</button><button type="button" class="an-btn" data-act="cancel">Cancelar${kbd('Esc')}</button></div></form>`
+      : mode === 'note'
+      ? `<form class="cf-form" data-form="note"><label for="${rid}-note">O recado pro dev</label><textarea id="${rid}-note" class="sx-field" rows="3" data-keep data-fk="cf-note" maxlength="2000">${esc(N.note)}</textarea><div class="cf-learn">${switchHTML({ id: 'cf-learn', label: 'Anotar no CLAUDE.md', checked: N.learnOn })}<label for="cf-learn-t">Anotar no CLAUDE.md, para isso não se repetir</label><input id="cf-learn-t" class="sx-field mono" data-keep data-fk="cf-learn" value="${esc(N.learn)}" aria-label="A linha para o CLAUDE.md" placeholder="${N.drafted ? 'Nenhuma linha proposta' : 'Escrevendo uma linha a partir do recado'}"${N.learnOn ? '' : ' disabled'}></div><div class="cf-row"><button type="submit" class="an-btn pr${busy ? ' load' : ''}"${busy ? ' disabled' : ''}>Mandar o recado${kbd('Ctrl', 'Enter')}</button><button type="button" class="an-btn" data-act="cancel">Cancelar${kbd('Esc')}</button></div></form>`
+      : ''
+    return `<div class="cf-compact" data-state="${kind}">${list}<div class="cf-acts">${acts.join('')}</div>${form}</div>`
+  }
   const html = (): string => {
     const c = card()
     if (!c) return ''
+    if (p.kind) return compact(c)
     const cmd = c.check?.command ?? ''
     const runs = tries(c)
     const failedCheck = c.check?.ok === false && c.status === 'review'
@@ -148,10 +177,43 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
     </section>`
   }
   const paint = (): void => { renderKeep(el, html()) }
-  const open = (m: '' | 'edit'): void => { mode = m; paint(); el.querySelector<HTMLElement>(m ? '[data-fk=cf-cmd]' : '[data-fk=cf-edit]')?.focus() }
+  const open = (m: '' | 'edit' | 'note'): void => {
+    mode = m
+    if (m === 'note') { // the recado starts from what failed, or from the ticked findings; the line for CLAUDE.md is drafted from it
+      const c = card()
+      if (c) { N.ticks = new Set(c.findings.map((f, i) => (f.severity === 'high' && !f.dismissed ? i : -1)).filter((i) => i >= 0)); N.note = findingBullets(c.findings, N.ticks) || (c.check?.ok === false ? failNote(c) : ''); N.learn = ''; N.learnDirty = false; N.drafted = ''; N.learnOn = true }
+    }
+    paint()
+    el.querySelector<HTMLElement>(m === 'note' ? '[data-fk=cf-note]' : m ? '[data-fk=cf-cmd]' : '[data-fk=cf-' + (p.kind ? 'retry' : 'edit') + ']')?.focus()
+    if (m === 'note') void draft()
+  }
+  let draftT = 0
+  const draft = async (): Promise<void> => {
+    const c = card()
+    const note = (el.querySelector<HTMLTextAreaElement>('[data-fk=cf-note]')?.value ?? N.note).trim()
+    if (!c || !note || N.drafted === note || N.learnDirty) return
+    N.drafted = note
+    const r = await ctx.act({ a: 'learnDraft', id: c.id, note }, { quiet: true })
+    if (mode !== 'note' || !r.ok || N.learnDirty || N.drafted !== note) return
+    N.learn = r.msg.trim(); N.learnOn = !!N.learn
+    paint()
+  }
+  const sendNote = async (): Promise<void> => {
+    const c = card()
+    if (!c || busy) return
+    const note = (el.querySelector<HTMLTextAreaElement>('[data-fk=cf-note]')?.value ?? N.note).trim()
+    if (!note) { ctx.say('Escreva primeiro o que o dev deve mudar.'); el.querySelector<HTMLElement>('[data-fk=cf-note]')?.focus(); return }
+    const learn = el.querySelector<HTMLInputElement>('[data-fk=cf-learn]')?.value.trim() ?? N.learn.trim()
+    busy = true; paint()
+    const r = await ctx.act({ a: 'sendback', id: c.id, note, learn: N.learnOn ? learn || undefined : '' })
+    busy = false
+    if (r.ok) mode = ''
+    paint()
+  }
   const send = async (): Promise<void> => {
     const c = card()
     const form = el.querySelector<HTMLFormElement>('form')
+    if (form?.dataset.form === 'note') return sendNote()
     if (!c || !form || busy) return
     const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-keep]')!
     const v = field.value.trim()
@@ -169,28 +231,60 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
     if (!t || !c || (t as HTMLButtonElement).disabled) return
     const a = t.dataset.act
     if (a === 'edit') open(mode === 'edit' ? '' : 'edit')
+    else if (a === 'note') open(mode === 'note' ? '' : 'note')
     else if (a === 'cancel') open('')
-    else if (a === 'retry') { busy = true; paint(); await ctx.act({ a: 'retry', id: c.id }); busy = false; paint() }
+    else if (a === 'see') p.onSee?.()
+    else if (a === 'review') p.onReview?.()
+    else if (a === 'discard') confirmDiscard(ctx, p.task)
+    else if (a === 'dismiss') await ctx.act({ a: 'dismissFinding', id: c.id, i: Number(t.dataset.i), on: true }, { quiet: true })
+    else if (a === 'accept') { // juntar código vermelho: arm first, accept on the second press
+      if (!armed) { armed = true; paint(); el.querySelector<HTMLElement>('[data-fk=cf-accept]')?.focus(); atimer = window.setTimeout(() => { armed = false; paint() }, 5000); return }
+      window.clearTimeout(atimer); armed = false
+      busy = true; paint(); await ctx.act({ a: 'accept', id: c.id }); busy = false; paint()
+    }
+    else if (a === 'retry') {
+      busy = true; paint()
+      // a card in review cannot go back to ready: its retry is a recado that says what failed, the same note the old panel started from
+      await ctx.act(c.status === 'review' ? { a: 'sendback', id: c.id, note: failNote(c), learn: '' } : { a: 'retry', id: c.id })
+      busy = false; paint()
+    }
     else if (a === 'stop') await ctx.act({ a: 'stop', id: c.id })
   }
   const submit = (e: Event): void => { e.preventDefault(); void send() }
   const offKeys = bindKeys(el, (e) => {
     if (e.key === 'Escape' && mode && el.contains(document.activeElement)) { open(''); return true }
+    if (e.key === 'Escape' && armed) { armed = false; window.clearTimeout(atimer); paint(); return true }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && mode === 'note' && el.contains(document.activeElement)) { void sendNote(); return true }
     const k = letter(e)
     if (!k) return false
+    if (p.kind) return k === 't' ? press(el, '[data-act=retry]') : k === 'e' ? press(el, '[data-act=edit]') : k === 'r' ? press(el, '[data-act=note]') : k === 's' ? press(el, '[data-act=see]') : false
     return k === 'e' ? press(el, '[data-act=edit]') : k === 'r' ? press(el, '[data-act=retry]') : k === 's' ? press(el, '[data-act=stop]') : false
   })
+  const change = (e: Event): void => {
+    const t = e.target as HTMLElement
+    if (mode !== 'note') return
+    if (t.matches('[data-tick]')) { const i = Number(t.dataset.tick); if ((t as HTMLInputElement).checked) N.ticks.add(i); else N.ticks.delete(i); const c = card(); if (c) { const ta = el.querySelector<HTMLTextAreaElement>('[data-fk=cf-note]'); const b = findingBullets(c.findings, N.ticks); if (ta && b) { ta.value = b; N.note = b } } }
+    else if (t.id === 'cf-learn') { N.learnOn = switchOn(t); N.learnDirty = true; paint() }
+  }
+  const input = (e: Event): void => {
+    const t = e.target as HTMLInputElement
+    if (mode !== 'note') return
+    if (t.matches('[data-fk=cf-note]')) { N.note = t.value; window.clearTimeout(draftT); if (N.learnOn && !N.learnDirty) draftT = window.setTimeout(() => void draft(), 1500) }
+    else if (t.matches('[data-fk=cf-learn]')) { N.learn = t.value; N.learnDirty = true }
+  }
   const off = ctx.store.on((why) => { if (why === 'board') paint() })
   el.addEventListener('click', click)
   el.addEventListener('submit', submit)
+  el.addEventListener('change', change)
+  el.addEventListener('input', input)
   delete el.dataset.sig
   paint()
-  return { destroy: () => { off(); offKeys(); el.removeEventListener('click', click); el.removeEventListener('submit', submit); delete el.dataset.sig; el.replaceChildren() } }
+  return { destroy: () => { window.clearTimeout(draftT); window.clearTimeout(atimer); off(); offKeys(); el.removeEventListener('click', click); el.removeEventListener('submit', submit); el.removeEventListener('change', change); el.removeEventListener('input', input); delete el.dataset.sig; el.replaceChildren() } }
 }
 
 // ---- merge conflict ----
 /** The merge-conflict panel: the files, how to fix them, and three ways out. There is no undo for a finished merge, so it says so. */
-export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): { destroy(): void } {
+export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string; compact?: boolean }): { destroy(): void } {
   let busy = ''
   let armed = false // finishing the merge cannot be undone: the first press arms it, the second finishes
   let timer = 0
@@ -200,6 +294,13 @@ export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): {
     if (!t || !t.conflict) return ''
     const files = t.conflictFiles
     const rid = `cx-${esc(t.id)}`
+    if (p.compact) { // the card of the Sala: the files as chips, the three ways out in one row; what each one does is in its title
+      const chips = files.map((f) => `<button type="button" class="an-btn sm mono" data-open="${esc(f)}" title="Abrir no editor">${esc(f)}</button>`).join('')
+      return `<div class="cf-compact" data-state="conflict">${chips ? `<div class="cf-files" aria-label="Arquivos em conflito">${chips}</div>` : ''}<div class="cf-acts">
+        <button type="button" class="an-btn pr" data-act="open" data-fk="cx-open"${files.length ? '' : ' disabled'} title="Com a mesclagem aberta, a pasta do seu projeto guarda o conflito. Deixe as linhas que quer, salve e faça o commit.">Resolver o conflito${files.length ? kbd('o') : ''}</button>
+        <button type="button" class="an-btn${busy === 'merge' ? ' load' : ''}" data-act="merge" data-fk="cx-merge"${busy ? ' disabled' : ''} title="O Urus confere o commit e fecha a sala. Não dá para desfazer aqui.">${armed ? 'Aperte de novo para concluir' : 'Resolvi, concluir a mesclagem'}${armed ? '' : kbd('m')}</button>
+        <button type="button" class="an-btn ghost${busy === 'abort' ? ' load' : ''}" data-act="abort" data-fk="cx-abort"${busy ? ' disabled' : ''} title="A pasta do projeto volta a como estava. A sala volta a esperar o seu olhar.">Cancelar a mesclagem${kbd('x')}</button></div>${armed ? '<p class="cf-hint" role="status">O Urus confere o commit e fecha a sala. Isso não dá para desfazer aqui.</p>' : ''}</div>`
+    }
     const list = files.length
       ? `<ul class="cx-files" aria-label="Arquivos em conflito">${files.map((f) => `<li><span class="mono sx-grow">${esc(f)}</span><span class="dim">mudou nos dois lados</span><button type="button" class="k-btn sm" data-open="${esc(f)}">Abrir</button></li>`).join('')}</ul>`
       : `<p class="dim">O git não listou os arquivos. ${esc(plain(t.conflict))}</p>`

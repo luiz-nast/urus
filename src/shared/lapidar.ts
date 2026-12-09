@@ -14,7 +14,7 @@ export interface LapidarView {
   rounds: LapRound[]; says: string; points: LapPoint[]; stops: LapStop[]; eg: string
 }
 
-const TAG: Record<Pip, string> = { ok: 'feito', run: 'sendo feito', todo: 'na fila' }
+const TAG: Record<Pip, string> = { ok: 'feito', run: 'sendo feito', todo: 'na fila', bad: 'travou' }
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
 /** The Lapidar screen of a room that is being polished; null for any other room. */

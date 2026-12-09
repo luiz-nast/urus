@@ -20,9 +20,11 @@ export interface RoomView {
   balloon: Msg | null // the newest message between two seated agents
   now: string; next: string
   retry: boolean // the brain stopped without a plan: the room offers "Tentar de novo"
+  ro: '' | 'done' | 'parked' // a room that is over (merged) or shelved is only read; parked offers "Retomar"
+  running: boolean // a dev works right now: the header menu offers "Parar"
 }
 
-const TAG: Record<Pip, string> = { ok: 'feita', run: 'agora', todo: 'depois' }
+const TAG: Record<Pip, string> = { ok: 'feita', run: 'agora', todo: 'depois', bad: 'travou' }
 // the brain has no slices yet: the room shows what comes
 const FUTURE: [string, Pip][] = [['Ler o código', 'run'], ['Plano em fatias', 'todo'], ['Primeira fatia', 'todo']]
 
@@ -86,15 +88,16 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const shot = mine.map((c, i) => ({ c, i })).reverse().find((x) => x.c.shots)
   const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: labelOf(t, v.room, night), seats, pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready', queue: [] }
   return {
-    id, title: t.title, branch: room.branch, label: room.label, room: v.room,
+    id, title: t.title, branch: room.branch, label: v.stage === 'parked' ? 'Estacionada' : room.label, room: v.room,
     sub: cur >= 0 ? `fatia ${cur + 1} de ${pips.length}` : stop ? 'parou' : shaping ? 'planejando' : '',
     lines: v.steps.map((st, i) => ({ text: st.title, st: pips[i] })), pips, ready: room.ready,
     seats,
     slices: v.steps.length ? v.steps.map((st, i) => ({ n: i + 1, title: st.title, st: pips[i], tag: TAG[pips[i]] })) : FUTURE.map(([title, s0], i) => { const st = stop ? 'todo' : s0; return { n: i + 1, title, st, tag: TAG[st] } }),
     tv: shot?.c.shots ? { file: shot.c.shots.after, cap: `Última foto, da fatia ${shot.i + 1}`, at: shot.c.shots.at } : null, previewAsk: t.preview && !t.preview.ok ? t.preview.command : '',
     mural, balloon: mural.find((m) => m.from !== m.to && seated.has(m.from) && seated.has(m.to)) ?? null,
-    now: room.now, next: stop ? (stop.detail.includes('continua sozinha') ? 'A sala volta sozinha na hora marcada, ou aperte Tentar de novo.' : 'Aperte Tentar de novo: o cérebro volta a escrever o plano.') : nextOf(room, shaping, t.mode === 'quick', !!t.preview && !t.preview.ok),
+    now: v.stage === 'done' ? 'Esta sala já entrou na main. Aqui é só leitura.' : v.stage === 'parked' ? 'Sala estacionada: nada roda até você retomar.' : room.now, next: v.stage === 'done' ? 'Nada a fazer. A sala fica na Vitrine e na Memória.' : v.stage === 'parked' ? 'Retomar põe as fatias de volta na fila.' : stop ? (stop.detail.includes('continua sozinha') ? 'A sala volta sozinha na hora marcada, ou aperte Tentar de novo.' : 'Aperte Tentar de novo: o cérebro volta a escrever o plano.') : nextOf(room, shaping, t.mode === 'quick', !!t.preview && !t.preview.ok),
     retry: !!stop,
+    ro: v.stage === 'done' ? 'done' : v.stage === 'parked' ? 'parked' : '', running: v.running,
   }
 }
 
@@ -111,6 +114,7 @@ export interface MesaView {
   stat: string[] // the diff stat of the slice, as git printed it
   cardId: string // the slice this desk works on, '' without one
   canStop: boolean; canNote: boolean
+  out: { command: string; output: string } | null // the dev's desk: what the failed check printed ("Ver o que falhou" opens the Mesa here)
 }
 
 const LOG: Record<string, string> = { inbox: 'recebeu a fatia', ready: 'fatia liberada', doing: 'começou a fatia', needs: 'espera você', review: 'terminou, pronta pra ler', done: 'fatia aceita', failed: 'o check falhou', blocked: 'parou' }
@@ -128,7 +132,8 @@ export function statFiles(stat: string): MesaView['files'] {
   return out
 }
 
-export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'>, id: string, agent: string): MesaView | null {
+/** step: the slice the owner opened the desk on ("Ver o que falhou"); the stuck dev's desk tells that slice's story. */
+export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'>, id: string, agent: string, step = ''): MesaView | null {
   const r = buildRoom(s, id)
   const t = s.tasks.find((x) => x.id === id)
   const v = s.views[id]
@@ -136,14 +141,18 @@ export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   if (!r || !t || !v || !seat) return null
   const cards = v.steps.map((st) => s.cards.find((c) => c.id === st.id)) // same index as the pips: a missing card stays a hole
   const doing = cards.findIndex((c) => c?.status === 'doing') // a 'needs' slice also has a run pip: the one that works wins
-  const cur = doing >= 0 ? doing : r.pips.indexOf('run')
+  const worker = agent === 'builder' || agent === 'scout' // the plantão desk does the builder's job: same Mesa, same stop button
+  const isBad = (n: { kind: string }): boolean => n.kind === 'failure' || n.kind === 'timeout'
+  const badNeed = worker ? v.needs.find((n) => isBad(n) && n.cardId === step) ?? v.needs.find(isBad) : undefined // the slice the owner clicked, else the first one stuck
+  const badAt = badNeed ? cards.findIndex((c) => c?.id === badNeed.cardId) : -1
+  const cur = badAt >= 0 ? badAt : doing >= 0 ? doing : r.pips.indexOf('run')
   const card = (cur >= 0 ? cards[cur] : undefined) ?? [...cards].reverse().find((c) => c?.diff)
   const shaping = v.stage === 'shaping'
   const stopped = v.needs.some((n) => n.kind === 'stopped')
   const working = seat.state === 'working'
   const lens = !!seat.lens
-  const worker = agent === 'builder' || agent === 'scout' // the plantão desk does the builder's job: same Mesa, same stop button
-  const now = lens ? (working ? 'Olhando a tela da fatia' : seat.state === 'done' ? 'Olhou a fatia e mandou o que viu' : `Esperando a tela da fatia ${cur >= 0 ? cur + 1 : 1}`)
+  const why = badNeed?.kind === 'timeout' ? 'passou do tempo limite' : card?.status === 'failed' && card.check?.ok !== false ? 'a fatia falhou' : 'o check falhou'
+  const now = badAt >= 0 ? `Travado na fatia ${badAt + 1}: ${why}` : lens ? (working ? 'Olhando a tela da fatia' : seat.state === 'done' ? 'Olhou a fatia e mandou o que viu' : `Esperando a tela da fatia ${cur >= 0 ? cur + 1 : 1}`)
     : agent === 'brain' ? (stopped ? 'Parou antes de escrever o plano' : shaping ? 'Lê o código e monta o plano da sala' : IDLE.brain)
     : worker ? (working ? nowOf(t, v) : seat.state === 'waiting' ? 'Espera a sua licença' : seat.state === 'done' ? seat.line[0].toUpperCase() + seat.line.slice(1) : shaping ? 'Espera o plano' : IDLE.builder)
     : working ? 'Lendo a diff da fatia' : seat.state === 'done' ? `Leu a diff: ${seat.line}` : IDLE.reviewer
@@ -157,13 +166,15 @@ export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const files = lens ? (card?.shots ? [{ path: `foto da fatia ${Math.max(cur, 0) + 1}`, add: 0, del: 0, note: 'vista' }] : []) : card && agent !== 'brain' ? statFiles(card.diff).map((f) => ({ ...f, note: working ? 'editando' : 'editado' })) : agent === 'brain' ? [{ path: 'plano da sala', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'fatia') : 'ainda não' }, { path: 'pronto quando', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'linha') : 'ainda não' }] : []
   const log = worker && card ? card.history.filter((e) => LOG[e.status] && (!e.from || (agent === 'builder' && e.from === 'builder'))).map((e) => ({ at: e.at, text: LOG[e.status] })) : r.mural.filter((m) => m.from === agent).reverse().map((m) => ({ at: m.at, text: m.text }))
   const stuck = v.needs.some((n) => n.kind === 'permission')
+  const bad = badAt >= 0 ? cards[badAt] : worker ? cards.find((c) => c && (c.check?.ok === false || c.status === 'failed')) : undefined
   return {
     id, title: r.title, branch: r.branch, agent, name: seat.name, state: seat.state, line: seat.line,
     say: last && last.from === agent ? last.text : working || seat.state === 'waiting' ? oneLine(now).replace(/[.!?]?$/, '.') : lens ? 'Espero a tela da fatia ficar de pé.' : SAY[agent as Who],
-    req: r.lines[cur] ?? r.lines[0] ?? null, now, chips, next: lens ? `Quando a fatia ${cur >= 0 ? cur + 1 : 1} ficar de pé, a lente olha a tela e manda o achado pro cérebro. Ela só olha: não muda nada.` : agent === 'builder' && stuck ? 'O builder espera a sua licença pra rodar um comando. Abra a sala dele pra ver qual.' : agentNext(agent as Who, r, shaping), to: lens ? 'o cérebro' : TO[agent as Who], last, files, log,
+    req: r.lines[cur] ?? r.lines[0] ?? null, now, chips, next: lens ? `Quando a fatia ${cur >= 0 ? cur + 1 : 1} ficar de pé, a lente olha a tela e manda o achado pro cérebro. Ela só olha: não muda nada.` : badAt >= 0 ? `Volte à Sala: o cartão de baixo tem Tentar de novo. Nada foi mesclado e seus arquivos estão intactos.` : agent === 'builder' && stuck ? 'O builder espera a sua licença pra rodar um comando. Abra a sala dele pra ver qual.' : agentNext(agent as Who, r, shaping), to: lens ? 'o cérebro' : TO[agent as Who], last, files, log,
     stat: card && agent !== 'brain' && !lens ? card.diff.split(/\r?\n/).filter(Boolean) : [],
     cardId: worker && v.running ? card?.id ?? '' : '',
     canStop: (worker && v.running && !!card) || (agent === 'brain' && shaping && working && !!t.sessionId),
+    out: bad ? { command: bad.check?.command ?? '', output: bad.check?.ok === false ? bad.check.output : bad.reason } : null,
     canNote: agent === 'brain' && shaping && !!t.sessionId, // the Mesa turns it off while the thread of the brain runs: the manager refuses a note then
   }
 }

@@ -80,14 +80,16 @@ export class RepoGit {
   async hasCommits(): Promise<boolean> { return (await this.isRepo()) && (await git(this.dir, ['rev-parse', '--verify', '-q', 'HEAD'])).code === 0 }
 
   // The project gets a git repository and a first commit when it has none. Never inside another repository (nested) and never over an existing commit (made false).
+  // here: the owner said so on the card "Esta pasta está dentro de outro repositório": the folder gets a repository of its own.
   // files: how many files the commit holds; left: what stayed out (ignored).
-  ensureCommit(): Promise<{ made: boolean; nested: boolean; files: number; left: string[] }> {
+  ensureCommit(here = false): Promise<{ made: boolean; nested: boolean; files: number; left: string[] }> {
     return this.lock(async () => {
       const out = { made: false, nested: false, files: 0, left: [] as string[] }
       const top = await git(this.dir, ['rev-parse', '--show-toplevel'])
-      if (top.code === 0 && !same(top.out.trim(), this.dir)) return { ...out, nested: true }
-      if ((await git(this.dir, ['rev-parse', '--verify', '-q', 'HEAD'])).code === 0) return out // already has history, even when toplevel could not be read
-      if (top.code !== 0) await must(this.dir, ['init'])
+      const nested = top.code === 0 && !same(top.out.trim(), this.dir)
+      if (nested && !here) return { ...out, nested: true }
+      if (!nested && (await git(this.dir, ['rev-parse', '--verify', '-q', 'HEAD'])).code === 0) return out // already has history, even when toplevel could not be read
+      if (nested || top.code !== 0) await must(this.dir, ['init'])
       const ignore = join(this.dir, '.gitignore')
       if (!existsSync(ignore)) writeFileSync(ignore, MIN_IGNORE.join('\n') + '\n')
       const sk = await this.skip(this.dir)

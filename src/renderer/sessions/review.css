@@ -1,7 +1,7 @@
 /* The Review: before and after, three cards, "Pronto quando", the reviewer line, the footer with Aceitar. Normal app surface (the photos are the scene).
    Reuses the crumb of the Sala (room.css) and the buttons of the Andar (andar.css). Apricot only for "you": the one primary button. */
-.rv{--bd-ok:#12a77a;--bd-run:#7a63f0;--bd-todo:#8f8ab5;gap:10px;flex:1 1 auto} /* the marks of tk() */
-:root[data-theme=light] .rv{--bd-ok:#0a6f52;--bd-run:#5a3fd0;--bd-todo:#5f5982}
+.rv{--bd-ok:#12a77a;--bd-run:#7a63f0;--bd-bad:#e5645a;--bd-todo:#8f8ab5;gap:10px;flex:1 1 auto} /* the marks of tk() */
+:root[data-theme=light] .rv{--bd-bad:#b3261e;--bd-ok:#0a6f52;--bd-run:#5a3fd0;--bd-todo:#5f5982}
 .rv-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,470px);gap:22px;min-height:0;padding-top:4px}
 .rv-l{display:flex;flex-direction:column;gap:12px;min-width:0}
 .rv-photos{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -52,3 +52,11 @@
 .rv .an-btn.dg{color:var(--err);border-color:var(--err)}
 .rv .an-btn.dg:hover{background:color-mix(in srgb,var(--err) 12%,transparent)}
 @media (max-width:1100px){.rv-grid{grid-template-columns:1fr}.rv-bar{flex-wrap:wrap}}
+.rv-np,.rv-fnd{margin-top:10px;padding:10px 14px;font-size:14px;line-height:1.4;background:var(--s1);border:1px solid var(--line-2);border-radius:12px}
+.rv-np{display:flex;flex-direction:column;gap:2px;border-left:4px solid var(--you)}
+.rv-fnd h2{font-size:14px;font-weight:700;margin-bottom:4px}
+.rv-fnd .fd{display:flex;align-items:center;gap:10px;padding:4px 0}
+.rv-fnd .fd>span:nth-child(2){flex:1;min-width:0}
+.rv-fnd .sev{flex:none;padding:1px 8px;border-radius:999px;border:1px solid var(--line-ctl);font-size:13px;font-weight:700}
+.rv-fnd code{font:13px var(--font-mono);color:var(--text-2)}
+.rv-fnd .an-btn{min-height:30px;padding:1px 10px;font-size:13px}

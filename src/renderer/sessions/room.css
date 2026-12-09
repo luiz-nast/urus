@@ -1,6 +1,6 @@
 /* The Sala: one room that works, seen from the door. Reuses the pixel tokens and the desk of the Andar (andar.css).
    Pixel only inside the scene (wall, TV, mural, desks); the crumb, the slices and the two lines are the normal app surface. Apricot only for "you". */
-.rm{--board:#f4efe6;--board-ink:#2a2443;--cork:#8d6a48;--cork-2:#a07b55;--frame-2:#7d6d52;--paper:#f4efe6;--bd-ok:#0a6f52;--bd-run:#5a3fd0;--bd-todo:#5f5982;--rm-tv:#0d0f24;gap:10px}
+.rm{--board:#f4efe6;--board-ink:#2a2443;--cork:#8d6a48;--cork-2:#a07b55;--frame-2:#7d6d52;--paper:#f4efe6;--bd-ok:#0a6f52;--bd-run:#5a3fd0;--bd-bad:#b3261e;--bd-todo:#5f5982;--rm-tv:#0d0f24;gap:10px}
 :root[data-theme=light] .rm{--cork:#c9a074;--cork-2:#d8b389;--frame-2:#b8a98c;--rm-tv:#fbf8f2}
 :root[data-theme=light] .rm-tv{color:#2a2443;background-image:repeating-linear-gradient(0deg,transparent 0 3px,color-mix(in srgb,#2a2443 5%,transparent) 3px 4px)}
 .rm-crumb{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-height:42px;font-size:15px;color:var(--text)}
@@ -76,3 +76,43 @@
 .rm-guide{display:flex;flex-wrap:wrap;gap:6px 18px;padding:9px 14px;font-size:15px;line-height:1.35;color:var(--text);background:var(--an-note);border:3px solid var(--an-edge)}
 .rm-guide .rm-retry{min-height:28px;padding:1px 14px;margin:-3px 0}
 @media (prefers-reduced-motion:reduce){.rm-desk{transition:none}}
+/* the problem card: it takes the place of the two lines, one problem at a time, never over the desks */
+.rm-pbox{display:block;scroll-margin-bottom:16px}
+.rm-prob{scroll-margin-bottom:16px;display:flex;flex-direction:column;gap:6px;padding:10px 14px 12px;font-size:15px;line-height:1.35;color:var(--text);background:var(--an-note);border:3px solid var(--an-edge);outline:3px solid var(--you);outline-offset:1px}
+.rm-prob>header{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.rm-prob .pw .ava{width:28px;height:28px;border-radius:8px}
+.rm-prob h3{font-size:16px;font-weight:700}
+.rm-pk{padding:1px 10px;border:1px solid var(--line-2);border-radius:999px;font-size:13px;font-weight:600;color:var(--text-2)}
+.rm-prob .rm-more{margin-left:auto;min-height:30px;padding:1px 12px}
+.rm-pl{margin:0}
+.rm-pnote:empty{display:none}
+.rm-pnote .sx-restart{margin:0;font-size:14px}
+.rm-prob .an-btn{min-height:34px;padding:3px 14px;font-size:14px}
+.rm-prob .an-btn.sm{min-height:28px;padding:1px 10px;font-size:13px}
+.rm-prob .an-btn.ghost{background:transparent;color:var(--text-2)}
+.rm-prob .an-btn:disabled{opacity:.55;cursor:not-allowed}
+.rm-prob .an-btn kbd{margin-left:8px}
+.rm-prob .an-btn[data-armed]{outline:3px solid var(--focus);outline-offset:2px}
+.rm-prob .cf-acts{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
+.rm-prob .cf-hint{margin:0;font-size:14px;color:var(--text-2)}
+.rm-prob .cf-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:2px}
+.rm-prob .cf-files .an-btn{font-family:var(--font-mono);font-weight:500}
+.rm-prob .cf-fnd{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.rm-prob .cf-fnd li{display:flex;align-items:center;gap:10px;font-size:14px}
+.rm-prob .cf-fnd code{font:13px var(--font-mono);color:var(--text-2)}
+.rm-prob .cf-form{margin-top:4px;padding:10px 12px;gap:8px}
+.rm-prob .cf-form textarea{min-height:64px;resize:vertical}
+.rm-prob .cf-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rm-prob .cf-row .sx-field{flex:1 1 320px}
+.rm-prob .cf-learn{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:14px}
+.rm-prob .cf-learn .sx-field{flex:1 1 260px}
+.rm-cmd{margin:0}
+.rm-cmd code{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 10px;font:13px var(--font-mono);background:var(--s2);border:1px solid var(--line-2);border-radius:6px}
+.rm-menuw{position:relative}
+.rm-crumb .rm-resume,.rm-crumb [data-do=resume]{margin-left:0}
+.rm-menuw .an-btn{min-height:32px;padding:2px 12px;display:inline-flex;align-items:center;gap:6px}
+.rm-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:flex;flex-direction:column;min-width:200px;padding:4px;background:var(--s1);border:1px solid var(--line-ctl);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.rm-menu button{min-height:34px;padding:4px 12px;border:0;border-radius:7px;background:none;color:var(--text);font:600 14px var(--font-ui);text-align:left;cursor:pointer}
+.rm-menu button:hover,.rm-menu button:focus-visible{background:var(--s3)}
+.rm-menu button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.rm-menu .warn{color:var(--err)}

@@ -33,6 +33,7 @@ export function mesaHTML(m: MesaView, extra: string[] = []): string {
     <section class="ms-card"><h3>O que está fazendo agora</h3><p class="now">${esc(m.now)}</p><div class="chips">${chips}</div></section>
     <section class="ms-card eag"><h3>E agora?</h3><p>${esc(m.next)}</p></section>
     ${m.files.length ? `<section class="ms-card"><h3>Arquivos</h3><div class="files">${m.files.map((f) => `<div><span class="pa">${esc(f.path)}</span>${f.add ? `<span class="pl">+${f.add}</span>` : ''}${f.del ? `<span class="mi2">−${f.del}</span>` : ''}<em>${esc(f.note)}</em></div>`).join('')}</div></section>` : ''}
+    ${m.out ? `<details open class="ms-diff ms-out"><summary>O que falhou${m.out.command ? `<span class="chip">${esc(m.out.command)}</span>` : ''}</summary><div><pre>${esc(m.out.output.length > 1800 ? m.out.output.slice(-1800) : m.out.output || 'Sem saída.')}</pre></div></details>` : ''}
     <section class="ms-card"><h3>Registro</h3><div class="log" role="log" aria-label="Registro de ${esc(m.name)}">${lines.map((l) => `${l}<br>`).join('')}<i>agora</i> <span class="cur" aria-hidden="true"></span></div></section>
     ${m.stat.length ? `<details open class="ms-diff"><summary>Ver o que mudou<span class="chip">${m.files.length} ${m.files.length === 1 ? 'arquivo' : 'arquivos'}</span></summary><div>${m.stat.map((l) => `<span class="dl">${esc(l)}</span>`).join('')}</div></details>` : ''}
     <div class="ms-say2"><input class="ms-in" data-keep data-fk="ms-note" aria-label="Recado" placeholder="${m.canNote ? `Mandar um recado pro ${esc(m.name)}` : m.agent === 'brain' ? `O ${esc(m.name)} lê recados quando termina a vez dele` : m.state === 'waiting' || m.agent === 'builder' || m.agent === 'reviewer' ? `O ${esc(m.name)} ainda não lê recados durante a fatia` : `A ${esc(m.name)} só olha: não lê recados`}" maxlength="500"${dis}><button type="button" class="an-btn pr" data-do="note"${dis}>Mandar recado</button>${m.canStop ? '<button type="button" class="an-btn" data-do="stop" data-fk="ms-stop">Parar</button>' : ''}</div>
@@ -42,7 +43,7 @@ export function mesaHTML(m: MesaView, extra: string[] = []): string {
 
 export function mountMesa(ctx: Ctx, id: string, agent: string): ScreenHandle {
   const el = ctx.el
-  const view = (): MesaView | null => { const s = ctx.store.snap; const m = s ? buildMesa(s, id, agent) : null; if (m && ctx.store.threads.get(sid())?.state.running) m.canNote = false; return m }
+  const view = (): MesaView | null => { const s = ctx.store.snap; const m = s ? buildMesa(s, id, agent, ctx.store.sel.step) : null; if (m && ctx.store.threads.get(sid())?.state.running) m.canNote = false; return m }
   const sid = (): string => ctx.store.task(id)?.sessionId ?? ''
   const threadLines = (): string[] => {
     if (agent !== 'brain') return []

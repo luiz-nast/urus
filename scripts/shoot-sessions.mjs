@@ -185,6 +185,22 @@ function seedAtlas(projectsRoot) {
   // T-19 Export receipts: the reviewer left one grave finding open: the need 'finding' (Resolver)
   const c19 = card(19, 'Export to PDF', 'review', { diff: ' src/export/pdf.ts | 18 ++++++++\n 1 file changed, 18 insertions(+)\n', findings: [{ file: 'src/export/pdf.ts', line: 12, summary: 'The file name comes from the receipt unsanitized.', severity: 'high' }] })
   add(task(19, 'Export receipts to PDF', { wt: true, created: at(20), updated: at(6) }), [c19])
+  // P2a, the problem card of the Sala: T-20 hit the time limit, T-21 failed for lack of a first commit (an old message), T-22 has two problems at once
+  add(task(20, 'Fix the date timezone in invoices', { wt: true, created: at(80), updated: at(12) }), [
+    card(20, 'Read the timezone from the account', 'done', { check: chk(T, true), cost: 0.12 }),
+    card(20, 'Format invoice dates in that timezone', 'failed', { check: chk(T, null), cost: 0.61, reason: 'Tempo limite: 20 min sem verde.', updated: at(12) }),
+    card(20, 'Show the timezone in the PDF footer', 'ready', {}),
+  ])
+  demo.worktrees.push('T-20')
+  add(task(21, 'Export the monthly report', { created: at(35), updated: at(7) }), [
+    card(21, 'Write the report to a CSV file', 'failed', { check: chk(T, null), reason: 'This project has no git commit yet. Make a first commit and try again.', updated: at(7) }),
+    card(21, 'Add a Download button', 'ready', {}),
+  ])
+  add(task(22, 'Import contacts from a CSV', { wt: true, created: at(95), updated: at(9) }), [
+    card(22, 'Parse the CSV rows', 'failed', { check: chk(T, null), cost: 0.33, reason: 'Tempo limite: 20 min sem verde.', updated: at(9) }),
+    card(22, 'Skip rows with no e-mail', 'review', { check: chk(T, false, 'FAIL tests/import.test.ts\n  x skips a row with no e-mail\nTests: 1 failed, 6 passed'), cost: 0.27, files: ['src/contacts/import.ts'], updated: at(11), diff: ' src/contacts/import.ts | 22 ++++++++++\n 1 file changed, 22 insertions(+)', changed: 'Rows without an e-mail are skipped.', why: 'They broke the import.' }),
+  ])
+  demo.worktrees.push('T-22')
   // T-8 merged with a learned line, T-10 parked
   add(task(8, 'Add a health check route', { state: 'merged', created: at(DAY / MIN * 2), updated: at(300), accepted: at(300), learned: ['Run npm run typecheck before you say a step is done.'] }), [
     card(8, 'Add GET /health', 'done', { check: chk(T, true), cost: 0.18, files: ['src/routes/health.ts'] }),
@@ -193,7 +209,7 @@ function seedAtlas(projectsRoot) {
   tasks.sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)))
 
   const board = {
-    v: 2, next: cn + 1, nextTask: 20, nextSuggestion: 3, tasks, cards, molds: [],
+    v: 2, next: cn + 1, nextTask: 23, nextSuggestion: 3, tasks, cards, molds: [],
     suggestions: [
       { id: 'S-1', taskId: 'T-12', cardId: cards.find((c) => c.title.startsWith('Read sessions'))?.id ?? 'C-1', line: 'Connect the store before the first request is served.', at: at(7) },
       { id: 'S-2', taskId: 'T-11', cardId: cards.find((c) => c.title.startsWith('Retry with'))?.id ?? 'C-1', line: 'Run npm run typecheck before you say a step is done.', at: at(3) },
@@ -440,8 +456,9 @@ async function withStop(app, f) {
 }
 screen('sala-parada', async ({ app, theme }) => withStop(app, async (p) => {
   await go(p, { tab: 'tasks', task: 'T-18' }, 'room:T-18')
-  await waitFor(p, '.rm-retry')
-  check(await p.evaluate(() => { const g = document.querySelector('.rm-guide').getBoundingClientRect(); return g.bottom + 40 <= innerHeight && !!document.querySelector('.rm-retry kbd') }), 'sala-parada: the guide fits above the status bar and the retry button shows its t hint')
+  await waitFor(p, '.rm-prob[data-k=stopped] [data-do=replan]')
+  await settle(p, 300) // the room opens scrolled to the card
+  check(await p.evaluate(() => { const g = document.querySelector('.rm-prob').getBoundingClientRect(); return g.bottom + 20 <= innerHeight && !!document.querySelector('[data-do=replan] kbd') }), 'sala-parada: the card fits above the status bar and the retry button shows its t hint')
   await shot(p, 'sala-parada', theme, 'Sala: the brain hit the weekly limit; plaque Precisa de você, Agora says when it is back, Tentar de novo (apricot, t)')
 }))
 screen('andar-parada', async ({ app, theme }) => withStop(app, async (p) => {
@@ -549,16 +566,56 @@ screen('vitrine-filtro', async ({ app, theme }) => {
   await shot(p, 'vitrine-filtro', theme, 'Vitrine filtered by one area from the keyboard (3)')
   await press(p, '1'); await settle(p, 200)
 })
-const TASKS = [
-  ['task-review', 'T-12', 'Task view: review with a finding and a step without a check'],
-]
-for (const [name, id, shows] of TASKS) {
+// P2a: the problem card in the strip of the Sala, never over the desks. Each scene opens its room from the Andar, so none inherits the state of another.
+const cardScene = (name, id, kind, shows, then) => screen(name, async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: id }, `room:${id}`)
+  await waitFor(p, `.rm-prob[data-k="${kind}"]`)
+  if (then) await then(p)
+  check(await p.evaluate(() => { const c = document.querySelector('.rm-prob').getBoundingClientRect(); return [...document.querySelectorAll('.rm-desk')].every((d) => d.getBoundingClientRect().bottom <= c.top + 1) }), `${name}: the card sits under the desks, never over them`)
+  check(await p.evaluate(() => !!document.querySelector('.rm-prob .an-btn.pr') && /Agora:/.test(document.querySelector('.rm-prob').textContent) && /E agora\?/.test(document.querySelector('.rm-prob').textContent)), `${name}: one apricot button, Agora and E agora`)
+  await p.evaluate(() => document.querySelector('.rm-prob').scrollIntoView({ block: 'end' })); await settle(p, 200)
+  check(await p.evaluate(() => (() => { let n = document.querySelector('.rm-prob').parentElement; while (n && !/(auto|scroll)/.test(getComputedStyle(n).overflowY)) n = n.parentElement; const edge = n ? n.getBoundingClientRect().bottom : innerHeight; return document.querySelector('.rm-prob').getBoundingClientRect().bottom + 4 <= edge })()), `${name}: the card is inside the scroller frame`)
+  await shot(p, name, theme, shows)
+})
+cardScene('sala-check-falhou', 'T-11', 'check', 'Sala: a slice whose check failed after its tries; the card in the strip with Tentar de novo (apricot, t), Mandar recado, Ver o que falhou, Editar o check, Aceitar mesmo assim')
+cardScene('sala-tempo-limite', 'T-20', 'timeout', 'Sala: a slice that hit the 20 min limit; Tentar de novo (apricot, t), Editar o check, Descartar sala')
+cardScene('sala-sem-commit', 'T-21', 'nocommit', 'Sala: a slice that failed for lack of a first commit; Tentar de novo (apricot) makes the commit by itself')
+cardScene('sala-conflito', 'T-9', 'conflict', 'Sala: the merge stopped on a conflict; Resolver o conflito (apricot, o), concluir a mesclagem (m, two presses), cancelar (x)')
+cardScene('sala-achado', 'T-19', 'finding', 'Sala: a grave finding of the reading; Mandar recado (apricot, r), Ver na Review, Dispensar')
+cardScene('sala-permissao', 'T-16', 'permission', 'Sala: the dev asks to run a command; y armed the button, Enter answers, Esc cancels', async (p) => { await press(p, 'y'); await settle(p, 200) })
+cardScene('sala-dois-pedidos', 'T-22', 'check', 'Sala: two problems at once; the card shows the most urgent and +1 outro with p')
+cardScene('sala-check-recado', 'T-11', 'check', 'Sala: Mandar recado opened (r): the note starts from what failed, the CLAUDE.md line', async (p) => { await press(p, 'r'); await waitFor(p, '[data-fk=cf-note]'); await settle(p, 300) })
+// "Ver o que falhou" (s) opens the Mesa of the dev on the output of the check
+screen('mesa-falhou', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-11' }, 'room:T-11')
+  await waitFor(p, '.rm-prob[data-k=check]'); await blur(p)
+  await press(p, 's'); await waitFor(p, '.ms-out'); await settle(p, 300)
+  check(/^mesa:T-11:/.test(await screenKey(p)) && /FAIL tests/.test(await p.evaluate(() => document.querySelector('.ms-out pre').textContent)), 's from the body should open the Mesa of the dev on the failed output')
+  await shot(p, 'mesa-falhou', theme, 'Mesa: the dev of a slice whose check failed, open on what the check printed')
+})
+// the rooms that are over or shelved are only read
+for (const [name, id, shows] of [['sala-feita', 'T-8', 'Sala: a merged room, only read'], ['sala-estacionada', 'T-10', 'Sala: a parked room, only read, with Retomar (apricot)']]) {
   screen(name, async ({ app, theme }) => {
     const p = await atlas(app)
-    await go(p, { tab: 'tasks', task: id }, `task:${id}`)
+    await go(p, { tab: 'tasks', task: null }, 'tasks')
+    await go(p, { tab: 'tasks', task: id }, `room:${id}`)
+    await waitFor(p, '.rm-desk')
+    check(await p.evaluate(() => !document.querySelector('.rm-prob')), `${name}: no problem card in a room that is over or shelved`)
     await shot(p, name, theme, shows)
   })
 }
+// the Review with no proof: T-12 has a lighter finding open and a slice with no check
+screen('review-sem-prova', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-12' }, 'review:T-12')
+  await waitFor(p, '.rv-np'); await settle(p, 300)
+  await shot(p, 'review-sem-prova', theme, 'Review: a slice with no check says "Sem prova: o teste é você"; the open lighter finding has Não é problema')
+})
 // V7: the room that waits for the owner, in the look of the Entrada: the brain's question with the recommended answer marked, and the plan with its proofs
 screen('responder', async ({ app, theme }) => {
   const p = await recipe(app)
@@ -576,24 +633,6 @@ screen('aprovar', async ({ app, theme }) => {
   check(await p.evaluate(() => { const a = document.querySelector('.pd .en-acts').getBoundingClientRect(); const li = [...document.querySelectorAll('.pd-plan li')]; return li.length === 3 && li.filter((x) => x.classList.contains('fresh')).length === 1 && /check-cursor/.test(li[1].textContent) && /Aprovar e abrir a sala/.test(document.querySelector('[data-do=approve]').textContent) && a.bottom <= innerHeight }), 'aprovar: 3 slices, exactly the new check marked with its whole command, Aprovar e abrir a sala inside the frame')
   await shot(p, 'aprovar', theme, 'Pedido, the plan: O plano em 3 fatias with the proof of each, a new check marked with its whole command, Aprovar e abrir a sala (apricot, a)')
 })
-screen('task-sendback', async ({ app, theme }) => {
-  const p = await atlas(app)
-  await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
-  await press(p, 'b'); await settle(p, 400)
-  await shot(p, 'task-sendback', theme, 'Task view: the send back panel with the finding ticked and the CLAUDE.md line')
-  await press(p, 'Escape'); await settle(p, 200)
-})
-for (const [name, id, shows] of [
-  ['task-failed', 'T-11', 'Task view: a step whose check failed on every try'],
-  ['task-conflict', 'T-9', 'Task view: the merge stopped on a conflict'],
-  ['task-merged', 'T-8', 'Task view: merged, Learned filled'],
-]) {
-  screen(name, async ({ app, theme }) => {
-    const p = await atlas(app)
-    await go(p, { tab: 'tasks', task: id }, `task:${id}`)
-    await shot(p, name, theme, shows)
-  })
-}
 for (const [name, tab, shows] of [
   ['studio', 'studio', 'Studio: the cast, autonomy, reviewer policy, parallel tasks'],
   ['memory', 'memory', 'Memory: CLAUDE.md with learned lines, suggestions, detected checks, loop numbers'],
@@ -695,19 +734,34 @@ screen('keys', async ({ app, theme }) => {
   check(await p.evaluate(() => !document.querySelector('[data-fk=pd-note]')), 'Esc should close the note')
   await blur(p); await press(p, 'Escape'); await settle(p, 400)
   check((await screenKey(p)) === 'tasks', 'Esc on the plan should go back to the Andar')
-  await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
-  await press(p, 'a'); await settle(p, 250)
-  const ar = await active(p)
-  check(ar?.doo === 'accept', `a should arm Accept (focus the button), got ${JSON.stringify(ar)}`)
-  check((await screenKey(p)) === 'task:T-12', 'a alone must not merge or leave the task')
-  check(/Aperte de novo/.test(await p.evaluate(() => document.querySelector('[data-do=accept]')?.textContent ?? '')), 'an armed Accept says Press again')
-  await press(p, 'Escape'); await settle(p, 250)
-  check((await screenKey(p)) === 'task:T-12', 'first Esc only disarms')
-  await click(p, '[data-do=accept]'); await settle(p, 250) // one mouse click arms, it never merges
-  check((await screenKey(p)) === 'task:T-12' && /Aperte de novo/.test(await p.evaluate(() => document.querySelector('[data-do=accept]')?.textContent ?? '')), 'one click must only arm Accept')
-  await press(p, 'Escape'); await settle(p, 250)
-  await press(p, 'Escape'); await settle(p, 400)
-  check((await screenKey(p)) === 'tasks', 'second Esc goes back to the list')
+  // P2a, the problem card (from the page body). t is the retry of the card; a capture listener swallows the click so no worker starts
+  await go(p, { tab: 'tasks', task: 'T-20' }, 'room:T-20'); await waitFor(p, '.rm-prob[data-k=timeout]'); await blur(p)
+  await p.evaluate(() => { window.__retry = 0; window.__swallow = (e) => { if (e.target.closest('[data-act=retry]')) { window.__retry++; e.stopImmediatePropagation(); e.preventDefault() } }; document.addEventListener('click', window.__swallow, true) })
+  await press(p, 't'); await settle(p, 200)
+  await p.evaluate(() => document.removeEventListener('click', window.__swallow, true))
+  check((await p.evaluate(() => window.__retry)) === 1, 't from the body should press Tentar de novo of the card')
+  check((await screenKey(p)) === 'room:T-20', 't must stay in the Sala')
+  await go(p, { tab: 'tasks', task: 'T-22' }, 'room:T-22'); await waitFor(p, '.rm-prob .rm-more:not([hidden])'); await blur(p)
+  const title = () => p.evaluate(() => document.querySelector('.rm-prob h3').textContent)
+  const t1 = await title()
+  check(/\+1 outro/.test(await p.evaluate(() => document.querySelector('.rm-more').textContent)), 'a room with two problems says +1 outro')
+  await press(p, 'p'); await settle(p, 250)
+  const t2 = await title()
+  check(t2 !== t1, `p from the body should show the other problem (still "${t1}")`)
+  await press(p, 'p'); await settle(p, 250)
+  check((await title()) === t1, 'p again should come back to the first problem')
+  // the permission: y only arms the button, Esc cancels, Enter answers (the demo ask is not live, so main says it is not waiting any more)
+  await go(p, { tab: 'tasks', task: 'T-16' }, 'room:T-16'); await waitFor(p, '.rm-prob[data-k=permission]'); await blur(p)
+  await p.evaluate(() => { document.querySelector('#sx-live').textContent = '' })
+  await press(p, 'y'); await settle(p, 200)
+  check((await p.evaluate(() => { const a = document.activeElement; return a?.dataset?.ans === 'allow' && a.dataset.armed === '1' })), 'y from the body should arm Deixar uma vez, not answer')
+  check(!/não está mais esperando/.test(await p.evaluate(() => document.querySelector('#sx-live').textContent)), 'y alone must not answer the permission')
+  await press(p, 'Escape'); await settle(p, 200)
+  check(await p.evaluate(() => !document.querySelector('[data-armed]')) && (await screenKey(p)) === 'room:T-16', 'Esc should cancel the armed button and stay in the Sala')
+  await blur(p); await press(p, 'y'); await settle(p, 150); await press(p, 'Enter'); await settle(p, 500)
+  check(/não está mais esperando/.test(await p.evaluate(() => document.querySelector('#sx-live').textContent)), 'Enter on the armed button should answer')
+  await blur(p); await press(p, 'Escape'); await settle(p, 400)
+  check((await screenKey(p)) === 'tasks', 'Esc in the Sala should go back to the Andar')
   const q = await recipe(app) // the Review: a accepts (a toast with Desfazer, the merge waits), Desfazer cancels, r opens the line, Esc closes it, then Esc leaves
   await go(q, { tab: 'tasks', task: null }, 'tasks')
   await go(q, { tab: 'tasks', task: 'T-19' }, 'review:T-19')

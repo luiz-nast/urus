@@ -66,3 +66,4 @@
 .ms .an-btn:disabled{opacity:.5;cursor:not-allowed}
 .ms-hint{margin:-4px 0 0;font-size:13px;color:var(--text-2)}
 @media (max-width:1100px){.ms-grid{grid-template-columns:1fr}.ms-stage{min-height:600px}}
+.ms-out pre{margin:6px 0 0;padding:8px 10px;max-height:220px;overflow:auto;font:13px/1.4 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--s2);border:1px solid var(--line-2);border-radius:8px}

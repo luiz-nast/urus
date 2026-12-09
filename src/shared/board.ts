@@ -554,7 +554,7 @@ export type BoardAct =
   | { a: 'redo'; task: string; note: string } // the note becomes a new slice of the same room
   | { a: 'abortMerge'; task: string }
   | { a: 'discardTask'; task: string; keep?: boolean } // keep: the branch stays 7 days
-  | { a: 'initGit' }
+  | { a: 'initGit'; here?: boolean } // here: make a repository of its own inside another one (the owner said so)
   | { a: 'parallel'; n: number }
   | { a: 'settings'; reviewer?: ReviewPolicy; autonomy?: Autonomy; parallel?: number }
   | { a: 'suggestAccept'; id: string }

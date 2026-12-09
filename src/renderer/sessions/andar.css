@@ -55,6 +55,7 @@
 .an-pg i[data-s=ok]{background:var(--mint);color:#0a1f18}
 .an-pg i[data-s=run]{background:var(--peri);color:#fff}
 .an-pg i[data-s=todo]{background:transparent}
+.an-pg i[data-s=bad]{background:var(--err);color:#fff}
 .an-now{margin:0;padding:6px 10px;font-size:13.5px;line-height:1.35;background:var(--an-note);border:2px solid var(--an-edge)}
 .an-bang{position:absolute;right:-14px;top:-16px;z-index:5;width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--you);color:var(--on-you);border:3px solid var(--an-edge);font-weight:800;font-size:18px;animation:an-bob 1s steps(2,jump-none) infinite}
 @keyframes an-bob{50%{transform:translateY(-3px)}}
