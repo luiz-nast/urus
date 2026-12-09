@@ -1,0 +1,11 @@
+import { conn, click, shot, sleep, SLUG, txt } from './lib.mjs'
+let c = await conn()
+await c.home.setViewport({ width: 1440, height: 900 })
+await shot(c.home, '00-home')
+await click(c.home, `.hm-open[data-slug="${SLUG}"]`); await sleep(5000)
+c = await conn()
+await c.proj.setViewport({ width: 1440, height: 900 })
+await sleep(1000)
+await shot(c.proj, '01-project-open')
+console.log((await c.proj.evaluate(() => document.querySelector('.sx')?.innerText ?? document.body.innerText)).slice(0, 1500))
+c.b.disconnect(); process.exit(0)
