@@ -50,6 +50,7 @@ import type { ProjectRow, Target } from './mcp/tools'
 import type { McpSettingsDto, McpStatusDto } from '../shared/api'
 
 const FONT_KEYS: Record<string, 'in' | 'out' | 'reset'> = { '+': 'in', '=': 'in', '-': 'out', _: 'out', '0': 'reset' }
+const OFFSCREEN = process.env.URUS_OFFSCREEN === '1' // screenshot and live test runs: the owner keeps using the computer
 const rawCwd = process.env.INIT_CWD ?? process.cwd()
 const paths = pathsFromArgv(process.argv, app.isPackaged, rawCwd)
 const cwd = launchCwd(app.isPackaged, paths.length > 0, rawCwd, app.getPath('home'))
@@ -74,10 +75,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
   app.quit()
 } else {
   const states = new Map<number, WinState>()
+  if (OFFSCREEN) Notification.prototype.show = () => {} // test runs make no desktop toasts
   const registry = new WindowRegistry<BrowserWindow>()
   const projects = new ProjectStore(projectsRoot)
   const stateOf = (e: IpcMainEvent | IpcMainInvokeEvent) => states.get(e.sender.id)
   const focusWin = (w: BrowserWindow) => {
+    if (OFFSCREEN) return // a test run never takes the owner's focus
     if (w.isMinimized()) w.restore()
     w.focus()
   }
@@ -868,11 +871,13 @@ if (!app.requestSingleInstanceLock({ paths })) {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true
-      }
+      },
+      ...(OFFSCREEN ? { x: -20000, y: -20000, show: false, skipTaskbar: true } : {}),
     })
     const wc = win.webContents
     const id = wc.id // webContents.id is gone once the window is destroyed
     const s: WinState = {
+    if (OFFSCREEN) win.showInactive() // painted like a normal window, but off screen and never activated
       win, project, workspace, closeAllowed: false, title, answerTimer: null, search: null,
       term: new Terminal((ch, ...a) => { if (!win.isDestroyed()) wc.send(ch, ...a) }),
     }

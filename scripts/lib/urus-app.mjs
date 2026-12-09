@@ -26,11 +26,11 @@ export async function launch({ port = 9333, label = 'now', build = true } = {}) 
   seedProjects(projectsRoot)
   seedHome(homeDir, duckFile)
 
-  const env = { ...process.env, URUS_PROJECTS_ROOT: projectsRoot, INIT_CWD: homeDir }
+  const env = { ...process.env, URUS_PROJECTS_ROOT: projectsRoot, INIT_CWD: homeDir, URUS_OFFSCREEN: process.env.URUS_OFFSCREEN ?? '1' } // off screen unless URUS_OFFSCREEN=0
   delete env.ELECTRON_RENDERER_URL // must load the built files
   delete env.ELECTRON_RUN_AS_NODE
   const exe = join(repo, 'node_modules', 'electron', 'dist', 'electron.exe')
-  const proc = spawn(exe, ['.', `--remote-debugging-port=${port}`, '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion', `--user-data-dir=${join(root, 'ud')}`, join(homeDir, 'orders_report.ts')], { cwd: repo, env, stdio: 'ignore', windowsHide: false })
+  const proc = spawn(exe, ['.', `--remote-debugging-port=${port}`, '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion', `--user-data-dir=${join(root, 'ud')}`, join(homeDir, 'orders_report.ts')], { cwd: repo, env, stdio: 'ignore', windowsHide: true })
   const kill = () => { try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }) } catch { /* already gone */ } }
 
   let browser

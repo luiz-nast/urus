@@ -85,12 +85,12 @@ git(dir, 'init', '-q', '-b', 'main')
 git(dir, 'add', 'package.json', 'serve.js', 'src', 'public', 'test', 'CLAUDE.md', '.gitignore')
 git(dir, 'commit', '-q', '-m', 'Initial commit')
 
-const env = { ...process.env, URUS_PROJECTS_ROOT: projectsRoot, INIT_CWD: homeDir }
+const env = { ...process.env, URUS_PROJECTS_ROOT: projectsRoot, INIT_CWD: homeDir, URUS_OFFSCREEN: process.env.URUS_OFFSCREEN ?? '1' } // off screen unless URUS_OFFSCREEN=0
 if (process.env.LIVE4_CHEAP) Object.assign(env, { ANTHROPIC_MODEL: 'claude-haiku-5-5', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-haiku-5-5', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-haiku-5-5', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5' })
 delete env.ELECTRON_RENDERER_URL; delete env.ELECTRON_RUN_AS_NODE; delete env.URUS_DEMO
 const exe = join(repo, 'node_modules', 'electron', 'dist', 'electron.exe')
 const log = createWriteStream('scripts/live4/app.log')
-const proc = spawn(exe, ['.', `--remote-debugging-port=${PORT}`, '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion', `--user-data-dir=${join(root, 'ud')}`], { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false })
+const proc = spawn(exe, ['.', `--remote-debugging-port=${PORT}`, '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion', `--user-data-dir=${join(root, 'ud')}`], { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
 proc.stdout.pipe(log, { end: false }); proc.stderr.pipe(log, { end: false })
 const kill = () => { try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }) } catch { /* gone */ } }
 let browser
