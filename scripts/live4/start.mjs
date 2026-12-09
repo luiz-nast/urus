@@ -20,8 +20,6 @@ mkdirSync(join(root, 'ud'), { recursive: true })
 mkdirSync(homeDir, { recursive: true })
 const put = (rel, text) => { const f = join(dir, ...rel.split('/')); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, text) }
 
-// A tiny recipe box: pure logic in src/recipes.js (tested with node --test), a static page in public/ served by serve.js.
-put('package.json', JSON.stringify({ name: 'receitas', version: '1.0.0', private: true, type: 'commonjs', scripts: { test: 'node --test', start: 'node serve.js' } }, null, 2) + '\n')
 put('serve.js', `// static server for public/ and src/ on http://localhost:5177
 const http = require('node:http'); const { readFile } = require('node:fs'); const { join, extname } = require('node:path')
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' }
@@ -32,6 +30,25 @@ http.createServer((req, res) => {
   readFile(join(__dirname, rel), (err, body) => { if (err) { res.writeHead(404); return res.end('not found') } res.writeHead(200, { 'content-type': TYPES[extname(rel)] || 'application/octet-stream' }); res.end(body) })
 }).listen(5177, '127.0.0.1', () => console.log('http://localhost:5177'))
 `)
+if (SLUG === 'jogo-da-velha') {
+  // An empty web project: the rooms build a tic-tac-toe on it. One smoke test so npm test is green from the start.
+  put('package.json', JSON.stringify({ name: 'jogo-da-velha', version: '1.0.0', private: true, type: 'commonjs', scripts: { test: 'node --test', start: 'node serve.js' } }, null, 2) + '\n')
+  put('public/index.html', `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Jogo da velha</title><link rel="stylesheet" href="style.css"></head>
+<body><main><h1>Jogo da velha</h1><p>Em breve.</p></main></body></html>
+`)
+  put('public/style.css', `body { font-family: system-ui, sans-serif; margin: 0; background: #faf7f2; color: #2b2622 }
+main { max-width: 640px; margin: 40px auto; padding: 0 20px }
+`)
+  put('test/smoke.test.js', `const test = require('node:test')
+const assert = require('node:assert')
+const { existsSync } = require('node:fs')
+const { join } = require('node:path')
+test('the page exists', () => assert.ok(existsSync(join(__dirname, '..', 'public', 'index.html'))))
+`)
+} else {
+// A tiny recipe box: pure logic in src/recipes.js (tested with node --test), a static page in public/ served by serve.js.
+put('package.json', JSON.stringify({ name: 'receitas', version: '1.0.0', private: true, type: 'commonjs', scripts: { test: 'node --test', start: 'node serve.js' } }, null, 2) + '\n')
 put('src/recipes.js', `// recipes data and pure helpers; works in node (module.exports) and in the browser (window.Recipes)
 const RECIPES = [
   { name: 'Panqueca', minutes: 20, ingredients: ['farinha', 'leite', 'ovo'] },
@@ -69,7 +86,17 @@ test('four recipes', () => assert.strictEqual(RECIPES.length, 4))
 test('byTime puts the quickest first', () => assert.strictEqual(byTime(RECIPES)[0].name, 'Salada'))
 test('byTime does not change the list', () => { byTime(RECIPES); assert.strictEqual(RECIPES[0].name, 'Panqueca') })
 `)
-put('CLAUDE.md', `# Receitas
+}
+put('CLAUDE.md', SLUG === 'jogo-da-velha' ? `# Jogo da velha
+
+A web tic-tac-toe built by Urus rooms in the live acceptance run.
+
+## Rules
+- Plain CommonJS and plain browser JS, no dependencies, no build step.
+- Game logic lives in src/ (works in node and in the browser) and has tests in test/ (node --test). The page is public/.
+- Never start serve.js yourself: Urus starts it for the photos.
+- Keep answers short.
+` : `# Receitas
 
 A tiny recipe box used for the live acceptance run of Urus.
 
@@ -80,9 +107,9 @@ A tiny recipe box used for the live acceptance run of Urus.
 - Keep answers short.
 `)
 put('.gitignore', '.urus/\nnode_modules/\n')
-put('.urus/project.json', JSON.stringify({ name: 'Receitas', created: Date.now(), cardBudgetUsd: 3, budgetUsd: 40, autonomy: 'edits', parallelTasks: 2, preview: { command: 'node serve.js', url: 'http://localhost:5177' } }, null, 2) + '\n')
+put('.urus/project.json', JSON.stringify({ name: SLUG === 'jogo-da-velha' ? 'Jogo da velha' : 'Receitas', created: Date.now(), cardBudgetUsd: 3, budgetUsd: 40, autonomy: 'edits', parallelTasks: 2, preview: { command: 'node serve.js', url: 'http://localhost:5177' } }, null, 2) + '\n')
 git(dir, 'init', '-q', '-b', 'main')
-git(dir, 'add', 'package.json', 'serve.js', 'src', 'public', 'test', 'CLAUDE.md', '.gitignore')
+git(dir, 'add', '-A')
 git(dir, 'commit', '-q', '-m', 'Initial commit')
 
 const env = { ...process.env, URUS_PROJECTS_ROOT: projectsRoot, INIT_CWD: homeDir, URUS_OFFSCREEN: process.env.URUS_OFFSCREEN ?? '1' } // off screen unless URUS_OFFSCREEN=0
@@ -100,7 +127,7 @@ for (let i = 0; ; i++) {
     await sleep(250)
   }
 }
-writeFileSync(STATE, JSON.stringify({ root, projectsRoot, homeDir, pid: proc.pid, started: Date.now() }, null, 2))
+writeFileSync(STATE, JSON.stringify({ slug: SLUG, root, projectsRoot, homeDir, pid: proc.pid, started: Date.now() }, null, 2))
 browser.disconnect()
 console.log('ready', root)
 while (!existsSync('scripts/live4/STOP')) await sleep(500)

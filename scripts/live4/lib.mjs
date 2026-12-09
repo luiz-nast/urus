@@ -9,7 +9,8 @@ export const SHOTS = resolve('.shots/live4')
 export const STATE = resolve('scripts/live4/state.json') // written by start.mjs: { root, projectsRoot, proj, ... }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const state = () => JSON.parse(readFileSync(STATE, 'utf8'))
-export const SLUG = 'receitas'
+// LIVE4_SEED=velha seeds an empty tic-tac-toe project; scripts that only connect read the slug start.mjs wrote
+export const SLUG = process.env.LIVE4_SEED === 'velha' ? 'jogo-da-velha' : process.env.LIVE4_SEED ? 'receitas' : (existsSync(STATE) && JSON.parse(readFileSync(STATE, 'utf8')).slug) || 'receitas'
 mkdirSync(SHOTS, { recursive: true })
 
 const RESULTS = resolve('scripts/live4/results.jsonl')
