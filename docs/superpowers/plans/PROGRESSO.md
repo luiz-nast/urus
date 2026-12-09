@@ -40,3 +40,4 @@ B8 fixes after review: shootPage gives up when the preview URL already answers (
 8. Limite de 20 min, nova tentativa em processo novo e plantão barato Haiku para Sonnet (B13, B14).
 9. Segurança mantida: check escrito por agente espera o OK; ninguém dá push; tudo na branch refactor/urus-v2.
 10. Final: 554 testes, typecheck limpo, shoot sem erro; aberto: pt-BR restante do B15, recado cérebro→Luiz, Codex.
+| 2026-12-09 | V2: título curto da sala e toast | (este commit) | 562 passam, typecheck limpo | Não ampliei o shoot com um print do toast sobre a Sala. Só a Review foi conferida, mas o toast é global e fica no mesmo lugar em todas as telas. Salas antigas mantêm o título comprido; só as novas nascem curtas. Os fins de linha dos arquivos tocados batem (i/ = w/). |

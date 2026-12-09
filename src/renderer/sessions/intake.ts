@@ -5,6 +5,7 @@
 import './entrada.css'
 import type { TaskMode } from '../../shared/board'
 import { defaultCheck } from '../../shared/checks'
+import { shortTitle } from '../../shared/tasks'
 import { av, esc, trapTab } from '../kit'
 import type { Ctx, IntakeHandle, IntakeOpts } from './ctx'
 import { ic } from './parts'
@@ -15,12 +16,6 @@ const SIZES: { m: Size; name: string; line: string }[] = [
   { m: 'feature', name: 'Feature', line: 'Vira uma sala com branch própria. Até 3 perguntas, já respondidas.' },
   { m: 'quick', name: 'Rápido', line: 'Sem pergunta e sem plano. Uma fatia só, direto pro builder.' },
 ]
-
-/** The task title from what was typed: the first line, one space between words, at most 80 characters. */
-const titleOf = (text: string): string => {
-  const line = (text.split('\n').find((l) => l.trim()) ?? '').replace(/\s+/g, ' ').trim()
-  return line.length > 80 ? line.slice(0, 79).replace(/\s+\S*$/, '') + '…' : line
-}
 
 const SMALL = /\b(typos?|rename|spelling|wording|copy|labels?|comments?|colou?rs?|padding|margin|message|acento|t[ií]tulo|texto|cor)\b/i
 /** A hint, never a switch: a short ask about wording or looks suggests Rápido, a long brief looks like Feature. Length alone never nudges past the plan. */
@@ -146,7 +141,7 @@ export function mountIntake(el: HTMLElement, ctx: Ctx): IntakeHandle {
     busy = how; fail(''); paint()
     const mode: TaskMode = size === 'quick' ? 'quick' : how === 'ask' ? 'interview' : 'plan'
     const check = mode === 'quick' ? q<HTMLInputElement>('#in-proof').value.trim() : undefined
-    const r = await ctx.act({ a: 'task', mode, title: from && seedTitle ? seedTitle : titleOf(text), brief: text, check }, { quiet: true })
+    const r = await ctx.act({ a: 'task', mode, title: from && seedTitle ? seedTitle : shortTitle(text), brief: text, check }, { quiet: true })
     busy = ''
     if (!r.ok) { if (on) { fail(`${r.msg} Seu texto foi mantido.`); paint() } return }
     const id = SessionsStore.taskIdOf(r.msg)

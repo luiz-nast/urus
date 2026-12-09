@@ -4,7 +4,7 @@ import { ASK_CAP, cheapCard, type AskDto, type Board, type Card, type Status, ty
 import type { Item } from './chat'
 import type { Finding } from './review'
 import { appendLearned, LEARNED_HEADING } from './review'
-import { buildNeeds, checkFailed, polishing, resetDue, stepsOf, taskProgress, taskStage, type NeedItem, type NeedKind, type Stage } from './tasks'
+import { buildNeeds, checkFailed, polishing, resetDue, shortTitle, stepsOf, taskProgress, taskStage, type NeedItem, type NeedKind, type Stage } from './tasks'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
@@ -231,7 +231,7 @@ export function briefFromChat(items: Item[]): { title: string; brief: string; fi
     lastText ? `What Claude found:\n${cut(lastText.text.trim(), 1500)}` : '',
     files.length ? `Files looked at: ${files.slice(0, 8).join(', ')}` : '',
   ].filter(Boolean).join('\n\n')
-  return { title: cut(first, 80), brief, files: files.slice(0, 8), asked: users.length }
+  return { title: shortTitle(first), brief, files: files.slice(0, 8), asked: users.length }
 }
 
 // ---- send back ----
@@ -245,7 +245,7 @@ export function findingLines(findings: Finding[], picked: number[]): string {
 export const isBrainOpening = (text: string): boolean => /^Task T-\d+: /.test(text) && text.includes('card_create')
 export function brainOpening(t: Pick<Task, 'id' | 'title' | 'brief' | 'mode'>): string {
   const head = `Task ${t.id}: ${t.title}${t.brief && t.brief !== t.title ? `\n\n${t.brief}` : ''}`
-  const plan = 'Read the code (you may only read), then write the plan: one card_create per step (a thin vertical slice that runs end to end, small enough that one worker can finish it alone, with a check = the command that passes when it is done), then task_update with a plain-language summary and the risks. Create every step before you stop.'
+  const plan = 'Read the code (you may only read), then write the plan: one card_create per step (a thin vertical slice that runs end to end, small enough that one worker can finish it alone, with a check = the command that passes when it is done), then task_update with a title for the room (a short name of up to 5 words), a plain-language summary and the risks. Create every step before you stop.'
   return t.mode === 'interview'
     ? `${head}\n\nThe request is still fuzzy. Before you plan, ask me at most ${ASK_CAP} questions, one at a time, with task_ask (a short question, 2 to 4 short options, and recommended = the index of the answer you would pick). Only ask what you cannot find out by reading the code. Before the first question call task_update with summary = your draft plan in 3 to 5 short lines (the steps, each a vertical slice end to end, and how each is checked). Whatever stays open, put in task_update assumptions. Then ${plan[0].toLowerCase() + plan.slice(1)}`
     : `${head}\n\n${plan}`

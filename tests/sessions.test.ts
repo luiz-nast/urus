@@ -142,7 +142,7 @@ describe('Ask to task', () => {
   ]
   test('title from the first question, brief from the chat, files once', () => {
     const r = briefFromChat(items)
-    expect(r.title).toBe('Where do we keep sessions?')
+    expect(r.title).toBe('Where do we keep sessions')
     expect(r.files).toEqual(['src/auth/session.ts'])
     expect(r.brief).toContain('In memory, in a Map.')
     expect(r.asked).toBe(1)

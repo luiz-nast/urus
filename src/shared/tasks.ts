@@ -5,6 +5,19 @@ import { isGrave, type Suggestion } from './review'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
+export const TITLE_MAX = 60
+/** A room title from what was typed: up to the first strong punctuation (: . ! ? or " - "), or about 6 words, never cutting a word. The whole ask stays in the brief. */
+export function shortTitle(text: string): string {
+  let s = (text.split(/\r?\n/).find((l) => l.trim()) ?? '').replace(/\s+/g, ' ').trim()
+  const p = /[:.!?](?=\s|$)| - /.exec(s)
+  if (p && p.index > 0) s = s.slice(0, p.index).trim()
+  const words = s.split(' ')
+  let out = words.slice(0, 6).join(' ')
+  while (out.length > TITLE_MAX && out.includes(' ')) out = out.slice(0, out.lastIndexOf(' '))
+  if (out.length > TITLE_MAX) out = out.slice(0, TITLE_MAX - 1)
+  return out.length < s.length ? out.replace(/[,;]+$/, '') + '…' : out
+}
+
 export const STAGES = ['shaping', 'ready', 'running', 'needs', 'review', 'done', 'parked'] as const
 export type Stage = (typeof STAGES)[number]
 export const STAGE_LABEL: Record<Stage, string> = { shaping: 'Planejando', ready: 'Pronta', running: 'Rodando', needs: 'Precisa de você', review: 'Revisão', done: 'Feita', parked: 'Guardada' }
@@ -44,7 +57,7 @@ export function createTask(b: Board, i: { title: string; brief: string; mode: Ta
   const title = i.title.trim()
   const brief = i.brief.trim()
   if (!title && !brief) throw new BoardError('Diga o que você quer feito')
-  const t = addTask(b, { title: title || cut(brief, 80), brief, mode: i.mode, state: i.mode === 'quick' ? 'open' : 'shaping' }, at)
+  const t = addTask(b, { title: title || shortTitle(brief), brief, mode: i.mode, state: i.mode === 'quick' ? 'open' : 'shaping' }, at)
   if (i.mode === 'quick') {
     const c = addCard(b, { title: t.title, goal: brief || t.title, taskId: t.id, check: i.check }, 'human', at)
     approve(b, [c.id], at)
@@ -177,9 +190,10 @@ export function discardTask(b: Board, taskId: string): Task {
 }
 
 // the fields the brain may set on its own task
-export function setTaskFields(b: Board, taskId: string, f: { summary?: string; risks?: string[]; assumptions?: string[]; preview?: { command: string; url: string }; lenses?: string[] }, at = Date.now()): Task {
+export function setTaskFields(b: Board, taskId: string, f: { title?: string; summary?: string; risks?: string[]; assumptions?: string[]; preview?: { command: string; url: string }; lenses?: string[] }, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} está encerrada`)
+  if (f.title !== undefined && f.title.trim()) t.title = cut(f.title.trim(), TITLE_MAX)
   if (f.summary !== undefined) t.summary = cut(f.summary.trim(), 1000)
   if (f.risks !== undefined) t.risks = f.risks.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)
   if (f.assumptions !== undefined) t.assumptions = f.assumptions.map((r) => cut(r.trim(), 300)).filter(Boolean).slice(0, 8)

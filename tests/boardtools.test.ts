@@ -156,3 +156,15 @@ test('task_update takes at most 2 lenses, and only agents that exist', () => {
   expect(t.task_update({ lenses: ['design', 'luiz'] }).isError).toBeUndefined()
   expect(svc.board.tasks[0].lenses).toEqual(['design', 'luiz'])
 })
+
+test('task_update retitles the room, short and validated', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'urus-title-'))
+  const svc = new BoardService(dir)
+  const task = svc.mutate((b) => createTask(b, { title: 'x', brief: 'b', mode: 'plan' }))
+  const t = boardTools(svc, { moldExists: () => true, taskFor: () => task.id })
+  expect(t.task_update({ title: 'x'.repeat(61) }).isError).toBe(true)
+  expect(t.task_update({ title: '  ' }).isError).toBe(true)
+  expect(svc.board.tasks[0].title).toBe('x')
+  expect(t.task_update({ title: 'Busca por ingrediente' }).isError).toBeUndefined()
+  expect(svc.board.tasks[0].title).toBe('Busca por ingrediente')
+})

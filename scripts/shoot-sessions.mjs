@@ -605,7 +605,7 @@ screen('first-run', async ({ app, theme }) => {
 const check = (cond, msg) => { if (!cond) throw new Error(`keys: ${msg}`) }
 const active = (p) => p.evaluate(() => { const a = document.activeElement; return a ? { row: a.dataset?.row ?? '', cls: a.className, tag: a.tagName, doo: a.dataset?.do ?? '' } : null })
 const screenKey = (p) => p.evaluate(() => document.querySelector('.sx-screen')?.dataset.screen)
-screen('keys', async ({ app }) => {
+screen('keys', async ({ app, theme }) => {
   const p = await atlas(app)
   await tasksTab(p)
   await waitFor(p, '.an-room')
@@ -679,6 +679,9 @@ screen('keys', async ({ app }) => {
   await press(q, 'a'); await settle(q, 400)
   check(/Desfazer/.test(await q.evaluate(() => document.querySelector('.k-toast')?.textContent ?? '')), 'a on the Review should show a toast with Desfazer')
   check((await screenKey(q)) === 'review:T-19', 'a alone must not leave the room: the merge waits')
+  const tb = await q.evaluate(() => { const r = document.querySelector('.k-toast')?.getBoundingClientRect(); const f = document.querySelector('[data-do=accept]')?.getBoundingClientRect(); return r && f ? { bottom: r.bottom, footTop: f.top } : null })
+  check(tb && tb.bottom < tb.footTop - 200, 'the toast must stay in the tab row, far above the Review footer')
+  await shot(q, 'review-toast', theme, 'Review: the toast of Aceitar sits in the tab row, clear of the footer')
   await blur(q); await press(q, 'z'); await settle(q, 500) // Desfazer from the body, by key
   check(await q.evaluate(() => !document.querySelector('[data-do=accept]').disabled), 'z should undo the accept and bring Aceitar back')
   await blur(q); await press(q, 'r'); await settle(q, 200)
