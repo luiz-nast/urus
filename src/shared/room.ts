@@ -2,7 +2,7 @@
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/room.ts).
 import type { BoardSnap, Card } from './board'
 import { lensName, nowOf, NAME, oneLine, pipsOf, readyText, seatsOf, spoke, type AndarRoom, type Pip, type Seat, type Who } from './andar'
-import { labelOf } from './sessions'
+import { isNight, labelOf } from './sessions'
 import { money } from './format'
 
 export type Speaker = string // Who, 'you' or a lens (its mold name)
@@ -59,7 +59,8 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const v = s.views[id]
   if (!t || !v) return null
   const pips = pipsOf(v)
-  const seats = seatsOf(t, v, pips, s.reviewing.includes(id), spoke(s.cards, id))
+  const night = v.room === 'working' && isNight(s.cards, t)
+  const seats = seatsOf(t, v, pips, s.reviewing.includes(id), spoke(s.cards, id), night)
   const cur = pips.indexOf('run')
   const shaping = v.stage === 'shaping'
   const mine = v.steps.map((st) => s.cards.find((c) => c.id === st.id)).filter((c): c is Card => !!c)
@@ -73,7 +74,7 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
 
   const seated = new Set<string>(seats.map((x) => x.agent))
   const shot = mine.map((c, i) => ({ c, i })).reverse().find((x) => x.c.shots)
-  const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: labelOf(t, v.room), seats, pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready' }
+  const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: labelOf(t, v.room, night), seats, pips, ready: readyText(pips), now: nowOf(t, v), you: v.room === 'needs' || v.room === 'ready', queue: [] }
   return {
     id, title: t.title, branch: room.branch, label: room.label, room: v.room,
     sub: cur >= 0 ? `fatia ${cur + 1} de ${pips.length}` : shaping ? 'planejando' : '',
@@ -102,9 +103,9 @@ export interface MesaView {
 }
 
 const LOG: Record<string, string> = { inbox: 'recebeu a fatia', ready: 'fatia liberada', doing: 'começou a fatia', needs: 'espera você', review: 'terminou, pronta pra ler', done: 'fatia aceita', failed: 'o check falhou', blocked: 'parou' }
-const TO: Record<Who, string> = { brain: 'o builder', builder: 'o revisor', reviewer: 'o builder, se achar algo, ou você' }
-const IDLE: Record<Who, string> = { brain: 'Terminou o plano da sala', builder: 'Espera a vez', reviewer: 'Espera a fatia fechar' }
-const SAY: Record<Who, string> = { brain: 'Lendo o código em silêncio.', builder: 'Espero a minha vez.', reviewer: 'Espero a fatia fechar.' }
+const TO: Record<Who, string> = { brain: 'o builder', builder: 'o revisor', reviewer: 'o builder, se achar algo, ou você', scout: 'o Urus, que junta na main' }
+const IDLE: Record<Who, string> = { brain: 'Terminou o plano da sala', builder: 'Espera a vez', reviewer: 'Espera a fatia fechar', scout: 'Espera a vez' }
+const SAY: Record<Who, string> = { brain: 'Lendo o código em silêncio.', builder: 'Espero a minha vez.', reviewer: 'Espero a fatia fechar.', scout: 'Espero a minha vez.' }
 
 /** "src/a.ts | 12 ++++---" lines of a git diff stat as file rows; the summary line is dropped. */
 export function statFiles(stat: string): MesaView['files'] {
@@ -129,26 +130,28 @@ export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const shaping = v.stage === 'shaping'
   const working = seat.state === 'working'
   const lens = !!seat.lens
+  const worker = agent === 'builder' || agent === 'scout' // the plantão desk does the builder's job: same Mesa, same stop button
   const now = lens ? (working ? 'Olhando a tela da fatia' : seat.state === 'done' ? 'Olhou a fatia e mandou o que viu' : `Esperando a tela da fatia ${cur >= 0 ? cur + 1 : 1}`)
     : agent === 'brain' ? (shaping ? 'Lê o código e monta o plano da sala' : IDLE.brain)
-    : agent === 'builder' ? (working ? nowOf(t, v) : seat.state === 'waiting' ? 'Espera a sua licença' : seat.state === 'done' ? seat.line[0].toUpperCase() + seat.line.slice(1) : shaping ? 'Espera o plano' : IDLE.builder)
+    : worker ? (working ? nowOf(t, v) : seat.state === 'waiting' ? 'Espera a sua licença' : seat.state === 'done' ? seat.line[0].toUpperCase() + seat.line.slice(1) : shaping ? 'Espera o plano' : IDLE.builder)
     : working ? 'Lendo a diff da fatia' : seat.state === 'done' ? `Leu a diff: ${seat.line}` : IDLE.reviewer
-  const model = agent === 'builder' && card?.model ? card.model[0].toUpperCase() + card.model.slice(1) : ''
+  const climbed = !!card?.history.some((e) => e.from === 'scout' && /Sonnet/.test(e.note)) // the ladder said so in the history
+  const model = agent === 'scout' ? (card ? (climbed ? 'Sonnet' : 'Haiku') : '') : agent === 'builder' && card?.model ? card.model[0].toUpperCase() + card.model.slice(1) : ''
   const chips: MesaView['chips'] = lens ? [{ text: 'lente, só olha' }, { text: seat.line }]
     : agent === 'brain' ? [{ text: shaping ? 'planejando' : `planejou ${plural(r.lines.length, 'fatia')}` }]
     : agent === 'reviewer' ? [{ text: 'só lê o diff' }]
-    : [{ text: cur >= 0 ? `fatia ${cur + 1} de ${r.pips.length}` : seat.line }, ...(model ? [{ text: model }] : []), ...(working && v.running && card?.started ? [{ text: 'de trabalho', since: card.started }] : []), ...(card?.costUsd ? [{ text: money(card.costUsd) }] : [])]
+    : [{ text: agent === 'scout' ? 'Rápido' : cur >= 0 ? `fatia ${cur + 1} de ${r.pips.length}` : seat.line }, ...(model ? [{ text: model }] : []), ...(working && v.running && card?.started ? [{ text: 'de trabalho', since: card.started }] : []), ...(card?.costUsd ? [{ text: money(card.costUsd) }] : [])]
   const last = r.mural.find((m) => m.from === agent || m.to === agent) ?? null
   const files = lens ? (card?.shots ? [{ path: `foto da fatia ${Math.max(cur, 0) + 1}`, add: 0, del: 0, note: 'vista' }] : []) : card && agent !== 'brain' ? statFiles(card.diff).map((f) => ({ ...f, note: working ? 'editando' : 'editado' })) : agent === 'brain' ? [{ path: 'plano da sala', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'fatia') : 'ainda não' }, { path: 'pronto quando', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'linha') : 'ainda não' }] : []
-  const log = agent === 'builder' && card ? card.history.filter((e) => LOG[e.status] && (!e.from || e.from === 'builder')).map((e) => ({ at: e.at, text: LOG[e.status] })) : r.mural.filter((m) => m.from === agent).reverse().map((m) => ({ at: m.at, text: m.text }))
+  const log = worker && card ? card.history.filter((e) => LOG[e.status] && (!e.from || (agent === 'builder' && e.from === 'builder'))).map((e) => ({ at: e.at, text: LOG[e.status] })) : r.mural.filter((m) => m.from === agent).reverse().map((m) => ({ at: m.at, text: m.text }))
   const stuck = v.needs.some((n) => n.kind === 'permission')
   return {
     id, title: r.title, branch: r.branch, agent, name: seat.name, state: seat.state, line: seat.line,
     say: last && last.from === agent ? last.text : working || seat.state === 'waiting' ? oneLine(now).replace(/[.!?]?$/, '.') : lens ? 'Espero a tela da fatia ficar de pé.' : SAY[agent as Who],
     req: r.lines[cur] ?? r.lines[0] ?? null, now, chips, next: lens ? `Quando a fatia ${cur >= 0 ? cur + 1 : 1} ficar de pé, a lente olha a tela e manda o achado pro cérebro. Ela só olha: não muda nada.` : agent === 'builder' && stuck ? 'O builder espera a sua licença pra rodar um comando. Abra a sala dele pra ver qual.' : agentNext(agent as Who, r, shaping), to: lens ? 'o cérebro' : TO[agent as Who], last, files, log,
     stat: card && agent !== 'brain' && !lens ? card.diff.split(/\r?\n/).filter(Boolean) : [],
-    cardId: agent === 'builder' && v.running ? card?.id ?? '' : '',
-    canStop: (agent === 'builder' && v.running && !!card) || (agent === 'brain' && shaping && working && !!t.sessionId),
+    cardId: worker && v.running ? card?.id ?? '' : '',
+    canStop: (worker && v.running && !!card) || (agent === 'brain' && shaping && working && !!t.sessionId),
     canNote: agent === 'brain' && shaping && !!t.sessionId, // the Mesa turns it off while the thread of the brain runs: the manager refuses a note then
   }
 }
@@ -158,5 +161,6 @@ function agentNext(agent: Who, r: RoomView, shaping: boolean): string {
   const cur = r.pips.indexOf('run')
   if (agent === 'brain') return shaping ? 'Quando o cérebro terminar o plano, o builder começa a fatia 1. Você não precisa fazer nada.' : 'O plano já foi pro builder. O cérebro volta só se o builder tiver dúvida.'
   if (agent === 'builder') return shaping ? 'O builder espera o plano. Você não precisa fazer nada.' : cur >= 0 ? `Quando o check da fatia ${cur + 1} passar, o builder passa a fatia pro revisor. Você não precisa fazer nada.` : 'O builder segue sozinho. Você não precisa fazer nada.'
+  if (agent === 'scout') return 'Se o check passar, o Urus junta. Se falhar, o plantão sobe pro Sonnet sozinho.'
   return cur >= 0 ? `Quando o check da fatia ${cur + 1} passar, o revisor lê o diff e diz se achou algo.` : 'O revisor lê o diff quando a fatia fechar.'
 }

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { BoardService } from '../src/main/board/service'
-import { ProjectRunner, type RunnerDeps } from '../src/main/board/runner'
+import { ladder, ProjectRunner, type RunnerDeps } from '../src/main/board/runner'
 import { settingSourcesFor } from '../src/main/claude/trust'
 import { addCard, approve, sendBack, type Card } from '../src/shared/board'
 
@@ -270,4 +270,27 @@ test('a fresh start writes the brain recado, a resume does not, and the prompt c
   await h.idle()
   expect(says(0)).toHaveLength(1)
   expect(h.calls.find((c) => c.prompt.includes('C-2'))?.prompt).toMatch(/The plan of everything[\s\S]*"First"/)
+})
+
+test('plantão: a cheap card starts on Haiku, 2 failed checks climb to Sonnet, a Rápido card is cheap too', async () => {
+  const outs = [false, false, true]
+  const h = harness({ 'C-1': [result()] }, { runCheck: async () => ({ ok: outs.shift() ?? true, output: 'x', timedOut: false }) })
+  h.svc.mutate((b) => { const c = addCard(b, { title: 'small', goal: 'small', check: 'npm test', cheap: true }, 'orchestrator'); approve(b, [c.id]) })
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls.map((c) => c.options.model)).toEqual(['haiku', 'haiku', 'sonnet'])
+  expect(ladder({ cheap: false, model: '' }, { mode: 'quick' }, 0, false)).toBe('haiku')
+  expect(ladder({ cheap: false, model: '' }, { mode: 'plan' }, 5, true)).toBe('')
+  expect(ladder({ cheap: true, model: 'opus' }, undefined, 0, false)).toBe('opus')
+})
+
+test('plantão: a quota error on Haiku climbs to Sonnet at once and does not spend a fix round', async () => {
+  const nows: string[] = [] // the Agora line the card shows while each rung runs
+  const h = harness({ 'C-1': [async () => { nows.push(h.svc.board.cards[0].now) }, result({ is_error: true, result: 'Usage limit reached' })] })
+  h.svc.mutate((b) => { const c = addCard(b, { title: 'small', goal: 'small', cheap: true }, 'orchestrator'); approve(b, [c.id]) })
+  h.runner.kick()
+  await h.idle()
+  expect(h.calls.map((c) => c.options.model)).toEqual(['haiku', 'sonnet'])
+  expect(h.svc.board.cards[0].status).toBe('failed')
+  expect(nows).toEqual(['Plantão: começa no Haiku', 'Plantão: limite no Haiku, sobe para o Sonnet'])
 })

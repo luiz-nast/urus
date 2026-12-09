@@ -49,6 +49,7 @@ export interface Card {
   diff: string
   started: number // ms when the current run began, 0 when not running
   history: Entry[]
+  cheap: boolean // a small slice with its files listed and a check: it starts on Haiku and climbs to Sonnet (see ladder in the runner)
   shots: Shots | null // the photos of the room's screen (B8): file names under <worktree>/.urus/shots/; null until a slice that touches a screen is green
   created: number
   updated: number
@@ -143,7 +144,7 @@ function put(c: Card, to: Status, note: string, at: number): void {
   c.updated = at
 }
 
-export interface NewCard { title: string; goal: string; acceptance?: string[]; agent?: string; model?: string; dependsOn?: string[]; taskId?: string; check?: string }
+export interface NewCard { title: string; goal: string; acceptance?: string[]; agent?: string; model?: string; cheap?: boolean; dependsOn?: string[]; taskId?: string; check?: string }
 export function addCard(b: Board, i: NewCard, by: Card['createdBy'], at = now()): Card {
   const taskId = i.taskId ?? legacyTask(b, at).id
   if (!b.tasks.some((t) => t.id === taskId)) throw new BoardError(`There is no task ${taskId}`)
@@ -151,7 +152,7 @@ export function addCard(b: Board, i: NewCard, by: Card['createdBy'], at = now())
   const c: Card = {
     id: `C-${b.next++}`, title: i.title, goal: i.goal, acceptance: i.acceptance ?? [], status: 'inbox', agent: i.agent ?? '', model: i.model ?? '',
     dependsOn: i.dependsOn ?? [], files: [], evidence: [], costUsd: 0, createdBy: by, taskId, check: check ? { command: check, output: '', ok: null, at: 0 } : null, sendBacks: [], proposed: by === 'orchestrator', now: '', reason: '', summary: '', changed: '', why: '', findings: [],
-    notes: [], sendBack: '', diff: '', started: 0, history: [{ at, status: 'inbox', note: by === 'orchestrator' ? 'Proposed by the brain' : 'Created by you' }], shots: null, created: at, updated: at,
+    notes: [], sendBack: '', diff: '', started: 0, history: [{ at, status: 'inbox', note: by === 'orchestrator' ? 'Proposed by the brain' : 'Created by you' }], cheap: i.cheap === true, shots: null, created: at, updated: at,
   }
   b.cards.push(c)
   return c
@@ -218,6 +219,9 @@ export function retry(b: Board, id: string, at = now()): Card {
 
 // The card the runner starts next: a sent-back card first, then the first Ready one whose dependencies are Done.
 // `skip` holds task ids that must not start now (a step of theirs already runs, or they are parked).
+// A card runs the cheap way when the brain marked it (cheap) or its room is a Rápido; a card with a model of its own keeps it.
+export const cheapCard = (c: Pick<Card, 'cheap' | 'model'>, t?: Pick<Task, 'mode'>): boolean => !c.model && (c.cheap || t?.mode === 'quick')
+
 export function nextCard(cards: Card[], skip: ReadonlySet<string> = new Set()): Card | undefined {
   const done = new Set(cards.filter((c) => c.status === 'done').map((c) => c.id))
   const open = cards.filter((c) => !skip.has(c.taskId))
@@ -447,7 +451,7 @@ export function parseBoard(text: string): { ok: true; board: Board } | { ok: fal
       costUsd: num(raw.costUsd), createdBy: raw.createdBy === 'human' ? 'human' : 'orchestrator', taskId: isStr(raw.taskId) ? raw.taskId : '', check: checkOf(raw.check), sendBacks: strs(raw.sendBacks), proposed: raw.proposed === true,
       now: isStr(raw.now) ? raw.now : '', reason: isStr(raw.reason) ? raw.reason : '', summary: isStr(raw.summary) ? raw.summary : '', changed: isStr(raw.changed) ? raw.changed : '', why: isStr(raw.why) ? raw.why : '', findings: parseFindings(JSON.stringify(raw.findings ?? []), true) ?? [], notes: strs(raw.notes),
       sendBack: isStr(raw.sendBack) ? raw.sendBack : '', diff: isStr(raw.diff) ? raw.diff : '', started: num(raw.started),
-      history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '', ...(sayWho(h.from) && sayWho(h.to) ? { from: h.from, to: h.to } : {}) })) : [],
+      cheap: raw.cheap === true, history: Array.isArray(raw.history) ? (raw.history as Record<string, unknown>[]).filter((h) => h && STATUSES.includes(h.status as Status)).map((h) => ({ at: num(h.at), status: h.status as Status, note: isStr(h.note) ? h.note : '', ...(sayWho(h.from) && sayWho(h.to) ? { from: h.from, to: h.to } : {}) })) : [],
       shots: shotsOf(raw.shots), created: num(raw.created), updated: num(raw.updated),
     })
   }

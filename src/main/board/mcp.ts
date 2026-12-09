@@ -25,6 +25,7 @@ export function buildBoardServer(sdk: Sdk, z: typeof Zod, t: BoardTools): McpSdk
         check: z.string().optional().describe('One command that passes when this step is done, for example npm test'),
         agent: z.string().optional().describe('Name of the mold (agent) that should do it'),
         model: z.enum(['opus', 'sonnet', 'haiku']).optional(),
+        cheap: z.boolean().optional().describe('true for a small slice that lists its files and has a check: it starts on the cheap model'),
         dependsOn: z.array(z.string()).optional().describe('Ids of cards that must be Done first'),
       }, run(t.card_create)),
       sdk.tool('task_update', 'Set the plain-language summary, the risks, the assumptions (open points you decided yourself) and the preview (command + local url for screen photos) of the plan for the task of this chat.', { summary: z.string().optional(), risks: z.array(z.string()).optional(), assumptions: z.array(z.string()).optional().describe('Open points you decided yourself, up to 8 lines'), preview: z.object({ command: z.string(), url: z.string() }).optional().describe('How to start the app for a photo of the screen: the command and the http://localhost page. The owner approves it first.'), lenses: z.array(z.string()).optional().describe('0 to 2 names of existing agents (design, UX, luiz) that look at each finished slice, read only') }, run(t.task_update)),

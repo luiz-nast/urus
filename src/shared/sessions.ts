@@ -1,6 +1,6 @@
 // The view model of the Sessions screens, derived from the board. Pure: main fills BoardSnap with it, the renderer only draws it.
 // No Node or DOM imports.
-import { ASK_CAP, type AskDto, type Board, type Card, type Status, type Task } from './board'
+import { ASK_CAP, cheapCard, type AskDto, type Board, type Card, type Status, type Task } from './board'
 import type { Item } from './chat'
 import type { Finding } from './review'
 import { appendLearned, LEARNED_HEADING } from './review'
@@ -79,8 +79,14 @@ export function needVerb(kind: NeedKind): Verb {
 }
 
 // While Lapidar goes round the room is working, even between two rounds when no slice runs
-export const labelOf = (t: Pick<Task, 'polish'>, room: Room): string => (room === 'working' && polishing(t) ? workLabel({ lap: { n: Math.max(1, t.polish!.round), of: t.polish!.max } }) : ROOM_LABEL[room])
+// A room whose open slices all run the cheap way is the plantão (night: true).
+export const labelOf = (t: Pick<Task, 'polish'>, room: Room, night = false): string => (room === 'working' && polishing(t) ? workLabel({ lap: { n: Math.max(1, t.polish!.round), of: t.polish!.max } }) : room === 'working' && night ? workLabel({ night }) : ROOM_LABEL[room])
 // The two labels of Working: a polish lap and the night shift are not states of their own.
+export const isNight = (cards: Pick<Card, 'taskId' | 'status' | 'cheap' | 'model'>[], t: Pick<Task, 'id' | 'mode' | 'lenses'>): boolean => {
+  if (t.lenses.length) return false // lenses are the reviewer path: the room is not the one-desk plantão
+  const open = cards.filter((c) => c.taskId === t.id && c.status !== 'done')
+  return open.length > 0 && open.every((c) => cheapCard(c, t))
+}
 export function workLabel(o: { lap?: { n: number; of: number }; night?: boolean }): string {
   return o.night ? 'Plantão, noite' : o.lap ? `Lapidar, volta ${o.lap.n} de ${o.lap.of}` : ROOM_LABEL.working
 }

@@ -2,11 +2,11 @@
    Apricot means "you": the ring and "!" of a room that waits for the owner, and the one filled button. Flat, never a gradient. */
 .an{--you:var(--apricot);--on-you:#14163a;--wait:var(--you);--on-accent:var(--on-you);
   --an-edge:#05060f;--an-edge2:#000;--an-wall:#2a2f5c;--an-wall-top:#3b4290;--an-wall-line:#232850;--an-fa:#1b1f40;--an-fb:#171a37;--an-ha:#12142b;--an-hb:#10122a;
-  --an-wood:#a96f4a;--an-wood1:#c58a5e;--an-wood2:#6b4330;--an-lap:#3a3f78;--an-dot:#ffdb8a;--an-sign:#d9b57a;--an-sign-ink:#2a2443;--an-sign-edge:#7c5a2c;--an-plate:#12143a;--an-note:color-mix(in srgb,var(--ink-1) 88%,transparent);
+  --an-wood:#a96f4a;--an-wood1:#c58a5e;--an-wood2:#6b4330;--an-lap:#3a3f78;--an-dot:#ffdb8a;--an-sign:#d9b57a;--an-sign-ink:#2a2443;--an-sign-edge:#7c5a2c;--an-plate:#12143a;--an-note:color-mix(in srgb,var(--ink-1) 88%,transparent);--an-paper:#f4ecd8;--an-paper-ink:#2a2443;--an-paper-edge:#cdbf9f;
   flex:1 0 auto;display:flex;flex-direction:column}
 :root[data-theme=light] .an{--you:#f2a05c;--on-you:#2a2443;
   --an-edge:#3a2f6e;--an-edge2:#2a2050;--an-wall:#ddd4f7;--an-wall-top:#f0eaff;--an-wall-line:#c6bbee;--an-fa:#f7f2ff;--an-fb:#eee7fd;--an-ha:#e6def8;--an-hb:#e0d7f5;
-  --an-wood:#d49a66;--an-wood1:#e7b583;--an-wood2:#a56a3f;--an-lap:#5a5fa8;--an-sign:#f0d9a8;--an-sign-edge:#b58a40;--an-plate:#fefcff;--an-note:color-mix(in srgb,#fff 86%,transparent)}
+  --an-wood:#d49a66;--an-wood1:#e7b583;--an-wood2:#a56a3f;--an-lap:#5a5fa8;--an-sign:#f0d9a8;--an-sign-edge:#b58a40;--an-plate:#fefcff;--an-note:color-mix(in srgb,#fff 86%,transparent);--an-paper:#fffaf0;--an-paper-ink:#2a2443;--an-paper-edge:#d9c9a4}
 
 .an-floor{flex:1 0 auto;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(330px,1fr);gap:14px;padding:14px;border:5px solid var(--an-edge);box-shadow:0 5px 0 var(--an-edge2);
   background:conic-gradient(var(--an-ha) 25%,var(--an-hb) 0 50%,var(--an-ha) 0 75%,var(--an-hb) 0) 0 0/32px 32px}
@@ -32,6 +32,12 @@
 .an-pill[data-k=lap]{background:#e4d9ff}
 .an-flr{flex:1;min-height:0;display:flex;flex-direction:column;padding:6px 10px 10px}
 .an-seats{flex:1;min-height:0;display:flex;justify-content:center;align-items:center;gap:8px}
+.an-queue{display:flex;flex-direction:column;gap:3px;align-self:center;min-width:0;margin-left:6px;font-size:13px}
+.an-queue b{font-weight:600;color:var(--an-night-ink,#fff)}
+.an-slip{background:var(--an-paper);color:var(--an-paper-ink);border:2px solid var(--an-paper-edge);box-shadow:0 2px 0 var(--an-edge2);padding:1px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transform:rotate(-1.2deg)}
+.an-seat[data-a=scout] .an-nm{max-width:150px}
+.an-slip:nth-of-type(2){transform:rotate(1deg)}
+:root[data-theme=light] .an-queue b{color:var(--text)}
 .an-seat{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .an-dk{position:relative;width:108px;height:96px}
 .an-dk .ava{position:absolute;left:50%;bottom:22px;margin-left:-32px;z-index:1}

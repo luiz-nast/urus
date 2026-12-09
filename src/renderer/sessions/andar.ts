@@ -14,13 +14,15 @@ function seat(s: Seat): string {
   return `<div class="an-seat" data-a="${s.agent}" data-s="${s.state}"><div class="an-dk">${av(s.agent, s.state, 64, { label: false })}<span class="top"></span><span class="lap"></span><span class="leg l"></span><span class="leg r"></span></div><div class="an-nm"><b>${esc(s.name)}</b><span>${esc(s.line)}</span></div></div>`
 }
 
+const queue = (q: string[]): string => (q.length ? `<div class="an-queue"><b>Na fila da noite</b>${q.slice(0, 3).map((x) => `<span class="an-slip">${esc(x)}</span>`).join('')}${q.length > 3 ? `<span>e mais ${q.length - 3}</span>` : ''}</div>` : '')
+
 function room(r: AndarRoom): string {
   const pips = r.pips.map((p) => `<i data-s="${p}" role="img" title="${PIP[p][1]}" aria-label="${PIP[p][1]}">${PIP[p][0]}</i>`).join('')
   const label = `${r.title}, ${r.label}${r.you ? ', precisa de você' : ''}. Agora: ${r.now}`
   return `<div class="an-room" role="button" tabindex="-1" data-task="${esc(r.id)}"${r.you ? ' data-you' : ''} aria-label="${esc(label)}">
     ${r.you ? '<span class="an-bang" aria-hidden="true">!</span>' : ''}
     <div class="an-wall"><div class="an-plq">${DOOR}<b title="${esc(r.title)}">${esc(r.title)}</b><code>${esc(r.branch)}</code><span class="an-pill" data-k="${r.room}">${esc(r.label)}</span></div></div>
-    <div class="an-flr"><div class="an-seats">${r.seats.map(seat).join('')}</div>
+    <div class="an-flr"><div class="an-seats">${r.seats.map(seat).join('')}${queue(r.queue)}</div>
       <div class="an-foot"><div class="an-prg"><span class="an-pg">${pips}</span><span>Pronto quando: ${esc(r.ready)}</span></div><p class="an-now"><b>Agora:</b> ${esc(r.now)}</p></div></div></div>`
 }
 

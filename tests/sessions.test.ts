@@ -280,10 +280,40 @@ describe('o Andar', () => {
     expect(a.needs).toMatchObject([{ taskId: t.id, verb: 'Aprovar', agent: 'brain' }])
     expect(a.next).toBe(`Aprove ${t.title}.`)
   })
-  test('a quick task has no brain seat: builder and reviewer only', () => {
+  test('a quick task has no brain seat: the plantão scout is its only desk', () => {
     const b = emptyBoard()
     createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
-    expect(buildAndar(snapOf(b)).rooms[0].seats.map((s) => s.agent)).toEqual(['builder', 'reviewer'])
+    expect(buildAndar(snapOf(b)).rooms[0].seats.map((s) => s.agent)).toEqual(['scout']) // a Rápido room is the plantão: one desk
+  })
+  test('the plantão room has one scout desk and lists the cheap slices that wait', () => {
+    const b = emptyBoard()
+    const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    const q2 = createTask(b, { title: 'R', brief: 'r', mode: 'quick' })
+    b.cards.length = 0 // createTask proposes its own card
+    addCard(b, { title: 'Acento', goal: 'g', taskId: q.id, cheap: true }, 'orchestrator')
+    addCard(b, { title: 'Ordenar tags', goal: 'g', taskId: q2.id, cheap: true }, 'orchestrator')
+    addCard(b, { title: 'Sem licença', goal: 'g', taskId: q2.id, cheap: true }, 'orchestrator') // inbox: not approved, never queued
+    for (const c of b.cards.slice(0, 2)) c.status = 'ready'
+    b.cards[0].status = 'doing' // the slice at the desk is not in the queue
+    const rooms = buildAndar(snapOf(b)).rooms
+    const r = rooms.find((x) => x.id === q.id)!
+    expect(r.label).toBe('Plantão, noite')
+    expect(r.seats.map((s) => s.agent)).toEqual(['scout'])
+    expect(r.queue).toEqual(['Ordenar tags']) // other rooms only, approved only
+    expect(rooms.find((x) => x.id === q2.id)!.queue).toEqual([])
+  })
+  test('the Mesa of the scout desk keeps the stop button and shows the model of the ladder', () => {
+    const b = emptyBoard()
+    const q = createTask(b, { title: 'Q', brief: 'q', mode: 'quick' })
+    const c = addCard(b, { title: 'Acento', goal: 'g', taskId: q.id, cheap: true }, 'orchestrator')
+    c.status = 'doing'
+    const s = snapOf(b)
+    s.views[q.id].running = true
+    const m = buildMesa(s, q.id, 'scout')
+    expect(m).toMatchObject({ canStop: true, cardId: c.id })
+    expect(m?.chips.map((x) => x.text)).toEqual(expect.arrayContaining(['Rápido', 'Haiku']))
+    c.history.push({ at: 1, status: 'doing', note: 'Plantão: sobe para o Sonnet', from: 'scout', to: 'all' })
+    expect(buildMesa(s, q.id, 'scout')?.chips.map((x) => x.text)).toContain('Sonnet')
   })
   test('the lenses of a room sit at their own desks, at most 4 desks in all', () => {
     const b = emptyBoard()

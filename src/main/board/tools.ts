@@ -48,15 +48,17 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       if (agent !== '' && !validMoldName(agent)) return bad('agent must be the name of a mold (lowercase letters, digits, hyphens)')
       const model = i.model === undefined ? '' : i.model
       if (model !== '' && !MODELS.includes(model as never)) return bad(`model is one of ${MODELS.join(', ')}`)
+      if (i.cheap !== undefined && typeof i.cheap !== 'boolean') return bad('cheap is true or false')
       const dep = i.dependsOn === undefined ? [] : i.dependsOn
       if (!Array.isArray(dep) || dep.length > 10 || dep.some((d) => typeof d !== 'string' || !svc.board.cards.some((c) => c.id === d))) return bad('dependsOn lists ids of existing cards')
       const check = i.check === undefined ? '' : text(i.check, 1, 300)
       if (check === null) return bad('check is one command, up to 300 characters, that passes when the step is done')
+      if (i.cheap === true && !check) return bad('cheap needs a check: the ladder climbs only when the check fails')
       const taskId = o.taskFor?.()
       const task = taskId ? svc.board.tasks.find((t) => t.id === taskId) : undefined
       if (taskId && (!task || task.state === 'merged' || task.state === 'parked')) return bad(`${taskId} is closed. Cards cannot be added to it.`)
       if (svc.board.cards.length >= MAX_CARDS) return bad(`The board holds at most ${MAX_CARDS} cards`)
-      const c = svc.mutate((b) => addCard(b, { title, goal, acceptance: (acceptance as string[]).map((a) => a.trim()), agent: agent as string, model: model as string, dependsOn: dep as string[], taskId, check }, 'orchestrator'))
+      const c = svc.mutate((b) => addCard(b, { title, goal, acceptance: (acceptance as string[]).map((a) => a.trim()), agent: agent as string, model: model as string, cheap: i.cheap === true, dependsOn: dep as string[], taskId, check }, 'orchestrator'))
       return ok(`Created ${c.id} in the Inbox as part of a plan. The owner approves the plan before anything runs.`)
     }),
 
@@ -155,7 +157,7 @@ export type BoardTools = ReturnType<typeof boardTools>
 
 export const BRAIN_PROMPT = [
   'You work inside Urus, which keeps a kanban board for this project. Plan with the urus_board tools:',
-  '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, check = the one command that passes when the step is done, optionally agent = a mold name and model). Give every step a check when the project has one. task_update sets the plain-language summary, the risks and the assumptions (open points you decided yourself) of the plan, and the preview ({command, url}: how to start the app and the local page that shows the screen; the owner approves the command before Urus runs it). Make every step a thin vertical slice that runs end to end, not a layer. Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
+  '- board_list shows the cards. card_create adds one card to the Inbox as part of a plan (title, goal, acceptance checks, check = the one command that passes when the step is done, optionally agent = a mold name and model; cheap = true for a small slice with its files named in the goal and a check, which a cheap model tries first). Give every step a check when the project has one. task_update sets the plain-language summary, the risks and the assumptions (open points you decided yourself) of the plan, and the preview ({command, url}: how to start the app and the local page that shows the screen; the owner approves the command before Urus runs it). Make every step a thin vertical slice that runs end to end, not a layer. Make small cards that one worker can finish alone, and create all cards of a plan before you stop.',
   '- task_update lenses (0 to 2 existing agent names, for example a design or UX agent for a task with a screen, or luiz) look at every finished slice read only and send you up to 3 findings as notes. They never write code. Pick none when the task has no screen and no taste in it.',
   '- The owner approves the plan, then Urus runs one worker per card. You do not start or move cards. card_update adds a note or evidence; card_request_review needs evidence (command and output).',
   '- When the owner wants an interview, task_ask asks one multiple-choice question (2 to 4 short options) with recommended = the answer you would pick; ask at most 3 unless the owner asks for more, put open points in task_update assumptions, then stop after the question and wait for the answer.',

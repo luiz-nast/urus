@@ -63,9 +63,9 @@ const go = async (page, detail, key) => {
   await blur(page)
 }
 
-async function shot(page, name, theme, shows) {
+async function shot(page, name, theme, shows, height = VIEWPORT.height) { // height: a taller print when the floor has a third row
   await settle(page, 200)
-  await page.setViewport(VIEWPORT)
+  await page.setViewport({ ...VIEWPORT, height })
   const file = `${name}-${theme}.png`
   await page.screenshot({ path: join(out, file) })
   const errs = [...new Set(errors.get(page) ?? [])]
@@ -262,7 +262,7 @@ function seedRecipe(projectsRoot) {
     return {
       id, title, goal: title, acceptance: [], status, agent: 'builder', model: '', dependsOn: [], files: [], evidence: [], costUsd: o.cost ?? 0.1, createdBy: 'orchestrator', taskId: `T-${taskN}`,
       check: o.check === undefined ? chk(status === 'done' || status === 'review' ? true : null) : o.check, sendBacks: [], proposed: o.proposed ?? false, now: o.now ?? '', reason: '', summary: '', changed: '', why: '', findings: [], notes: [],
-      sendBack: '', diff: o.diff ?? '', started: 0, history: o.history ?? [{ at: at(60), status: 'inbox', note: 'Proposed by the brain' }], created: at(60), updated: at(10),
+      sendBack: '', diff: o.diff ?? '', started: 0, history: o.history ?? [{ at: at(60), status: 'inbox', note: 'Proposed by the brain' }], cheap: o.cheap === true, created: at(60), updated: at(10),
     }
   }
   const tasks = []
@@ -317,7 +317,8 @@ function seedRecipe(projectsRoot) {
   // T-23 Corrigir acento no título: a quick task running its check; the brain wrote a command to start the app: the Sala asks the owner
   const c23 = [card(23, 'Corrigir o acento no título', 'ready')]
   add(task(23, 'Corrigir acento no título', { mode: 'quick', wt: true, updated: at(1) }), c23)
-  tasks[tasks.length - 1].preview = { command: 'npm run dev', url: 'http://localhost:5173/', ok: false }
+  add(task(24, 'Faxina da noite', { mode: 'quick', updated: at(5) }), ['Traduzir mensagens de erro', 'Ordenar tags', 'Remover console.log'].map((t) => card(24, t, 'ready', { cheap: true }))) // other Rápido requests: they are "Na fila da noite" of T-23
+  tasks.find((x) => x.id === 'T-23').preview = { command: 'npm run dev', url: 'http://localhost:5173/', ok: false }
   doing(c23[0], 'Running check: npm test')
   // closed today: they became doors
   add(task(14, 'Favoritar receita', { state: 'merged', accepted: at(30) }), [card(14, 'Botão de favoritar', 'done')])

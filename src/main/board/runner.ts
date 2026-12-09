@@ -4,11 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { HookCallback, Options, PermissionResult, PermissionUpdate, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { applyEvent, BoardError, messageEvents, moveCard, newTrack, nextCard, resultEvents, type BoardEvent, type Card, type Evidence, type Task } from '../../shared/board'
+import { applyEvent, BoardError, cheapCard, messageEvents, moveCard, newTrack, nextCard, resultEvents, type BoardEvent, type Card, type Evidence, type Task } from '../../shared/board'
 import { EXPLAIN_ASK, type Autonomy } from '../../shared/review'
 import { setWorktree, TIMEOUT } from '../../shared/tasks'
 import { taskBranch } from '../../shared/worktree'
 import { MODELS } from '../../shared/claude'
+import { isQuota } from '../../shared/chat'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
 import { judgeCount, type CheckRun } from './checkrun'
 import { hardDeny } from './guard'
@@ -43,6 +44,12 @@ export interface RunnerDeps {
 
 // a failed check starts a new worker process twice at most, then the step goes to Review marked "Check failed"
 export const MAX_FIX_ROUNDS = 2
+// The plantão ladder: a cheap card starts on Haiku, climbs to Sonnet after 2 failed checks or at once on a quota error. '' keeps the card's own model (or its mold's).
+export const LADDER_FAILS = 2
+export function ladder(c: Pick<Card, 'cheap' | 'model'>, t: Pick<Task, 'mode'> | undefined, fails: number, quota: boolean): string {
+  if (!cheapCard(c, t)) return c.model
+  return quota || fails >= LADDER_FAILS ? 'sonnet' : 'haiku'
+}
 // a slice with no green check for this long stops and goes to Needs you (Resolver)
 export const LIMIT_MS = 20 * 60_000
 export const NO_COMMIT = 'This project has no git commit yet, so a task cannot get its own branch. Let Urus make the first commit, then retry.'
@@ -213,6 +220,9 @@ ${prompt}` : prompt
     const now = this.d.now ?? Date.now
     const limit = this.d.limitMs ?? LIMIT_MS
     const began = now()
+    let fails = 0 // failed checks; a quota error climbs the ladder at once
+    let quota = false
+    let climbed = this.card(id)?.history.some((e) => e.from === 'scout' && /Sonnet/.test(e.note)) ?? false // a card that already climbed and came back starts on Sonnet
     let timer: ReturnType<typeof setTimeout> | undefined
     const left = () => limit + run.waitedMs - (now() - began) // time spent waiting for the owner does not count
     const arm = () => {
@@ -231,11 +241,22 @@ ${prompt}` : prompt
       const spent = this.card(id)?.costUsd ?? 0 // a resumed worker starts a new process, so its cost adds to what the card already spent
       if (round > 0 && o.cap - spent <= 0) return this.ev(id, { t: 'fail', reason: `The budget for this card ($${o.cap}) is used up.` })
       arm()
-      const verdict = await this.worker(id, run, { cwd: o.cwd, prompt, resume, sessionId, cap: o.cap, base: spent })
+      const c0 = this.card(id)!
+      const model = ladder(c0, this.task(c0.taskId), fails, quota || climbed)
+      if (model === 'sonnet' && !climbed && cheapCard(c0, this.task(c0.taskId))) { climbed = true; this.ev(id, { t: 'say', from: 'scout', to: 'all', text: 'Plantão: sobe para o Sonnet' }) } // the Mesa reads the model from the history
+      if (round === 0 && !quota && model === 'haiku' && cheapCard(c0, this.task(c0.taskId))) this.ev(id, { t: 'now', text: 'Plantão: começa no Haiku' })
+      const verdict = await this.worker(id, run, { cwd: o.cwd, prompt, resume, sessionId, cap: o.cap, base: spent, model })
       clearTimeout(timer)
       if (run.timedOut) return this.ev(id, { t: 'fail', reason: TIMEOUT })
       const bad = verdict.find((e) => e.t === 'fail')
       const review = verdict.find((e) => e.t === 'review')
+      if (bad && bad.t === 'fail' && !quota && model === 'haiku' && cheapCard(c0, this.task(c0.taskId)) && !run.stopped && isQuota(bad.reason)) {
+        // the cheap model hit a limit: the next rung takes the same card in a new process
+        if (o.cap - (this.card(id)?.costUsd ?? 0) <= 0) return this.ev(id, { t: 'fail', reason: `The budget for this card ($${o.cap}) is used up.` }) // round-- skips the guard above
+        quota = true; climbed = true; round--; if (round < 0 || resume) prompt = o.retryBase; resume = undefined; sessionId = randomUUID()
+        this.ev(id, { t: 'now', text: 'Plantão: limite no Haiku, sobe para o Sonnet' })
+        continue
+      }
       if (bad || !review || review.t !== 'review') return this.ev(id, bad ?? { t: 'fail', reason: 'The worker ended without a result.' })
       const check = this.card(id)?.check
       let failed: CheckRun | null = null
@@ -251,6 +272,7 @@ ${prompt}` : prompt
         proof.push({ command: check.command, output: tail(r.output, 800), ok: r.ok, at: Date.now() })
         if (!r.ok) failed = r
       }
+      if (failed) fails++
       if (failed && round < MAX_FIX_ROUNDS && left() > 0) {
         // a new process that knows only this run's own prompt (card, owner's note, reasons) and the error summary, not the old conversation
         prompt = `${o.retryBase.split(EXPLAIN_ASK).join('').trimEnd()}
@@ -273,7 +295,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
   }
 
   // One worker process. Returns what the run ended in (a review or a fail event); the cost is recorded here.
-  private async worker(id: string, run: Run, o: { cwd: string; prompt: string; resume?: string; sessionId: string; cap: number; base: number }): Promise<BoardEvent[]> {
+  private async worker(id: string, run: Run, o: { cwd: string; prompt: string; resume?: string; sessionId: string; cap: number; base: number; model: string }): Promise<BoardEvent[]> {
     const card = this.card(id)!
     const track = newTrack()
     const { cwd } = o
@@ -288,7 +310,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
       }
       return {}
     }
-    const model = MODELS.find((m) => m === card.model)
+    const model = MODELS.find((m) => m === o.model)
     const options: Options = {
       ...this.d.base(),
       cwd,

@@ -41,6 +41,8 @@ export const emptyChat = (): ChatState => ({ items: [], running: false, open: nu
 
 export const SIGN_IN_HINT = 'Sign in with `claude` in a terminal, or add an API key in Settings.'
 const AUTH_ERRORS = new Set(['authentication_failed', 'oauth_org_not_allowed', 'account_on_hold', 'verification_required', 'billing_error'])
+// the words of a plan or model limit in an error text: the plantão climbs a rung at once
+export const isQuota = (s: string): boolean => /rate.?limit|usage limit|hit your limit|limit reached|quota|\b429\b|credit balance/i.test(s)
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const one = (s: unknown) => String(s ?? '').split('\n')[0]
 
