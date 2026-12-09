@@ -105,3 +105,14 @@ Cada passo segue a mesma regra da Fase B:
 - **Rotas:** "Responder" e "Aprovar" do Andar, o "Me interroga" da Entrada e a abertura da sala enquanto ela espera o dono vão para essa tela. A tela antiga fica só para o que ainda não tem tela nova (conflito, por exemplo).
 - **Cenas novas do shoot** (dados de demo com pergunta e com plano), nos dois temas, comparadas com `entrada-dark.png`/`entrada-light.png`: `responder` e `aprovar`.
 - **Testes** da função pura que monta a vista (pergunta, opções, recomendada, plano com check novo).
+
+### V8: do Enter ao dev num projeto novo (v3)
+
+Para rodar quando o limite do Claude voltar. Projeto novo, sem nenhum commit, no Windows (`LIVE4_SEED=velha node scripts/live4/start.mjs`). No balcão, um pedido pequeno e claro ("faz o tabuleiro do jogo da velha com 9 casas clicáveis").
+
+- Medir do Enter até um dev aparecer trabalhando na sala. A meta é menos de 10 s.
+- Conferir a linha "Do Enter ao dev" que o Urus escreve no mural.
+- Conferir o recado do primeiro commit automático.
+- Anotar aqui se a meta de 10 s vale, e o tempo medido.
+
+Depois, um pedido vago ("quero um jogo da velha bonito, com placar") pela conversa: o chef pergunta em cartões, mostra o plano, "Pode fazer", e o jogo funciona no navegador (ganhar, empatar, recomeçar).

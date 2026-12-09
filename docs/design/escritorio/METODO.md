@@ -41,26 +41,26 @@ O desejo 11 (um time inteiro por tarefa) bate com o conflito 5 (personas no cód
 
 | Papel | Faz o quê | Escreve código? | Quando entra |
 |---|---|---|---|
-| **Cérebro** | Lê, pergunta, planeja e escolhe as lentes | Não | Sempre, no começo |
-| **Builder** | Implementa a fatia | Sim | Uma vez por fatia |
-| **Revisor** | Lê o diff em contexto limpo | Não | Sempre em Feature; no Rápido, só se o diff for grande |
+| **Chef** (Opus) | Conversa, pergunta, planeja e escolhe as lentes | Não | Nas salas de conversa; no "Faço já" não entra |
+| **Dev** | Implementa a fatia | Sim | Uma vez por fatia |
+| **Leitura** (outro modelo) | Lê o diff em contexto limpo | Não | Só quando a fatia é arriscada (mais de 5 arquivos ou 200 linhas), quando nenhum check rodou nela, ou quando o dono pede |
 | **Lente** (designer, UX, "Luiz", segurança, texto) | Olha a fatia pronta (foto, diff, app) por um ponto de vista e escreve até 3 achados | Não | Escolhida pelo cérebro: 0 a 2 por sala, conforme o tipo (sala com tela ganha designer/UX; no Lapidar, sempre "Luiz") |
 
 - Cada papel é um processo `claude` separado, lançado pelo Urus. As lentes são arquivos de papel em `.claude/agents/` (as "molds" que o Studio já mostra).
 - *Por que lente e não persona que codifica:* especialista só tem evidência a favor em **revisão e pesquisa** (Every, pesquisa multiagente da Anthropic). Em código acoplado, Dex diz que papéis por persona falham. Assim o Luiz ganha o time inteiro na sala sem pagar o custo de 15x de código escrito a várias mãos.
-- *Conflito 15 (revisor sempre ligado, e com qual modelo):* não tem lado medido. Decisão: em Feature o revisor fica **sempre ligado, com Sonnet**, e passa para **Opus quando o diff é grande** (a regra `risky` que já existe), para não queimar a cota Max.
+- *Conflito 15 (revisor sempre ligado, e com qual modelo):* decidido na v3 (`V3-PORTA-UNICA.md`, decisão 2). **O check é quem prova.** A leitura por outro modelo deixou de ser mesa fixa: entra só na fatia arriscada, na fatia sem check rodado, ou quando o dono pede. Usa Sonnet, e Opus quando o diff é grande. Uma fatia de check vermelho não ganha leitura paga; ela já é um "Precisa de você". A política fica em Chef > Mais ajustes: Desligada, Arriscadas ou sem check (padrão), Sempre.
 
 ## 4. Como se prova que está pronto
 
 Uma fatia fica pronta quando:
 1. o **check** passa, rodado pelo Urus e não pelo agente (já é assim);
 2. a **contagem de testes não cai** em relação ao `main` (trava contra trapaça; Beck viu "11 de 19" virar "11 de 11");
-3. o **revisor** não deixou achado grave aberto;
+3. se houve leitura por outro modelo (fatia arriscada ou sem check), ela não deixou achado grave aberto;
 4. se a fatia mexe em tela, tem **foto** depois (e antes, tirada do `main`).
 
 A foto é **prova para o Luiz, não portão**: não há comparação automática por pixel (conflito 11, lado B). A IA pode olhar a foto para se corrigir (Boris), não para aprovar.
 
-Se o check falha, o builder tenta de novo **em processo novo**, levando só o resumo do erro (conflito 17, lado B). Depois de 2 falhas, ou se passar do tempo limite, a sala vai para **"Precisa de você"**. *Conflito 18:* o tempo limite de ~10 min não tem fonte, porque o p90 do Armin é 14+ min. Começa em **20 min** e se ajusta com o que for medido.
+Se o check falha, o dev tenta de novo **em processo novo**, levando só o resumo do erro (conflito 17, lado B). Depois de 2 falhas, ou se passar do tempo limite, a sala vai para **"Precisa de você"**. *Conflito 18:* o tempo limite de ~10 min não tem fonte, porque o p90 do Armin é 14+ min. Começa em **20 min** e se ajusta com o que for medido.
 
 **Estados da sala (4):** Trabalhando, Precisa de você, Pronto pra ver, Feito. Hoje são 7 estágios, 6 colunas e 8 tipos de "precisa de você" (ver `briefs/telas.md`, seção 2). Os tipos de "precisa de você" viram 4 verbos: **Responder, Aprovar, Ver, Resolver**.
 
