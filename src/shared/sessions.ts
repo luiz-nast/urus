@@ -184,8 +184,8 @@ export function buildDesks(b: Pick<Board, 'tasks' | 'cards'>, needs: NeedItem[],
       : { key: `builder${n}`, agent: 'builder', name: nm, state: 'idle', taskId: '', line: '', since: 0, cost: 0, stickies: [], board: [] })
   }
   const rv = i.reviewing[0]
-  out.push({ key: 'reviewer', agent: 'reviewer', name: 'reviewer', state: rv ? 'working' : 'idle', taskId: rv ?? '', line: rv ? `Lendo ${rv}` : '', since: 0, cost: 0, stickies: [], board: [] })
-  out.push({ key: 'scout', agent: 'scout', name: 'scout', state: i.askWorking ? 'working' : 'idle', taskId: '', line: i.askWorking ? 'Olhando o código' : '', since: 0, cost: 0, stickies: [], board: [] })
+  out.push({ key: 'reviewer', agent: 'reviewer', name: 'revisor', state: rv ? 'working' : 'idle', taskId: rv ?? '', line: rv ? `Lendo ${rv}` : '', since: 0, cost: 0, stickies: [], board: [] })
+  out.push({ key: 'scout', agent: 'scout', name: 'plantão', state: i.askWorking ? 'working' : 'idle', taskId: '', line: i.askWorking ? 'Olhando o código' : '', since: 0, cost: 0, stickies: [], board: [] })
   return out
 }
 
