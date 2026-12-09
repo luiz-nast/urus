@@ -1,0 +1,30 @@
+/* The room that waits for the owner (pedido.ts): the question or the plan in the look of the Entrada (entrada.css). Normal app surface, no pixel.
+   Apricot only for "you": the pill dot and the one primary button. The chosen answer is periwinkle, like the Feature card of the Entrada. Text is 13px or more. */
+.pd{gap:10px;padding-bottom:12px}
+.pd .rm-crumb{max-width:none}
+.pd-col{gap:12px}
+.pd .en-note{min-height:34px}
+.pd-q p{font-weight:600;font-size:15px;line-height:1.25}
+.pd-q p small{display:block;margin-top:2px;font-weight:400;color:var(--text-2);font-size:13px}
+.pd-opt[aria-checked=true]{border-color:var(--peri);box-shadow:inset 0 0 0 1px var(--peri);background:color-mix(in srgb,var(--peri) 16%,var(--s2));font-weight:600}
+.pd-opt:focus-visible,.pd .en-go:focus-visible,.pd .k-btn:focus-visible,.pd .rm-back:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.pd-row{display:flex;gap:8px;align-items:center}
+.pd-row .sx-field{flex:1;min-width:0;min-height:40px;font-size:14.5px}
+.pd-sum h3{margin-bottom:4px}
+.pd-md{font-size:14px;line-height:1.5;color:var(--text-2)}
+.pd-md p,.pd-md ol,.pd-md ul{margin:0}
+.pd-md ol,.pd-md ul{padding-left:20px}
+.pd .en-plan .pd-md li{display:list-item;min-height:0;border:0;padding:1px 0;font-size:14px}
+.pd-sum .en-sup:first-of-type{border:0;padding-top:0}
+.pd-plan li.fresh{padding:6px 0}
+.pd-plan li span{min-width:0}
+.pd-new{margin-left:10px;padding:1px 8px;border:1px solid var(--butter);border-radius:999px;color:var(--butter);font-size:13px;font-weight:700}
+.pd-cmd{grid-column:2/-1;display:flex;flex-direction:column;gap:4px;padding:8px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--ink-0)}
+.pd-cmd code{font:13px var(--font-mono);color:var(--text);word-break:break-all;white-space:pre-wrap}
+.pd-cmd span{font-size:13px;color:var(--text-2)}
+.pd-guide{display:grid;gap:4px;padding:10px 16px;border:1px solid var(--line-2);border-radius:12px;background:var(--s1);font-size:14.5px;line-height:1.4}
+.pd-guide p{margin:0}
+.pd-guide b{margin-right:6px}
+.pd .k-btn.ghost{border-color:transparent;background:none;color:var(--text-2);text-decoration:underline;text-underline-offset:3px}
+.pd .k-btn.ghost:hover{background:var(--hover)}
+.pd .en-go kbd{margin-left:10px;color:var(--en-on);border-color:color-mix(in srgb,var(--en-on) 35%,transparent);background:transparent}

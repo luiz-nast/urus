@@ -112,7 +112,7 @@ function seedAtlas(projectsRoot) {
   // T-15 plan waits (oldest need, 11 min), step 3 has no check
   add(task(15, 'Add cursor pagination to the orders list', { state: 'shaping', created: at(30), updated: at(11), summary: 'Orders come back in pages of 50 with an opaque cursor, so the list stays fast when a customer has thousands of orders. Old clients keep working: without a cursor the first page is returned.', risks: ['Clients that count on the full list will only see the first page.', 'The cursor must not expose row ids.'], assumptions: ['Page size stays at 50; you did not pick one.'] }), [
     card(15, 'Add the cursor to the orders query', 'inbox', { proposed: true, created: at(11), check: chk(T, null), goal: 'Return a page of orders and the cursor of the next page.' }),
-    card(15, 'Return nextCursor from GET /orders', 'inbox', { proposed: true, created: at(11), check: chk(TS, null) }),
+    card(15, 'Return nextCursor from GET /orders', 'inbox', { proposed: true, created: at(11), check: chk('node scripts/check-cursor.mjs --strict', null) }), // not in package.json: the plan marks it as a new command
     card(15, 'Document the cursor in the API notes', 'inbox', { proposed: true, created: at(11) }),
   ])
   // T-12 review with a medium finding; step 3 has no check
@@ -203,6 +203,7 @@ function seedAtlas(projectsRoot) {
   put('.urus/board.json', JSON.stringify(board, null, 2) + '\n')
   put('.urus/demo-live.json', JSON.stringify(demo, null, 2) + '\n')
   put('.gitignore', '.urus/\nnode_modules/\n')
+  put('package.json', JSON.stringify({ name: 'atlas-api', private: true, scripts: { test: 'node --test', typecheck: 'tsc --noEmit' } }, null, 2) + '\n') // the checks Urus detects: npm test and npm run typecheck
   put('CLAUDE.md', `# Atlas API
 
 ## What this is
@@ -549,8 +550,6 @@ screen('vitrine-filtro', async ({ app, theme }) => {
   await press(p, '1'); await settle(p, 200)
 })
 const TASKS = [
-  ['task-plan', 'T-15', 'Task view: a plan waits for approval (3 steps, step 3 has no check)'],
-  ['task-interview', 'T-17', 'Task view: the brain asks an interview question'],
   ['task-review', 'T-12', 'Task view: review with a finding and a step without a check'],
 ]
 for (const [name, id, shows] of TASKS) {
@@ -560,6 +559,23 @@ for (const [name, id, shows] of TASKS) {
     await shot(p, name, theme, shows)
   })
 }
+// V7: the room that waits for the owner, in the look of the Entrada: the brain's question with the recommended answer marked, and the plan with its proofs
+screen('responder', async ({ app, theme }) => {
+  const p = await recipe(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-22' }, 'pedido:T-22')
+  await waitFor(p, '.pd-opt[aria-checked=true]')
+  check(await p.evaluate(() => { const g = document.querySelector('.pd-guide').getBoundingClientRect(); const a = document.querySelector('.pd .en-acts').getBoundingClientRect(); return /Pergunta 2 de 3/.test(document.querySelector('.pd-q').textContent) && /Recomendada/.test(document.querySelector('.pd-opt[aria-checked=true]').textContent) && /Agora:/.test(document.querySelector('.pd-guide').textContent) && /E agora\?/.test(document.querySelector('.pd-guide').textContent) && a.bottom <= innerHeight && g.top < a.top }), 'responder: Pergunta 2 de 3, the recommended answer marked, Agora and E agora, the buttons inside the frame')
+  await shot(p, 'responder', theme, 'Pedido, a question: Pergunta 2 de 3 with the recommended answer marked, Outra coisa, Agora/E agora?, Responder (apricot, Enter)')
+})
+screen('aprovar', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-15' }, 'pedido:T-15')
+  await waitFor(p, '.pd-plan')
+  check(await p.evaluate(() => { const a = document.querySelector('.pd .en-acts').getBoundingClientRect(); const li = [...document.querySelectorAll('.pd-plan li')]; return li.length === 3 && li.filter((x) => x.classList.contains('fresh')).length === 1 && /check-cursor/.test(li[1].textContent) && /Aprovar e abrir a sala/.test(document.querySelector('[data-do=approve]').textContent) && a.bottom <= innerHeight }), 'aprovar: 3 slices, exactly the new check marked with its whole command, Aprovar e abrir a sala inside the frame')
+  await shot(p, 'aprovar', theme, 'Pedido, the plan: O plano em 3 fatias with the proof of each, a new check marked with its whole command, Aprovar e abrir a sala (apricot, a)')
+})
 screen('task-sendback', async ({ app, theme }) => {
   const p = await atlas(app)
   await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
@@ -617,13 +633,13 @@ screen('keys', async ({ app, theme }) => {
   check((await room()) && (await room()) !== r1, 'ArrowRight should move to the next room')
   const r2 = await room()
   await press(p, 'Enter'); await settle(p, 500)
-  check((await screenKey(p)).replace(/^(task|room|review):/, '') === r2, `Enter should open ${r2}, got ${await screenKey(p)}`)
+  check((await screenKey(p)).replace(/^(task|room|review|pedido):/, '') === r2, `Enter should open ${r2}, got ${await screenKey(p)}`)
   await press(p, 'Escape'); await settle(p, 500)
   check((await screenKey(p)) === 'tasks', 'Esc should return to the Andar')
   check((await room()) === r2, `Esc should put focus on room ${r2}, got ${await room()}`)
   await blur(p)
   await press(p, 'w'); await settle(p, 500)
-  check(/^(task|room):T-\d+$/.test(await screenKey(p)), `w should open the first room that needs you, got ${await screenKey(p)}`)
+  check(/^(task|room|pedido):T-\d+$/.test(await screenKey(p)), `w should open the first room that needs you, got ${await screenKey(p)}`)
   await press(p, 'Escape'); await settle(p, 500)
   await blur(p)
   await press(p, 'n'); await settle(p, 300)
@@ -660,6 +676,25 @@ screen('keys', async ({ app, theme }) => {
   await go(p, { tab: 'tasks', task: 'T-18', agent: 'brain' }, 'mesa:T-18:brain'); await blur(p) // i from the page body focuses the note field of a Mesa that takes notes
   await press(p, 'i'); await settle(p, 150)
   check((await p.evaluate(() => document.activeElement?.className ?? '')).includes('ms-in'), 'i from the body should focus the note field of the Mesa')
+  // V7, the pedido (from the page body): 1 2 3 pick, o is Outra coisa, m opens the note to the brain, Esc goes back to the Andar. Enter and a would answer or approve for real, so they are not pressed here
+  await go(p, { tab: 'tasks', task: 'T-17' }, 'pedido:T-17'); await blur(p)
+  const on = () => p.evaluate(() => [...document.querySelectorAll('.pd-opt')].findIndex((x) => x.getAttribute('aria-checked') === 'true'))
+  check((await on()) === 0, 'the pedido should start on the recommended answer')
+  await press(p, '2'); await settle(p, 120)
+  check((await on()) === 1, '2 from the body should pick the second answer')
+  await press(p, 'o'); await settle(p, 150)
+  check((await p.evaluate(() => document.activeElement?.dataset?.fk ?? '')) === 'pd-otherin', 'o should open Outra coisa and focus its field')
+  await press(p, 'Escape'); await settle(p, 150); await blur(p)
+  await press(p, 'Escape'); await settle(p, 400)
+  check((await screenKey(p)) === 'tasks', 'Esc on the pedido should go back to the Andar')
+  await go(p, { tab: 'tasks', task: 'T-15' }, 'pedido:T-15'); await blur(p)
+  await press(p, 'm'); await settle(p, 150)
+  check((await p.evaluate(() => document.activeElement?.dataset?.fk ?? '')) === 'pd-note', 'm from the body should open the note to the brain')
+  await press(p, 'Escape'); await settle(p, 150) // the first Esc leaves the field, the second closes the note, the third goes back
+  await press(p, 'Escape'); await settle(p, 150)
+  check(await p.evaluate(() => !document.querySelector('[data-fk=pd-note]')), 'Esc should close the note')
+  await blur(p); await press(p, 'Escape'); await settle(p, 400)
+  check((await screenKey(p)) === 'tasks', 'Esc on the plan should go back to the Andar')
   await go(p, { tab: 'tasks', task: 'T-12' }, 'task:T-12')
   await press(p, 'a'); await settle(p, 250)
   const ar = await active(p)
