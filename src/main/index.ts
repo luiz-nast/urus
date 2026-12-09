@@ -569,7 +569,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         kick
       }).then((r) => {
         if (r === 'approved' || r === 'moved' || !Notification.isSupported()) return
-        const body = r === 'unsafe' ? `${id}: o plano tem um check novo. Abra a tarefa, confira e aprove.` : `${id}: a sala não abriu sozinha. Abra a tarefa e aprove o plano.`
+        const body = r === 'unsafe' ? `${id}: o plano tem um check novo. Abra a sala, confira e aprove.` : `${id}: a sala não abriu sozinha. Abra a sala e aprove o plano.`
         new Notification({ title: 'Urus', body }).show()
       })
     }

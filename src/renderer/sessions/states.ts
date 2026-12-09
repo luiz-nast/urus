@@ -4,10 +4,9 @@ import type { Card } from '../../shared/board'
 import type { ProblemKind } from '../../shared/route'
 import { findingBullets } from '../../shared/taskparts'
 import type { StepView } from '../../shared/sessions'
-import { STAGE_LABEL, type Stage } from '../../shared/tasks'
 import { openOverlay, switchHTML, switchOn } from '../kit'
 import type { Ctx, ScreenHandle } from './ctx'
-import { esc, face, ic, kbd, money, plural, renderKeep, typing, waiting } from './parts'
+import { esc, ic, kbd, money, plural, renderKeep, typing } from './parts'
 
 // ---- helpers ----
 /** No raw absolute path on screen: "C:\Users\me\app\.urus\board.json" reads "board.json". */
@@ -106,23 +105,17 @@ export function mountFirstRun(ctx: Ctx): ScreenHandle {
 }
 
 // ---- check failed ----
-/** The panel of a step whose check failed after its tries: what the check is, each try, the builder's own words, and what to do. Mounted by the Task view inside its Review section. */
-/** Send back lives in the Task view's action bar (one panel, one key), so this panel only offers what the bar does not: retry, stop, edit the check. */
-export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; step: string; kind?: ProblemKind; onSee?(): void; onReview?(): void }): { destroy(): void } {
-  // p.kind set: the compact card of the Sala (retry t, recado r, ver o que falhou s, editar o check e); without it the long panel of the old Task view
+/** The compact card of the Sala for a step that did not pass: retry t, recado r, ver o que falhou s, editar o check e. */
+export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; step: string; kind: ProblemKind; onSee?(): void; onReview?(): void }): { destroy(): void } {
   let mode: '' | 'edit' | 'note' = ''
   let armed = false // "Aceitar mesmo assim" juntar código vermelho: the first press arms, the second accepts
   let atimer = 0
   const N = { note: '', ticks: new Set<number>(), learnOn: true, learn: '', learnDirty: false, drafted: '' }
   let busy = false
   const card = (): Card | undefined => ctx.store.card(p.step)
-  const tries = (c: Card): { ok: boolean; output: string }[] => {
-    const runs = c.evidence.filter((x) => x.command === c.check?.command)
-    return runs.length ? runs : c.check && c.check.ok === false ? [{ ok: false, output: c.check.output }] : []
-  }
   const act = (a: string, label: string, key = '', cls = ''): string => `<button type="button" class="an-btn${cls}" data-act="${a}" data-fk="cf-${a}"${busy ? ' disabled' : ''}>${label}${key ? kbd(key) : ''}</button>`
   const compact = (c: Card): string => {
-    const kind = p.kind!
+    const kind = p.kind
     const cmd = c.check?.command ?? ''
     const rid = `cf-${esc(c.id)}`
     const acts: string[] = []
@@ -145,36 +138,7 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
   const html = (): string => {
     const c = card()
     if (!c) return ''
-    if (p.kind) return compact(c)
-    const cmd = c.check?.command ?? ''
-    const runs = tries(c)
-    const failedCheck = c.check?.ok === false && c.status === 'review'
-    const hold = c.status === 'failed'
-    const working = c.status === 'doing'
-    const last = runs[runs.length - 1]
-    const rid = `cf-${esc(c.id)}`
-    const cause = failedCheck
-      ? `O check <code>${esc(plain(cmd))}</code> ainda falha${runs.length ? ` após ${plural(runs.length, 'tentativa')}` : ''}. O builder parou. Nada foi mesclado e seus arquivos estão intactos.`
-      : hold ? `O builder parou: ${esc(plain(c.reason || 'falhou'))}. Nada foi mesclado e seus arquivos estão intactos.`
-      : working ? 'O builder está trabalhando nesta fatia de novo.' : 'Esta fatia não tem mais check falho.'
-    const said = c.changed || c.summary.replace(/#+\s*/g, '')
-    const note = said ? `<div class="cf-say">${face(c.agent, 'failed', 24, false)}<div><b>${esc(c.agent || 'builder')} diz, sem prova</b><p>${esc(plain(said))}</p></div></div>` : ''
-    const acts: string[] = []
-    if (hold) acts.push(`<div class="cf-act"><button type="button" class="k-btn${mode === '' ? ' pri' : ''}${busy ? ' load' : ''}" data-act="retry" data-fk="cf-retry"${busy ? ' disabled' : ''}>Tentar de novo${kbd('r')}</button><span class="dim">O builder recomeça esta fatia do início.</span></div>`)
-    if (working) acts.push(`<div class="cf-act"><button type="button" class="k-btn ghost" data-act="stop" data-fk="cf-stop">Parar${kbd('s')}</button><span class="dim">Para o builder. Depois você pode devolver ou tentar de novo.</span></div>`)
-    if (cmd && (failedCheck || hold)) acts.push(`<div class="cf-act"><button type="button" class="k-btn" data-act="edit" data-fk="cf-edit" aria-expanded="${mode === 'edit'}">Editar o check${kbd('e')}</button><span class="dim">Se o erro é do teste, mude o que conta como passar.</span></div>`)
-    const form = mode === 'edit'
-        ? `<form class="cf-form" data-form="edit"><label for="${rid}-cmd">O comando que precisa passar</label><input id="${rid}-cmd" class="sx-field mono" maxlength="300" value="${esc(cmd)}" data-keep data-fk="cf-cmd" autocomplete="off" spellcheck="false"><span class="dim">O Urus roda na cópia própria da sala depois que o builder parar. Até 300 caracteres.</span><div class="sx-row"><button type="submit" class="k-btn pri${busy ? ' load' : ''}"${busy ? ' disabled' : ''}>Salvar o check${kbd('Enter')}</button><button type="button" class="k-btn ghost" data-act="cancel">Cancelar${kbd('Esc')}</button></div></form>`
-      : ''
-    return `<section class="sx-fail" data-state="check-failed" aria-labelledby="${rid}-h">
-      <header class="sx-row wrap">${face(c.agent, 'failed', 28, false)}<h3 id="${rid}-h">${esc(c.title)}: o check falhou</h3>${failedCheck ? `<span class="k-chip bad">Parou após ${plural(runs.length || 2, 'tentativa')}</span>` : ''}<span class="k-chip warm">${esc(waiting(c.updated))}</span></header>
-      <p class="cf-cause">${cause}</p>
-      ${runs.length ? `<ol class="cf-tries" aria-label="Tentativas">${runs.map((r, i) => `<li><b>Tentativa ${i + 1}</b><span class="sx-grow">${esc(gist(r.output) || (r.ok ? 'Passou.' : 'Sem saída.'))}</span><span class="k-chip ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'Passou' : 'Falhou'}</span></li>`).join('')}</ol>` : ''}
-      ${note}
-      ${last?.output ? `<details class="cf-out"><summary>Ver a saída que falhou</summary><pre class="mono">${esc(plain(last.output))}</pre></details>` : ''}
-      <div class="cf-acts">${acts.join('')}</div>
-      ${form}
-    </section>`
+    return compact(c)
   }
   const paint = (): void => { renderKeep(el, html()) }
   const open = (m: '' | 'edit' | 'note'): void => {
@@ -184,7 +148,7 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
       if (c) { N.ticks = new Set(c.findings.map((f, i) => (f.severity === 'high' && !f.dismissed ? i : -1)).filter((i) => i >= 0)); N.note = findingBullets(c.findings, N.ticks) || (c.check?.ok === false ? failNote(c) : ''); N.learn = ''; N.learnDirty = false; N.drafted = ''; N.learnOn = true }
     }
     paint()
-    el.querySelector<HTMLElement>(m === 'note' ? '[data-fk=cf-note]' : m ? '[data-fk=cf-cmd]' : '[data-fk=cf-' + (p.kind ? 'retry' : 'edit') + ']')?.focus()
+    el.querySelector<HTMLElement>(m === 'note' ? '[data-fk=cf-note]' : m ? '[data-fk=cf-cmd]' : '[data-fk=cf-retry]')?.focus()
     if (m === 'note') void draft()
   }
   let draftT = 0
@@ -248,7 +212,6 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
       await ctx.act(c.status === 'review' ? { a: 'sendback', id: c.id, note: failNote(c), learn: '' } : { a: 'retry', id: c.id })
       busy = false; paint()
     }
-    else if (a === 'stop') await ctx.act({ a: 'stop', id: c.id })
   }
   const submit = (e: Event): void => { e.preventDefault(); void send() }
   const offKeys = bindKeys(el, (e) => {
@@ -257,8 +220,7 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && mode === 'note' && el.contains(document.activeElement)) { void sendNote(); return true }
     const k = letter(e)
     if (!k) return false
-    if (p.kind) return k === 't' ? press(el, '[data-act=retry]') : k === 'e' ? press(el, '[data-act=edit]') : k === 'r' ? press(el, '[data-act=note]') : k === 's' ? press(el, '[data-act=see]') : false
-    return k === 'e' ? press(el, '[data-act=edit]') : k === 'r' ? press(el, '[data-act=retry]') : k === 's' ? press(el, '[data-act=stop]') : false
+    return k === 't' ? press(el, '[data-act=retry]') : k === 'e' ? press(el, '[data-act=edit]') : k === 'r' ? press(el, '[data-act=note]') : k === 's' ? press(el, '[data-act=see]') : false
   })
   const change = (e: Event): void => {
     const t = e.target as HTMLElement
@@ -284,7 +246,7 @@ export function mountCheckFailed(el: HTMLElement, ctx: Ctx, p: { task: string; s
 
 // ---- merge conflict ----
 /** The merge-conflict panel: the files, how to fix them, and three ways out. There is no undo for a finished merge, so it says so. */
-export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string; compact?: boolean }): { destroy(): void } {
+export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string }): { destroy(): void } {
   let busy = ''
   let armed = false // finishing the merge cannot be undone: the first press arms it, the second finishes
   let timer = 0
@@ -293,27 +255,12 @@ export function mountConflict(el: HTMLElement, ctx: Ctx, p: { task: string; comp
     const t = ctx.store.task(p.task)
     if (!t || !t.conflict) return ''
     const files = t.conflictFiles
-    const rid = `cx-${esc(t.id)}`
-    if (p.compact) { // the card of the Sala: the files as chips, the three ways out in one row; what each one does is in its title
-      const chips = files.map((f) => `<button type="button" class="an-btn sm mono" data-open="${esc(f)}" title="Abrir no editor">${esc(f)}</button>`).join('')
-      return `<div class="cf-compact" data-state="conflict">${chips ? `<div class="cf-files" aria-label="Arquivos em conflito">${chips}</div>` : ''}<div class="cf-acts">
-        <button type="button" class="an-btn pr" data-act="open" data-fk="cx-open"${files.length ? '' : ' disabled'} title="Com a mesclagem aberta, a pasta do seu projeto guarda o conflito. Deixe as linhas que quer, salve e faça o commit.">Resolver o conflito${files.length ? kbd('o') : ''}</button>
-        <button type="button" class="an-btn${busy === 'merge' ? ' load' : ''}" data-act="merge" data-fk="cx-merge"${busy ? ' disabled' : ''} title="O Urus confere o commit e fecha a sala. Não dá para desfazer aqui.">${armed ? 'Aperte de novo para concluir' : 'Resolvi, concluir a mesclagem'}${armed ? '' : kbd('m')}</button>
-        <button type="button" class="an-btn ghost${busy === 'abort' ? ' load' : ''}" data-act="abort" data-fk="cx-abort"${busy ? ' disabled' : ''} title="A pasta do projeto volta a como estava. A sala volta a esperar o seu olhar.">Cancelar a mesclagem${kbd('x')}</button></div>${armed ? '<p class="cf-hint" role="status">O Urus confere o commit e fecha a sala. Isso não dá para desfazer aqui.</p>' : ''}</div>`
-    }
-    const list = files.length
-      ? `<ul class="cx-files" aria-label="Arquivos em conflito">${files.map((f) => `<li><span class="mono sx-grow">${esc(f)}</span><span class="dim">mudou nos dois lados</span><button type="button" class="k-btn sm" data-open="${esc(f)}">Abrir</button></li>`).join('')}</ul>`
-      : `<p class="dim">O git não listou os arquivos. ${esc(plain(t.conflict))}</p>`
-    return `<section class="sx-conf" data-state="conflict" aria-labelledby="${rid}-h">
-      <header class="sx-row wrap">${ic('merge', 20)}<h3 id="${rid}-h">${esc(t.id)} ainda não mescla em ${esc(t.base || 'main')}</h3><span class="k-chip bad">Conflito de mesclagem</span><span class="k-chip warm">${esc(waiting(t.updated))}</span></header>
-      <p class="cx-lead">${files.length ? `${plural(files.length, 'arquivo')} ${files.length === 1 ? 'mudou' : 'mudaram'} nos dois lados desde que a sala começou.` : 'Alguns arquivos mudaram nos dois lados desde que a sala começou.'} <b>Nada se perdeu.</b> O trabalho está seguro na própria branch${t.branch ? ` <span class="mono">${esc(t.branch)}</span>` : ''}.</p>
-      ${list}
-      <div class="cx-acts">
-        <div class="cf-act"><button type="button" class="k-btn pri" data-act="open" data-fk="cx-open"${files.length ? '' : ' disabled'}>Abrir no editor${files.length ? kbd('o') : ''}</button><span class="dim">Com a mesclagem aberta, a pasta do seu projeto guarda o conflito (a única vez em que o Urus mexe nela). Em cada arquivo, deixe as linhas que quer onde estão os marcadores <span class="mono">&lt;&lt;&lt;&lt;&lt;&lt;&lt;</span> e <span class="mono">&gt;&gt;&gt;&gt;&gt;&gt;&gt;</span>, salve e faça o commit.</span></div>
-        <div class="cf-act"><button type="button" class="k-btn${busy === 'merge' ? ' load' : ''}" data-act="merge" data-fk="cx-merge"${busy ? ' disabled' : ''}>${armed ? 'Aperte de novo para concluir a mesclagem' : 'Resolvi, concluir a mesclagem'}${armed ? '' : kbd('m')}</button><span class="dim" role="status">${armed ? 'O Urus confere o commit e fecha a sala. Isso não dá para desfazer aqui.' : 'O Urus confere o commit e fecha a sala. Uma mesclagem concluída não dá para desfazer aqui.'}</span></div>
-        <div class="cf-act"><button type="button" class="k-btn ghost${busy === 'abort' ? ' load' : ''}" data-act="abort" data-fk="cx-abort"${busy ? ' disabled' : ''}>Cancelar a mesclagem${kbd('x')}</button><span class="dim">A pasta do projeto volta a como estava antes da mesclagem. A sala volta para Revisão.</span></div>
-      </div>
-    </section>`
+    // the card of the Sala: the files as chips, the three ways out in one row; what each one does is in its title
+    const chips = files.map((f) => `<button type="button" class="an-btn sm mono" data-open="${esc(f)}" title="Abrir no editor">${esc(f)}</button>`).join('')
+    return `<div class="cf-compact" data-state="conflict">${chips ? `<div class="cf-files" aria-label="Arquivos em conflito">${chips}</div>` : ''}<div class="cf-acts">
+      <button type="button" class="an-btn pr" data-act="open" data-fk="cx-open"${files.length ? '' : ' disabled'} title="Com a mesclagem aberta, a pasta do seu projeto guarda o conflito. Deixe as linhas que quer, salve e faça o commit.">Resolver o conflito${files.length ? kbd('o') : ''}</button>
+      <button type="button" class="an-btn${busy === 'merge' ? ' load' : ''}" data-act="merge" data-fk="cx-merge"${busy ? ' disabled' : ''} title="O Urus confere o commit e fecha a sala. Não dá para desfazer aqui.">${armed ? 'Aperte de novo para concluir' : 'Resolvi, concluir a mesclagem'}${armed ? '' : kbd('m')}</button>
+      <button type="button" class="an-btn ghost${busy === 'abort' ? ' load' : ''}" data-act="abort" data-fk="cx-abort"${busy ? ' disabled' : ''} title="A pasta do projeto volta a como estava. A sala volta a esperar o seu olhar.">Cancelar a mesclagem${kbd('x')}</button></div>${armed ? '<p class="cf-hint" role="status">O Urus confere o commit e fecha a sala. Isso não dá para desfazer aqui.</p>' : ''}</div>`
   }
   const paint = (): void => { renderKeep(el, html()) }
   const open = (f?: string): void => { const t = ctx.store.task(p.task); const file = f ?? t?.conflictFiles[0]; if (file) ctx.openFile(file) }
@@ -395,9 +342,7 @@ export function boardError(message: string): string {
 }
 
 /** Placeholder shapes while the first snapshot loads. */
-export function skeleton(kind: 'wall' | 'rows' | 'task'): string {
+export function skeleton(): string {
   const lbl = live('Carregando')
-  if (kind === 'wall') return `<div class="sx-skel" aria-hidden="true">${[0, 1, 2].map(() => `<div class="sx-card sk-note">${sk(30)}${sk(70, 'tall')}${sk(90)}<div class="sx-row">${sk(25, 'btn')}${sk(20, 'btn')}</div></div>`).join('')}</div>${lbl}`
-  if (kind === 'rows') return `<div class="sx-skel" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(() => `<div class="sk-row"><span class="k-skel dot"></span><div class="sx-grow">${sk(60)}${sk(35, 'sub')}</div>${sk(10, 'pill')}${sk(6)}</div>`).join('')}</div>${lbl}`
-  return `<div class="sx-skel sk-task" aria-hidden="true"><div class="sk-rail">${[0, 1, 2, 3, 4].map(() => `<div class="sx-row"><span class="k-skel dot"></span><div class="sx-grow">${sk(60)}${sk(40, 'sub')}</div></div>`).join('')}</div><div class="sk-main">${[0, 1, 2].map(() => `<div class="sx-card">${sk(35, 'tall')}${sk(90)}${sk(75)}</div>`).join('')}</div></div>${lbl}`
+  return `<div class="sx-skel" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(() => `<div class="sk-row"><span class="k-skel dot"></span><div class="sx-grow">${sk(60)}${sk(35, 'sub')}</div>${sk(10, 'pill')}${sk(6)}</div>`).join('')}</div>${lbl}`
 }

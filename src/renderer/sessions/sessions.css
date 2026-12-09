@@ -1,4 +1,4 @@
-/* Sessions shell and the classes every screen shares. Screens add their own in tasks.css, task.css, studio.css, memory.css, ask.css, states.css.
+/* Sessions shell and the classes every screen shares. Screens add their own in studio.css, memory.css, ask.css, states.css.
    Prefix sx- (fl- for the floor). Tokens only; no text under 12 px; targets 24 px or more; every control shows the kit focus ring. */
 .ss-view{padding:0 12px 6px;min-height:0;display:flex}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

@@ -3,13 +3,11 @@
 import './sessions.css'
 import './floor.css'
 import './thread.css'
-import './tasks.css'
 import './andar.css'
 import './mesa.css'
 import './review.css'
 import './lapidar.css'
 import './vitrine.css'
-import './task.css'
 import './studio.css'
 import './memory.css'
 import './ask.css'
@@ -36,7 +34,6 @@ import { boardError, mountFirstRun, skeleton } from './states'
 import { SessionsStore, TABS, TAB_LABEL, type SessionsHost, type Tab } from './store'
 import { mountStudio } from './studio'
 import { mountVitrine } from './vitrine'
-import { openWallDrawer } from './tasks'
 
 export type { SessionsHost } from './store'
 
@@ -49,7 +46,6 @@ const HINTS: Record<Tab, [string, string][]> = {
   ask: [['i', 'escrever'], ['t', 'virar sala'], ['n', 'nova feature'], ['g t', 'escritório']],
 }
 const FIRST_HINTS: [string, string][] = [['n', 'nova feature']]
-const TASK_HINTS: [string, string][] = [['j k', 'etapas'], ['w', 'o que precisa de você'], ['Esc', 'voltar ao andar']]
 const ROOM_HINTS: [string, string][] = [['t', 'tentar de novo'], ['y', 'deixar uma vez'], ['p', 'o outro problema'], ['h l', 'entre as mesas'], ['Enter', 'abrir a mesa'], ['1 2 3 4', 'uma mesa'], ['Esc', 'voltar ao andar']]
 const ROOM_ON: Record<string, string> = { t: '[data-act=retry],[data-do=replan],[data-do=resume]', y: '[data-ans]', p: '.rm-more:not([hidden])' } // the keys of a problem card show only while the card offers them
 const ASK_HINTS: [string, string][] = [['1 2 3', 'escolher a resposta'], ['o', 'outra coisa'], ['Enter', 'responder'], ['Esc', 'voltar ao andar']]
@@ -83,7 +79,7 @@ export class SessionsView {
     </div>`
     this.q = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!
     this.store.live = (m) => { this.q('#sx-live').textContent = m }
-    this.floor = mountFloor(this.q('#sx-floor'), this.ctxFor(this.q('#sx-floor')), { onWall: () => openWallDrawer(this.ctxFor(this.q('#sx-body'))) })
+    this.floor = mountFloor(this.q('#sx-floor'), this.ctxFor(this.q('#sx-floor')))
     this.intake = mountIntake(this.q('#sx-sheet'), this.ctxFor(this.q('#sx-sheet')))
 
     const tabs = this.q('.sx-tabs')
@@ -148,12 +144,11 @@ export class SessionsView {
     return sel.tab
   }
 
-  private variant(): { v: FloorVariant | null; task: string } {
+  private variant(): FloorVariant | null {
     const k = this.key
-    if (k.startsWith('task:')) return { v: 'strip', task: k.slice(5) }
-    if (k === 'loading' || k === 'error') return { v: 'band', task: '' }
-    if (k === 'first-run' || k === 'studio' || k === 'vitrine' || k === 'tasks' || k.startsWith('room:') || k.startsWith('mesa:') || k.startsWith('review:') || k.startsWith('lapidar:') || k.startsWith('pedido:')) return { v: null, task: '' } // Studio, the Andar, the Sala and the Mesa draw their own floor
-    return { v: 'mini', task: '' }
+    if (k === 'loading' || k === 'error') return 'band'
+    if (k === 'first-run' || k === 'studio' || k === 'vitrine' || k === 'tasks' || k.startsWith('room:') || k.startsWith('mesa:') || k.startsWith('review:') || k.startsWith('lapidar:') || k.startsWith('pedido:')) return null // Studio, the Andar, the Sala and the Mesa draw their own floor
+    return 'mini'
   }
 
   private mount(focus = false): void {
@@ -169,7 +164,7 @@ export class SessionsView {
     const ctx = this.ctxFor(el)
     const snap = this.store.snap
     try {
-      if (key === 'loading') el.innerHTML = skeleton('rows')
+      if (key === 'loading') el.innerHTML = skeleton()
       else if (key === 'error') el.innerHTML = boardError(this.store.failed ?? snap?.corrupt ?? 'Não deu para ler o quadro.')
       else {
         const m: MountFn | undefined = ({ tasks: mountAndar, 'first-run': mountFirstRun, studio: mountStudio, vitrine: mountVitrine, memory: mountMemory, ask: mountAsk } as Record<string, MountFn>)[key]
@@ -178,8 +173,7 @@ export class SessionsView {
     } catch (e) {
       el.innerHTML = `<div class="sx-calm"><h2>Esta tela não carregou</h2><p class="dim">${esc(e instanceof Error ? e.message : String(e))}</p></div>`
     }
-    const f = this.variant()
-    this.floor.update(f.v, f.task)
+    this.floor.update(this.variant())
     if (focus) this.cur?.focus?.()
   }
 
@@ -197,8 +191,7 @@ export class SessionsView {
       const sel = this.store.sel
       if (sel.task && this.store.snap && !this.store.task(sel.task)) { this.store.select({ task: null }); return } // the task is gone (discarded)
       this.mount()
-      const f = this.variant()
-      this.floor.update(f.v, f.task)
+      this.floor.update(this.variant())
     }
     this.cur?.update(why as 'board', id)
     this.paintAll()
@@ -255,7 +248,7 @@ export class SessionsView {
     const slot = document.getElementById('st-slot')
     if (!slot || this.root.offsetParent === null) return
     const d = this.store.desks().find((x) => x.state === 'working') ?? this.store.desks().find((x) => x.state === 'waiting')
-    const hints = this.key.startsWith('task:') ? TASK_HINTS : this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS.filter(([k]) => (!ROOM_ON[k] || this.root.querySelector(ROOM_ON[k])) && !(k === '1 2 3 4' && this.root.querySelector(ROOM_ON.p))).map<[string, string]>(([k, t]) => [k, k === 't' && this.root.querySelector('[data-do=resume]') ? 'retomar' : t]) : this.key.startsWith('review:') ? REVIEW_HINTS : this.key.startsWith('pedido:') ? (this.root.querySelector('[data-do=approve]') ? PLAN_HINTS : ASK_HINTS) : this.key.startsWith('lapidar:') ? LAPIDAR_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
+    const hints = this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS.filter(([k]) => (!ROOM_ON[k] || this.root.querySelector(ROOM_ON[k])) && !(k === '1 2 3 4' && this.root.querySelector(ROOM_ON.p))).map<[string, string]>(([k, t]) => [k, k === 't' && this.root.querySelector('[data-do=resume]') ? 'retomar' : t]) : this.key.startsWith('review:') ? REVIEW_HINTS : this.key.startsWith('pedido:') ? (this.root.querySelector('[data-do=approve]') ? PLAN_HINTS : ASK_HINTS) : this.key.startsWith('lapidar:') ? LAPIDAR_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
     const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>O estúdio está quieto</span>'
     slot.innerHTML = `<span class="sx-slot" id="sx-slot-host">${state}${hints.map(([k, t]) => `<span class="hint">${kbdHTML(...k.split(' '))}${esc(t)}</span>`).join('')}</span>`
     tickTimers(slot)

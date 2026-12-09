@@ -1,7 +1,7 @@
-/* The Entrada: "Nova sala" (intake.ts) and the question and plan of the brain in the Task view (task.ts) share this look.
+/* The Entrada: "Nova sala" (intake.ts) and the question and plan of the chef (pedido.ts) share this look.
    Flat app surface, no pixel. Apricot only for "you": the one primary button. Text is 13px or more. */
-.en,.tk-sec.en{--en-ap:var(--apricot);--en-on:#2a2443}
-:root[data-theme=light] .en,:root[data-theme=light] .tk-sec.en{--en-ap:#f2a05c}
+.en{--en-ap:var(--apricot);--en-on:#2a2443}
+:root[data-theme=light] .en{--en-ap:#f2a05c}
 .en{width:100%;display:flex;flex-direction:column;gap:10px}
 .en[role=dialog]{outline:0;min-height:100%}
 .en-sup{margin:0;padding:6px 0 4px;border-top:1px solid var(--line);font-size:13px;color:var(--text-2)}

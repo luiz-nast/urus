@@ -42,3 +42,5 @@
 .sx-compose .cin{display:flex;gap:10px;align-items:flex-end;max-width:780px;margin:0 auto}
 .sx-compose textarea{flex:1;min-height:36px;max-height:140px;resize:none;background:var(--s2);border:1px solid var(--line-ctl);border-radius:var(--r-md);padding:8px 12px;color:var(--text);line-height:1.45}
 .sx-compose textarea:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.th-hint{font-size:var(--t-sm);color:var(--wait);font-weight:600}
+.th-hint[hidden]{display:none}

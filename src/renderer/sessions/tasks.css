@@ -1,5 +1,0 @@
-/* "O que precisa de você" drawer. Prefix sx-; tokens only; no text under 12 px; targets 24 px or more. */
-.sx-tiny{font-size:var(--t-xs);color:var(--text-2)}
-.sx-dsub{margin:0 0 8px}
-.sx-dlist{display:flex;flex-direction:column;gap:6px}
-.sx-dlist .sx-need{grid-template-columns:auto auto minmax(0,1fr) auto auto;box-shadow:inset 3px 0 0 var(--wait)}

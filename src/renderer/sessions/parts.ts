@@ -1,9 +1,8 @@
-// Small pieces every Sessions screen draws the same way: stage chip, check chip, step dots, needs row, money and age.
+// Small pieces every Sessions screen draws the same way: needs row, money and age.
 // All return HTML strings (the app renders with innerHTML); the classes live in sessions.css.
 import { ageText, money } from '../../shared/format'
-import type { Task } from '../../shared/board'
-import { needVerb, type CheckState, type StepView, TaskCheck, TaskView, Verdict } from '../../shared/sessions'
-import { STAGE_LABEL, type NeedItem, type NeedKind, type Stage } from '../../shared/tasks'
+import { needVerb } from '../../shared/sessions'
+import type { NeedItem, NeedKind } from '../../shared/tasks'
 import { av, esc, kbdHTML, type Agent, type AvState } from '../kit'
 import { sicon } from './icons'
 
@@ -18,35 +17,8 @@ export const ago = (since: number, now = Date.now()): string => { const a = age(
 /** "esperando há 11 min" */
 export const waiting = (since: number, now = Date.now()): string => `esperando ${ago(since, now)}`
 export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-/** a running time that tickTimers keeps fresh: <span data-since="1700000000000">2:14</span> */
-export const timerHTML = (since: number, now = Date.now()): string => `<span class="sx-tm" data-since="${since}">${mmss(now - since)}</span>`
 export function tickTimers(root: ParentNode, now = Date.now()): void {
   root.querySelectorAll<HTMLElement>('[data-since]').forEach((e) => { const t = mmss(now - Number(e.dataset.since)); if (e.textContent !== t) e.textContent = t })
-}
-
-// ---- stage ----
-const STAGE_ICON: Record<Stage, string> = { shaping: 'pencil', ready: 'play', running: 'spark', needs: 'bell', review: 'eye', done: 'check', parked: 'pin' }
-/** "Running, step 2 of 4" when a view is given */
-export function stageChip(stage: Stage, o: { label?: string; icon?: boolean } = {}): string {
-  return `<span class="sx-st" data-st="${stage}">${o.icon === false ? '' : sicon(STAGE_ICON[stage], 14)}${esc(o.label ?? STAGE_LABEL[stage])}</span>`
-}
-export const stageText = (v: TaskView): string => (v.stage === 'running' && v.progress.total ? `Rodando, fatia ${Math.min(v.progress.done + 1, v.progress.total)} de ${v.progress.total}` : STAGE_LABEL[v.stage])
-
-// ---- checks ----
-const CHECK_LABEL: Record<TaskCheck, string> = { none: 'Sem check', pending: 'Check não rodou', running: 'Check rodando', passed: 'Check passou', failed: 'Check falhou', partial: 'Algumas fatias sem check' }
-const CHECK_ICON: Record<TaskCheck, string> = { none: 'warn', pending: 'clock', running: 'spark', passed: 'check', failed: 'xmark', partial: 'warn' }
-/** One chip for a step (CheckState) or for a task (TaskCheck); a task with some steps proven reads "2 of 3 checks". */
-export function checkChip(c: TaskCheck | CheckState, v?: Pick<TaskView['checks'], 'passed' | 'steps'>): string {
-  const label = c === 'partial' && v ? `${v.passed} de ${v.steps} checks` : CHECK_LABEL[c]
-  return `<span class="sx-ck" data-ck="${c}">${sicon(CHECK_ICON[c], 14)}${esc(label)}</span>`
-}
-
-// ---- steps ----
-/** ●●○○ 2/4 ; `cur` marks the step that works */
-export function stepDots(steps: Pick<StepView, 'status'>[], o: { text?: boolean } = {}): string {
-  const done = steps.filter((s) => s.status === 'done').length
-  const dots = steps.map((s) => `<i class="${s.status === 'done' ? 'd' : s.status === 'doing' || s.status === 'needs' ? 'c' : ''}"></i>`).join('')
-  return `<span class="sx-dots" role="img" aria-label="${done} de ${steps.length} fatias prontas">${dots}</span>${o.text === false ? '' : `<span class="sx-frac">${done}/${steps.length}</span>`}`
 }
 
 // ---- needs ----
@@ -59,9 +31,6 @@ export const needId = (n: NeedItem): string => `${n.kind}:${n.taskId}:${n.cardId
 export function needLine(n: NeedItem, o: { title?: string; now?: number; verb?: string } = {}): string {
   return `<div class="sx-need" data-kind="${n.kind}" data-need="${esc(needId(n))}"><span class="k">${needKindIcon(n.kind)}${esc(NEED_LABEL[n.kind])}</span>${n.taskId ? `<span class="k-chip mono">${esc(n.taskId)}</span>` : ''}<span class="t">${esc(o.title ?? n.title)}</span><span class="a">${esc(age(n.at, o.now))}</span><button type="button" class="k-btn sm ow" data-open="${esc(n.taskId)}" data-step="${esc(n.cardId)}">${esc(o.verb ?? needVerb(n.kind))}</button></div>`
 }
-
-// ---- the verdict of a review, one sentence everywhere ----
-export const verdictText = (v: Verdict): string => (v.open || v.noCheck || v.failed ? `Cabe a você: ${v.line.toLowerCase()}` : v.line)
 
 // ---- faces ----
 /** the kit face for a mold name: builder, reviewer, scout keep theirs, the brain is the brain, any other mold works like a builder */
@@ -97,7 +66,6 @@ export function renderKeep(el: HTMLElement, html: string): boolean {
 }
 
 // ---- a few helpers the screens share ----
-export const taskTitle = (t: Task | undefined, id: string): string => t?.title ?? id
 export const plural = (n: number, one: string, many = one + 's'): string => `${n} ${n === 1 ? one : many}`
 /** Is the event aimed at a text field? Single-letter keys must not fire there. */
 export const typing = (t: EventTarget | null): boolean => !!(t as HTMLElement | null)?.closest?.('input,textarea,select,[contenteditable=true],.cm-editor,.xterm')

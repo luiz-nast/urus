@@ -51,7 +51,7 @@ export function mountProblem(ctx: Ctx, id: string, o: { onSee(cardId: string): v
     inner?.destroy(); inner = null; armed = null
     const host = el.querySelector<HTMLElement>('[data-host]')!
     host.replaceChildren()
-    if (p.kind === 'conflict') inner = mountConflict(host, ctx, { task: id, compact: true })
+    if (p.kind === 'conflict') inner = mountConflict(host, ctx, { task: id })
     else if (p.kind === 'permission' || p.kind === 'stopped' || p.kind === 'nested') renderKeep(host, ownHTML(p))
     else inner = mountCheckFailed(host, ctx, { task: id, step: p.cardId, kind: p.kind, onSee: () => o.onSee(p.cardId), onReview: o.onReview })
   }

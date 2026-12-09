@@ -62,7 +62,7 @@ function itemHTML(it: Item, prev: Item | undefined, s: SessionSnap, who: ThreadO
         return `<div class="sx-obj done" role="group" aria-label="Pedido de permissão, respondido"><div class="oh">${sicon(it.status === 'denied' ? 'xmark' : 'check', 16)}<span class="ot">${esc(it.title)}</span><span class="dim">${t}</span></div>${code}</div>`
       }
       return `<div class="sx-obj need" role="group" aria-label="Pedido de permissão"><div class="oh">${sicon('lock', 16)}<span class="ot">${esc(plan ? 'O cérebro propõe um plano' : it.title)}</span></div>${code}
-        <div class="oa"><button type="button" class="k-btn sm pri" data-ask="${esc(it.id)}" data-ans="allow">${plan ? 'Aprovar o plano' : 'Permitir uma vez'}${kbdHTML('y')}</button><button type="button" class="k-btn sm" data-ask="${esc(it.id)}" data-ans="always">Sempre neste projeto${kbdHTML('l')}</button><button type="button" class="k-btn sm ghost" data-ask="${esc(it.id)}" data-ans="deny">Negar${kbdHTML('n')}</button><input data-note="${esc(it.id)}" aria-label="Diga ao Claude por quê (opcional)" placeholder="Diga ao Claude por quê (opcional)" maxlength="200"><span class="tk-hint" role="status" hidden></span></div></div>`
+        <div class="oa"><button type="button" class="k-btn sm pri" data-ask="${esc(it.id)}" data-ans="allow">${plan ? 'Aprovar o plano' : 'Permitir uma vez'}${kbdHTML('y')}</button><button type="button" class="k-btn sm" data-ask="${esc(it.id)}" data-ans="always">Sempre neste projeto${kbdHTML('l')}</button><button type="button" class="k-btn sm ghost" data-ask="${esc(it.id)}" data-ans="deny">Negar${kbdHTML('n')}</button><input data-note="${esc(it.id)}" aria-label="Diga ao Claude por quê (opcional)" placeholder="Diga ao Claude por quê (opcional)" maxlength="200"><span class="th-hint" role="status" hidden></span></div></div>`
     }
     case 'result': return it.ok
       ? `<div class="sx-rfoot"><span>${esc(money(it.cost))} até agora</span><span>${it.turns} ${it.turns === 1 ? 'turno' : 'turnos'}</span><span>${secs(it.ms)}</span></div>`
@@ -179,7 +179,7 @@ export function mountThread(el: HTMLElement, ctx: Ctx, o: ThreadOpts): ThreadHan
       if (!b) return false
       e.preventDefault()
       b.focus()
-      const h = b.parentElement?.querySelector<HTMLElement>('.tk-hint')
+      const h = b.parentElement?.querySelector<HTMLElement>('.th-hint')
       const say = `Aperte Enter para ${ans === 'allow' ? 'permitir uma vez' : ans === 'always' ? 'permitir sempre neste projeto' : 'negar'}. Esc cancela.`
       if (h) { h.textContent = say; h.hidden = false; b.addEventListener('blur', () => { h.hidden = true }, { once: true }) }
       ctx.say(say)
