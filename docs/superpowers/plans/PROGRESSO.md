@@ -24,3 +24,17 @@ B8 fixes after review: shootPage gives up when the preview URL already answers (
 | 2026-12-08 | B13: tempo limite e nova tentativa em processo novo | (este commit) | 551 passam, typecheck limpo | Ficou de fora: não reli os PNGs, porque a mudança não toca código do renderer e a rodada do shoot saiu sem FAILED nem erros de console. EOL: runner.ts é crlf no índice e na árvore; runnergit.test.ts é misto nos dois, como no HEAD. Nenhum teste foi apagado. Para o PROGRESSO (B14 ou o dono): passado o limite com check vermelho, a fatia vai para a Review marcada como check falhou (verbo Ver), não para Precisa de você (Resolver) como diz o plano. |
 | 2026-12-08 | B14: plantão barato (escada Haiku → Sonnet) | (este commit) | 555 passam, typecheck limpo | Card.cheap (só com check), ladder() em runner.ts começa no Haiku e sobe para o Sonnet depois de 2 checks falhos ou na hora num erro de cota (a subida por cota não gasta rodada de conserto); isQuota em chat.ts; sala toda barata vira 'Plantão, noite' com uma mesa scout e a fila 'Na fila da noite'. O Andar mostra um plantão só: salas de plantão paradas somem do piso e suas fatias ficam na fila da sala que roda (impressão volta a 1440x900). Ficou de fora: Codex e modelo grátis; isQuota também casa 'credit balance', o que sobe para o Sonnet à toa. 
 | 2026-12-08 | B15: limpar a interface | (este commit) | 554 passam, typecheck limpo | Ficou de fora: ainda em inglês verdictText 'Your call:' (parts.ts; o v.line também), a faixa do piso 'N need you' e o aria-label de view.ts:600. Pergunta para o Luiz: o header do vencedor não tem aba Memória, mas ela foi mantida (header.test afirma). Não revi andar-light nem tasks-light depois do último ajuste da plaquinha (tasks-light visto antes, id estava inteiro). Os 4 FAILED-*.png em .shots/sessions são antigos (21:12 a 22:24), não desta rodada. |
+| 2026-12-08 | B16: fecho | (este commit) | 554 passam, typecheck limpo | README.md reescrito para o novo Sessions; shoot completo sem erro de console. Ficou de fora: só 4 dos cerca de 70 PNGs foram vistos, não todos. A contagem 554 é menor que os 555 do B14: o B15 removeu a tela antiga de Tasks e este passo não mexeu em testes. Em aberto: textos em inglês do B15 (verdictText, "N need you"), recado cérebro→Luiz (B7) e a pergunta do Codex (B14). |
+
+## Resumo final da Fase B
+
+1. O Sessions agora é o Escritório: o Andar mostra uma sala pixel por feature, em 4 estados e 4 verbos (B1 a B3).
+2. Sala, Mesa e Entrada (Feature / Rápido) trocam a antiga lista de tarefas e o kanban (B4, B5, B15).
+3. "Pronto" não dá pra burlar: o check roda no Urus, a contagem de testes não pode cair, Feature sempre tem revisor (B6).
+4. Recados reais entre cérebro, builder e revisor viram o histórico da sala (B7).
+5. Foto antes/depois da tela, só com preview aprovado, em localhost (B8).
+6. A Review "Pronto pra ver" aceita com 18 s de desfazer; Haiku escreve a linha do CHANGELOG e da Vitrine (B9, B10).
+7. Lentes (até 2) e Modo Lapidar refinam a sala até ficar bom (B11, B12).
+8. Limite de 20 min, nova tentativa em processo novo e plantão barato Haiku para Sonnet (B13, B14).
+9. Segurança mantida: check escrito por agente espera o OK; ninguém dá push; tudo na branch refactor/urus-v2.
+10. Final: 554 testes, typecheck limpo, shoot sem erro; aberto: pt-BR restante do B15, recado cérebro→Luiz, Codex.
