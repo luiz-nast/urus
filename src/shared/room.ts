@@ -55,6 +55,8 @@ function nextOf(room: AndarRoom, shaping: boolean, quick: boolean, ask = false):
   return `A sala segue sozinha. ${tail}`
 }
 
+const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+
 export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'>, id: string): RoomView | null {
   const t = s.tasks.find((x) => x.id === id)
   const v = s.views[id]
@@ -72,6 +74,12 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
     .slice(0, 4)
     .map((x, i) => ({ ...x.m, hl: i === 0 }))
   if (!mural.length && t.brief) mural.push({ at: t.created, from: 'you', to: 'brain', text: oneLine(t.brief), hl: true }) // still planning: the brief is the first thing said
+  // the brain's own words to you: its open question and what it assumed (task level: the question is born before any slice)
+  const said = [...(t.ask ? [{ at: t.updated, text: t.ask.text }] : []), ...(t.assumptions.length ? [{ at: Math.max(t.created + 1, Math.min(t.updated, ...mine.flatMap((c) => c.history.map((e) => e.at))) - 1), text: cut(`Assumi: ${t.assumptions.map((a) => oneLine(a)).join(' ')}`, 260) }] : [])] // never before the brief
+  for (const x of said.filter((x, i, a) => a.findIndex((y) => y.text === x.text) === i && !mural.some((m) => m.from === 'brain' && m.to === 'you' && m.text === x.text))) mural.push({ at: x.at, from: 'brain', to: 'you', text: x.text, hl: false })
+  mural.sort((a, b) => b.at - a.at) // stable sort keeps the slice-note order (the k tie-break) on equal times: do not replace with an unstable sort
+  mural.splice(4)
+  mural.forEach((m, i) => { m.hl = i === 0 })
 
   const stop = v.needs.find((n) => n.kind === 'stopped')
   const seated = new Set<string>(seats.map((x) => x.agent))

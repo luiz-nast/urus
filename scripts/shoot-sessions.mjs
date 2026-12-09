@@ -181,7 +181,7 @@ function seedAtlas(projectsRoot) {
   demo.worktrees.push('T-7')
   // T-13 ready, T-18 shaping (queued)
   add(task(13, 'Rename the session cookie to urus_sid', { created: at(60), updated: at(9) }), [card(13, 'Rename the cookie', 'ready', {}), card(13, 'Accept the old name for a week', 'ready', {})])
-  add(task(18, 'Add rate limits to the public API', { state: 'shaping', sessionId: 'brain-18', created: at(15), updated: at(15) }), [])
+  add(task(18, 'Add rate limits to the public API', { state: 'shaping', sessionId: 'brain-18', assumptions: ['Limite por chave de API, não por IP.'], created: at(15), updated: at(10) }), [])
   // T-19 Export receipts: the reviewer left one grave finding open: the need 'finding' (Resolver)
   const c19 = card(19, 'Export to PDF', 'review', { diff: ' src/export/pdf.ts | 18 ++++++++\n 1 file changed, 18 insertions(+)\n', findings: [{ file: 'src/export/pdf.ts', line: 12, summary: 'The file name comes from the receipt unsanitized.', severity: 'high' }] })
   add(task(19, 'Export receipts to PDF', { wt: true, created: at(20), updated: at(6) }), [c19])

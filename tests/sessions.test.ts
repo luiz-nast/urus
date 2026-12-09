@@ -370,6 +370,15 @@ describe('a Sala', () => {
     expect(r.mural).toMatchObject([{ from: 'you', to: 'brain', text: 'b', hl: true }])
     expect(r.balloon).toBeNull()
   })
+  test('the brain question and its assumptions are notes to you on the mural, once', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Login', brief: 'b', mode: 'interview' })
+    t.state = 'shaping'; t.updated = t.created + 10; t.ask = { text: 'Quem pode entrar?', options: ['A', 'B'], n: 1, pick: 0 }; t.assumptions = ['Só web.', 'Sem SSO.']
+    const r = buildRoom(snapOf(b), t.id)!
+    expect(r.mural.map((m) => [m.from, m.to, m.text, m.hl])).toEqual([['brain', 'you', 'Quem pode entrar?', true], ['brain', 'you', 'Assumi: Só web. Sem SSO.', false], ['you', 'brain', 'b', false]])
+    const c = addCard(b, { taskId: t.id, title: 'S', goal: 'g' }, 'orchestrator'); c.history.push({ at: t.created + 5, status: 'inbox', note: 'Quem pode entrar?', from: 'brain', to: 'you' })
+    expect(buildRoom(snapOf(b), t.id)!.mural.filter((m) => m.text === 'Quem pode entrar?')).toHaveLength(1)
+  })
   test('a brain that stopped without a plan: the room needs you, says why and offers Tentar de novo', () => {
     const b = emptyBoard()
     const t = createTask(b, { title: 'Login', brief: 'b', mode: 'plan' })
