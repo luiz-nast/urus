@@ -12,7 +12,7 @@ import { MODELS } from '../../shared/claude'
 import { isQuota } from '../../shared/chat'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
 import { judgeCount, type CheckRun } from './checkrun'
-import { hardDeny } from './guard'
+import { hardDeny, readOnlyShell } from './guard'
 import type { RepoGit } from './git'
 import type { BoardService } from './service'
 
@@ -367,6 +367,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
         const refused = hardDeny(tool, input, cwd, this.d.git?.linked())
         if (refused) return { behavior: 'deny', message: refused }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
+        if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && readOnlyShell(input.command, cwd, tool)) return { behavior: 'allow', updatedInput: input } // ls, cat, git status: reading never waits for the owner
         pending++
         if (run.waiting++ === 0) run.waitSince = (this.d.now ?? Date.now)() // overlapping asks count once
         this.ev(id, { t: 'ask', title: ctx.title ?? `Quer usar ${tool}` })

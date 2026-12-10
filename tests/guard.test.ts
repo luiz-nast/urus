@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { hardDeny } from '../src/main/board/guard'
+import { hardDeny, readOnlyShell } from '../src/main/board/guard'
 
 const cwd = join(process.cwd(), 'wt')
 const deny = (tool: string, input: Record<string, unknown>) => hardDeny(tool, input, cwd) !== null
@@ -38,4 +38,32 @@ test('paths built from variables and the shared node_modules cannot be changed',
   for (const t of ['Edit', 'Write']) expect(deny(t, { file_path: join(cwd, 'node_modules', 'dep', 'index.js') }), t).toBe(true)
   expect(hardDeny('Write', { file_path: join(cwd, 'vendor', 'a.js') }, cwd, ['vendor'])).not.toBeNull()
   expect(deny('Write', { file_path: join(cwd, 'src', 'node_modules_note.md') })).toBe(false)
+})
+
+test('a shell line that only reads inside the work folder runs without asking; anything else still asks', () => {
+  const ok = [
+    'pwd && rtk git status --short && rtk git log --oneline | head -5 && rtk ls -la && rtk read package.json 2>/dev/null; rtk ls src test public 2>/dev/null',
+    'rtk read public/index.html; echo ---; rtk read serve.js',
+    'git diff HEAD -- src/a.js', 'grep -rn board src', 'cat src/a.js | wc -l', 'node --version', 'git log --oneline -5', 'tail -n 20 a.log', 'ls -R | grep -v node_modules | head -50; rtk read package.json; rtk git log --oneline | head; cat src/*.js test/*.js 2>/dev/null | head -80; rtk ls public; cat serve.js | head -30',
+  ]
+  for (const c of ok) expect(readOnlyShell(c, cwd), c).toBe(true)
+  const no = [
+    'echo x > a.txt', 'cat a.txt >> b.txt', 'cat $(which node)', 'cat `ls`', 'rm a.txt', 'ls && rm -rf src', 'npm test', 'npm install', 'npm ls', 'node serve.js',
+    'git commit -m x', 'git push', 'git -C .. status', 'git diff --output=x.txt', 'git diff --ext-diff', 'git branch new', 'find . -delete', 'find . -exec rm {} ;',
+    'sort -o a.txt b.txt', 'rg --pre ./x.sh foo', 'cat ../secret', 'cat /etc/passwd', 'cat C:/Users/x/.ssh/id_rsa', `cat ${join(cwd, 'src', 'a.js')}`, 'cat ~/.claude/token', 'ls &', 'sleep 9 & ls',
+    'Get-Content a.txt', 'ls\nrm a', '',
+    // red team 2026-12-10: quote and backslash splicing, abbreviations, flag values, PowerShell drives, tilde forms, hangs
+    'sort -S 1b --compress-program calc.exe big.txt', 'find .""./.. -d\'\'elete', 'find . -de\\lete', 'sort --out ../x f', 'uniq a.txt node_modules/.bin/vitest',
+    'grep -f/etc/passwd x', 'grep --file=C:/x y', 'cat ..\\..\\secret.txt', 'ls ..\\..', 'cat C"":/Users/x/.ssh/id_rsa', 'cat ..""/x', 'cat ~luiz/.ssh/id_rsa', 'cat ~-/x',
+    'cat env:ANTHROPIC_API_KEY', 'ls HKCU:\\Software', 'ls FileSystem::C:\\Users', 'ls -Path:C:\\Users', 'file -C -m magic', 'tail -f x', 'tail -nf x', 'cat x -Wait',
+    'rg --hostname-bin=calc.exe x', 'cat .*', 'ls .?', 'cat src/.*', 'ls ..*', 'tail --fol x', 'tail --f x', 'cat -Wai x', 'cat CON', 'head COM1', 'cat src/lpt1.txt',
+  ]
+  for (const c of no) expect(readOnlyShell(c, cwd), c).toBe(false)
+  expect(readOnlyShell('cat a.txt 2>/dev/null', cwd, 'PowerShell')).toBe(false) // in PowerShell /dev/null is a real path
+})
+
+test('a worker never edits the git files of its folder: they can make the next git status run a program', () => {
+  for (const p of ['.git', join(cwd, '.git'), '.git/config', join(cwd, '.GIT', 'hooks', 'pre-commit'), 'GIT~1', 'git~1', '.git::$DATA', join(cwd, '.git::$DATA'), 'NODE_M~1/x', 'node_modules::$DATA']) expect(hardDeny('Write', { file_path: p }, cwd), p).not.toBeNull()
+  expect(hardDeny('Write', { file_path: join(cwd, '.github', 'ci.yml') }, cwd)).toBeNull()
+  expect(hardDeny('Write', { file_path: join(cwd, 'src', '.gitignore') }, cwd)).toBeNull()
 })

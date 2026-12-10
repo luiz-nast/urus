@@ -19,6 +19,10 @@ const MUTATES = /\b(?:rm|rmdir|rd|del|erase|mv|move|cp|copy|xcopy|robocopy|ren|r
 const FROM_VAR = /^(?:\$env:|\$\{?[A-Za-z_]\w*\}?[\\/]|%\w+%)/
 
 const OUTSIDE = 'This worker may only change files inside its own work folder.'
+const ALIAS = 'Use the plain file name: a short name (NAME~1) or a stream (name:x) can reach files this worker may not change.'
+const GIT_DIR = 'This worker may not change git files (.git): git runs commands named there.'
+// .git of the work folder: a file there can point git at a config that runs a program on the next git status
+const inGit = (cwd: string, p: string): boolean => relative(resolve(cwd), resolve(cwd, p)).split(/[\\/]/)[0].toLowerCase() === '.git'
 const SHARED = 'That folder is shared with your real project; this worker may not change it.'
 
 // null: allowed to go on (the usual permission rules still apply); a string: the reason it is refused.
@@ -31,6 +35,8 @@ export function hardDeny(tool: string, input: Record<string, unknown>, cwd: stri
       const p = input[k]
       if (typeof p !== 'string') continue
       if (outside(cwd, p)) return OUTSIDE
+      if (/~\d/.test(p) || p.replace(/^[A-Za-z]:/, '').includes(':')) return ALIAS // GIT~1 and .git::$DATA are .git to Windows
+      if (inGit(cwd, p)) return GIT_DIR
       if (isShared(p)) return SHARED
     }
     return null
@@ -51,4 +57,40 @@ export function hardDeny(tool: string, input: Record<string, unknown>, cwd: stri
     }
   }
   return null
+}
+
+// A shell line that only reads (ls, cat, git status, rtk read...) inside the work folder: a worker runs it without asking the owner.
+// shortcut: a strict allowlist on words, not a shell parser (red-teamed 2026-12-10). Anything it does not know asks the owner, as before:
+// quotes and backslashes (they splice words: -d""elete), ':' (drives, env:, provider paths), '~', globs, any flag with a value or a path,
+// and every command that can write or run a program through a flag (sort, uniq, find, file, rg, npm) is left out.
+const RO_PLAIN = new Set(['pwd', 'ls', 'dir', 'cat', 'head', 'tail', 'wc', 'echo', 'grep'])
+const RO_GIT = new Set(['status', 'log', 'diff', 'show', 'ls-files', 'rev-parse'])
+const RO_FLAG = /^(?:-[A-Za-z0-9]+|--[a-z][a-z-]*|--)$/ // no =value, no :value, no path glued to the flag
+const RO_DENY_FLAG = /^(?:--ext-diff|--textconv|--output|--follow|-wai|-wait)$/i
+const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d|conin\$?|conout\$?)$/i // Windows device names: reading one can block forever
+export function readOnlyShell(cmd: string, cwd: string, shell: 'Bash' | 'PowerShell' = 'Bash'): boolean {
+  let line = cmd.replace(/\s2>&1(?=\s|$|[;&|])/g, ' ')
+  if (shell === 'Bash') line = line.replace(/\s2>\s*\/dev\/null(?=\s|$|[;&|])/g, ' ') // in PowerShell that path is a real file
+  if (!line.trim() || line.length > 2000 || /[`$<>(){}\r\n"'\\:~[\]%^!#@,=]/.test(line)) return false
+  const segs = line.split(/&&|\|\||;|\|/)
+  if (segs.some((s) => /&/.test(s))) return false // a lone & runs in the background
+  return segs.every((seg) => {
+    let w = seg.trim().split(/\s+/).filter(Boolean)
+    if (w[0] === 'rtk') w = w[1] === 'read' ? ['cat', ...w.slice(2)] : w.slice(1)
+    const [head, ...rest] = w
+    if (!head) return false
+    if (head === 'git') {
+      if (!RO_GIT.has(rest.shift() ?? '')) return false
+    } else if (head === 'node' || head === 'npm') {
+      return rest.length === 1 && ['-v', '--version'].includes(rest[0])
+    } else if (!RO_PLAIN.has(head)) return false
+    if (head === 'echo') return true // prints its words; the characters that could do more were refused above
+    if (head === 'tail' && rest.some((a) => /^-[A-Za-z0-9]*[fF]|^--f/.test(a))) return false // tail -f (or --fol, getopt takes any prefix) never ends
+    return rest.every((a) => {
+      if (a.startsWith('-')) return RO_FLAG.test(a) && !RO_DENY_FLAG.test(a)
+      if (DEVICE.test(a.split(/[\\/]/).pop()?.split('.')[0] ?? '')) return false
+      if (/[*?]/.test(a) && (head === 'echo' || /(?:^|[\\/])\.[*?]/.test(a))) return false // a glob stays inside the folder it names; .* or .? could match ..
+      return !a.startsWith('/') && !/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(a) && !outside(cwd, a)
+    })
+  })
 }
