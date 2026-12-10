@@ -8,7 +8,7 @@
   --an-edge:#3a2f6e;--an-edge2:#2a2050;--an-wall:#ddd4f7;--an-wall-top:#f0eaff;--an-wall-line:#c6bbee;--an-fa:#f7f2ff;--an-fb:#eee7fd;--an-ha:#e6def8;--an-hb:#e0d7f5;
   --an-wood:#d49a66;--an-wood1:#e7b583;--an-wood2:#a56a3f;--an-lap:#5a5fa8;--an-sign:#f0d9a8;--an-sign-edge:#b58a40;--an-plate:#fefcff;--an-note:color-mix(in srgb,#fff 86%,transparent);--an-paper:#fffaf0;--an-paper-ink:#2a2443;--an-paper-edge:#d9c9a4}
 
-.an-floor{flex:1 0 auto;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(330px,1fr);gap:14px;padding:14px;border:5px solid var(--an-edge);box-shadow:0 5px 0 var(--an-edge2);
+.an-floor{flex:1 0 auto;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(330px,auto);align-content:start;gap:14px;padding:14px;border:5px solid var(--an-edge);box-shadow:0 5px 0 var(--an-edge2);
   background:conic-gradient(var(--an-ha) 25%,var(--an-hb) 0 50%,var(--an-ha) 0 75%,var(--an-hb) 0) 0 0/32px 32px}
 
 /* many rooms: the panel stays on top of the third column instead of falling to the bottom */

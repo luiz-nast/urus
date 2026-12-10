@@ -48,7 +48,7 @@ describe('the route applied to the room that was made before the answer', () => 
     expect(t).toMatchObject({ mode: 'interview', state: 'shaping', deep: true })
     applyTriage(b, t.id, triageOf(ja, 'x'), { check: 'npm test' }, 5)
     expect(t).toMatchObject({ mode: 'quick', state: 'open', deep: false, title: 'Trocar o texto', triage: { route: 'ja', reason: 'é só trocar um texto', ready: 'pronto quando o botão diz Salvar' } })
-    expect(stepsOf(b, t)).toMatchObject([{ status: 'ready', check: { command: 'npm test' }, goal: 'troca o texto' }])
+    expect(stepsOf(b, t)).toMatchObject([{ status: 'ready', check: { command: 'npm test' }, goal: 'troca o texto', acceptance: ['O botão diz Salvar'] }])
   })
   test('conversar keeps the chat and only names the room', () => {
     const b = emptyBoard()

@@ -60,11 +60,11 @@ export class RepoGit {
     try { text = readFileSync(join(this.dir, '.worktreeinclude'), 'utf8') } catch { /* none: the default */ }
     return worktreeIncludes(text)
   }
-  // an include that .gitignore already covers must not be named again: git add refuses it
+  // a path that .gitignore already covers must not be named again, not even as an exclude: git add refuses it (a project whose .gitignore has .urus/)
   private async skip(cwd: string): Promise<string[]> {
-    const inc = this.includes()
-    const ignored = inc.length ? new Set((await git(cwd, ['check-ignore', '--', ...inc])).out.split('\n').map((l) => l.trim().replace(/\/$/, ''))) : new Set<string>()
-    return exclude(['.urus/sessions.json', ...inc.filter((n) => !ignored.has(n.replace(/\/$/, '')))])
+    const all = ['.urus/sessions.json', ...this.includes()]
+    const ignored = new Set((await git(cwd, ['check-ignore', '--', ...all])).out.split('\n').map((l) => l.trim().replace(/\/$/, '')))
+    return exclude(all.filter((n) => !ignored.has(n.replace(/\/$/, ''))))
   }
 
   // Urus commits as itself only when the owner has no git identity

@@ -28,3 +28,4 @@
 .pd .k-btn.ghost{border-color:transparent;background:none;color:var(--text-2);text-decoration:underline;text-underline-offset:3px}
 .pd .k-btn.ghost:hover{background:var(--hover)}
 .pd .en-go kbd{margin-left:10px;color:var(--en-on);border-color:color-mix(in srgb,var(--en-on) 35%,transparent);background:transparent}
+.pd-dot{color:var(--text-3);font-weight:700} /* separates one assumption or risk from the next */

@@ -4,7 +4,7 @@ import { addCard, approve, BoardError, TRIAGE_ROUTES, type Board, type Task, typ
 import { brainOpening } from './sessions'
 import { findTask, shortTitle, stepsOf, TITLE_MAX } from './tasks'
 
-export const TRIAGE_MS = 8000 // 12 s eats the 10 s goal; 6 s cuts a cold Haiku on Windows
+export const TRIAGE_MS = 15000 // live run 2026-12-10: a cold Haiku answered in 7,8 s once and passed 8 s the next time; a missed triage sends a small ask to the Opus chat, worse than 2 s more
 export interface Triage { route: TriageRoute; title: string; reason: string; ready: string }
 
 // How much the owner wants to be asked ("Quanto me perguntar", set in the Chef tab). The default shows the plan; "tudo" never runs the triage.
@@ -67,7 +67,8 @@ export function applyTriage(b: Board, taskId: string, tr: Triage, o: { check?: s
     t.mode = 'quick'
     t.state = 'open'
     t.deep = false
-    const c = addCard(b, { title: t.title, goal: t.brief || t.title, taskId: t.id, check: o.check }, 'human', at)
+    const ready = tr.ready.replace(/^pronto quando\s+/i, '').replace(/^./, (x) => x.toUpperCase()) // the triage's "pronto" is the slice's one line of Pronto quando, not the title
+    const c = addCard(b, { title: t.title, goal: t.brief || t.title, taskId: t.id, check: o.check, ...(ready ? { acceptance: [ready] } : {}) }, 'human', at)
     approve(b, [c.id], at)
   }
   t.updated = at

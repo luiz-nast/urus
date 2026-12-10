@@ -108,9 +108,11 @@ A tiny recipe box used for the live acceptance run of Urus.
 `)
 put('.gitignore', '.urus/\nnode_modules/\n')
 put('.urus/project.json', JSON.stringify({ name: SLUG === 'jogo-da-velha' ? 'Jogo da velha' : 'Receitas', created: Date.now(), cardBudgetUsd: 3, budgetUsd: 40, autonomy: 'edits', parallelTasks: 2, preview: { command: 'node serve.js', url: 'http://localhost:5177' } }, null, 2) + '\n')
-git(dir, 'init', '-q', '-b', 'main')
-git(dir, 'add', '-A')
-git(dir, 'commit', '-q', '-m', 'Initial commit')
+if (!process.env.LIVE4_NOCOMMIT) { // LIVE4_NOCOMMIT=1: a brand-new folder with no git at all, as the owner's own projects start
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'Initial commit')
+}
 
 const env = { ...process.env, URUS_PROJECTS_ROOT: projectsRoot, INIT_CWD: homeDir, URUS_OFFSCREEN: process.env.URUS_OFFSCREEN ?? '1' } // off screen unless URUS_OFFSCREEN=0
 if (process.env.LIVE4_CHEAP) Object.assign(env, { ANTHROPIC_MODEL: 'claude-haiku-5-5', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-haiku-5-5', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-haiku-5-5', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5' })

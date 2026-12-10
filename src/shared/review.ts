@@ -84,7 +84,7 @@ export function parseFindings(reply: string, keepDismissed = false): Finding[] |
 }
 
 // ---- explain: the worker's last message carries "What changed" and "Why" ----
-export const EXPLAIN_ASK = 'Your final message must have two short sections in plain words for a non-programmer: "## What changed" (what is different now) and "## Why" (why this way). Then say what the checks showed.'
+export const EXPLAIN_ASK = 'Your final message must have two short sections in plain words for a non-programmer: "## What changed" (what is different now) and "## Why" (why this way). Keep those two headings in English, but write everything under them in Brazilian Portuguese: the owner reads it in pt-BR. Then say what the checks showed.'
 
 const HEAD = /^\s*(#{1,6}\s+|\*\*)?(what changed|why)(\*\*)?\s*(:?)\s*(.*)$/i
 export function parseExplain(text: string): { changed: string; why: string } {

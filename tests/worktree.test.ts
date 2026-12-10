@@ -224,6 +224,16 @@ describe('RepoGit safety', () => {
     expect(await g.commit(wt, 'step', ['dist/x.js', 'gone.txt', 'real.txt'])).toBe(true)
     expect((await git(wt, ['show', '--name-only', '--format=', 'HEAD'])).out.trim()).toBe('real.txt')
   })
+  test('a new folder whose .gitignore already has .urus/ gets its first commit (git add refuses even an exclude under an ignored folder)', async () => {
+    const dir = tmp()
+    mkdirSync(join(dir, '.urus'))
+    writeFileSync(join(dir, '.urus', 'sessions.json'), '{}\n')
+    writeFileSync(join(dir, '.gitignore'), '.urus/\nnode_modules/\n')
+    writeFileSync(join(dir, 'a.txt'), 'one\n')
+    const g = new RepoGit(dir, join(tmp(), 'wt'))
+    expect(await g.ensureCommit()).toMatchObject({ made: true })
+    expect((await git(dir, ['ls-tree', '-r', '--name-only', 'HEAD'])).out.trim().split('\n').sort()).toEqual(['.gitignore', 'a.txt'])
+  })
   test('a folder inside another repository is left alone until the owner says so (here), then it gets a repository of its own', async () => {
     const outer = tmp()
     await git(outer, ['init', '-q'])
