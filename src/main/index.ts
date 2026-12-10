@@ -568,7 +568,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
   const resumed = new Set<string>() // projects whose approved slices were picked up again after the app started
   boardIpc('boardGet', async (slug) => {
     await refreshCommits(slug)
-    if (!resumed.has(slug)) { // the owner said "Pode fazer" before the app closed: the room goes on by itself, as the stop note promises
+    if (!resumed.has(slug) && !demoOn()) { // a demo board is a picture: nothing starts. The owner said "Pode fazer" before the app closed: the room goes on by itself, as the stop note promises
       resumed.add(slug)
       if (boardOf(slug).board.cards.some((c) => c.status === 'ready')) void loadSdk().then(() => runnerOf(slug).kick())
     }
