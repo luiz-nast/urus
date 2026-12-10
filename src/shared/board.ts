@@ -7,7 +7,7 @@ import type { DetectedCheck } from './checks'
 import type { SpendId } from './chef'
 import type { Asking } from './triagem'
 import type { ClaudeMdView, TaskView } from './sessions'
-import { parseFindings, parseExplain, SEVERITIES, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
+import { isGrave, parseFindings, parseExplain, SEVERITIES, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
 
 export const STATUSES = ['inbox', 'ready', 'doing', 'needs', 'review', 'done', 'blocked', 'failed'] as const
 export type Status = (typeof STATUSES)[number]
@@ -223,13 +223,17 @@ export function retry(b: Board, id: string, at = now()): Card {
   return c
 }
 
-// The card the runner starts next: a sent-back card first, then the first Ready one whose dependencies are Done.
+// A step the next one may build on: accepted, or waiting for the owner's look with a green check and no grave finding (the sala provada:
+// the check is the proof, the owner sees the room at the end). A step with no check still waits for the owner.
+export const proved = (c: Pick<Card, 'status' | 'check' | 'findings'>): boolean => c.status === 'done' || (c.status === 'review' && c.check?.ok === true && !c.findings.some(isGrave))
+
+// The card the runner starts next: a sent-back card first, then the first Ready one whose dependencies are proved.
 // `skip` holds task ids that must not start now (a step of theirs already runs, or they are parked).
 // A card runs the cheap way when the brain marked it (cheap) or its room is a Rápido; a card with a model of its own keeps it.
 export const cheapCard = (c: Pick<Card, 'cheap' | 'model'>, t?: Pick<Task, 'mode'>): boolean => !c.model && (c.cheap || t?.mode === 'quick')
 
 export function nextCard(cards: Card[], skip: ReadonlySet<string> = new Set()): Card | undefined {
-  const done = new Set(cards.filter((c) => c.status === 'done').map((c) => c.id))
+  const done = new Set(cards.filter(proved).map((c) => c.id))
   const open = cards.filter((c) => !skip.has(c.taskId))
   return open.find((c) => c.status === 'doing' && c.sendBack) ?? open.find((c) => c.status === 'ready' && c.dependsOn.every((x) => done.has(x)))
 }

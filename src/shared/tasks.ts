@@ -1,6 +1,6 @@
 // Tasks: the object the owner works with. A task owns steps (cards), a plan and a branch. Urus owns every transition.
 // Pure functions over a Board, like board.ts. No Node or DOM imports.
-import { addCard, addTask, approve, BoardError, find, LENS_MAX, POLISH_MAX, type AskDto, type Board, type Card, type PolishStop, type Task, type TaskMode } from './board'
+import { addCard, addTask, approve, BoardError, find, LENS_MAX, POLISH_MAX, proved, type AskDto, type Board, type Card, type PolishStop, type Task, type TaskMode } from './board'
 import { isGrave, type Suggestion } from './review'
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -30,6 +30,8 @@ export function findTask(b: Board, id: string): Task {
 export const stepsOf = (b: Pick<Board, 'cards'>, t: Pick<Task, 'id'>): Card[] => b.cards.filter((c) => c.taskId === t.id)
 // steps that are part of the work: ideas left in the Inbox and a plan that waits do not count
 const live = (b: Pick<Board, 'cards'>, t: Task): Card[] => stepsOf(b, t).filter((c) => c.status !== 'inbox')
+// the room keeps working: a step still runs or waits its turn, and every step that waits for the owner is proved (green check, no grave finding)
+const flowing = (cs: Card[]): boolean => cs.some((c) => c.status === 'doing' || c.status === 'ready') && cs.filter((c) => c.status === 'review').every(proved)
 
 // The stage is stored only for shaping, parked and merged; everything else follows the steps.
 export function taskStage(b: Pick<Board, 'cards'>, t: Task): Stage {
@@ -40,7 +42,7 @@ export function taskStage(b: Pick<Board, 'cards'>, t: Task): Stage {
   const cs = live(b, t)
   if (!cs.length) return 'shaping'
   if (cs.some((c) => c.status === 'needs' || c.status === 'failed' || c.status === 'blocked')) return 'needs'
-  if (cs.some((c) => c.status === 'review')) return 'review'
+  if (cs.some((c) => c.status === 'review')) return flowing(cs) ? 'running' : 'review'
   if (cs.some((c) => c.status === 'doing')) return 'running'
   if (cs.every((c) => c.status === 'done')) return 'review' // every step accepted: the task itself waits for Accept
   return 'ready'
@@ -319,6 +321,7 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
       const grave = c.findings.filter(isGrave)
       const kind: NeedKind = checkFailed(c) ? 'failure' : grave.length ? 'finding' : 'review'
       if (kind === 'review' && t && polishing(t)) continue // Lapidar goes round: the owner sees only the end
+      if (kind === 'review' && t && flowing(live(b, t))) continue // the room still works: the owner sees it once, at the end
       out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check falhou' : kind === 'finding' ? 'a leitura achou um problema grave' : 'pronta para revisar'}`, detail: kind === 'failure' ? c.check!.output : kind === 'finding' ? grave.map((f) => f.summary).join('\n') : c.summary, at: c.updated })
     }
   }

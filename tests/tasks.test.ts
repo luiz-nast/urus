@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { accept, addCard, applyEvent, approve, emptyBoard, parseBoard, sendBack, type Board } from '../src/shared/board'
+import { accept, addCard, applyEvent, approve, emptyBoard, nextCard, parseBoard, sendBack, type Board } from '../src/shared/board'
 import { defaultCheck, detectChecks } from '../src/shared/checks'
 import { acceptTask, addLearned, answerAsk, approvePlan, askMore, startNow, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setAsk, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
 import { BoardService, boardFile } from '../src/main/board/service'
@@ -108,6 +108,34 @@ describe('task lifecycle', () => {
     acceptTask(b, t.id)
     expect(taskStage(b, t)).toBe('done')
     expect(t).toMatchObject({ conflict: '', state: 'merged' })
+  })
+  test('a step with a green check lets the next one start; the owner sees the room once, at the end (sala provada)', () => {
+    const b = emptyBoard()
+    const t = plan(b, 3)
+    b.cards[1].dependsOn = ['C-1']
+    b.cards[2].dependsOn = ['C-1', 'C-2']
+    approvePlan(b, t.id, ['C-1', 'C-2', 'C-3'])
+    const green = (id: string) => { applyEvent(b, id, { t: 'start' }); applyEvent(b, id, { t: 'check', ok: true, output: 'ok' }); applyEvent(b, id, { t: 'review', evidence: [], summary: 's' }) }
+    green('C-1')
+    expect(nextCard(b.cards)?.id).toBe('C-2')
+    expect(taskStage(b, t)).toBe('running')
+    expect(buildNeeds(b, []).filter((n) => n.kind === 'review')).toEqual([])
+    green('C-2')
+    green('C-3')
+    expect(taskStage(b, t)).toBe('review')
+    expect(buildNeeds(b, []).filter((n) => n.kind === 'review').map((n) => n.cardId)).toEqual(['C-1', 'C-2', 'C-3'])
+  })
+  test('a step that nothing proved, or with a red check, still holds the next one for the owner', () => {
+    const b = emptyBoard()
+    const t = plan(b, 2)
+    b.cards[1].dependsOn = ['C-1']
+    approvePlan(b, t.id, ['C-1', 'C-2'])
+    finish(b, 'C-1') // no check ran
+    expect(nextCard(b.cards)).toBeUndefined()
+    expect(taskStage(b, t)).toBe('review')
+    expect(buildNeeds(b, []).map((n) => n.kind)).toContain('review')
+    applyEvent(b, 'C-1', { t: 'check', ok: false, output: 'fail' })
+    expect(nextCard(b.cards)).toBeUndefined()
   })
   test('a failed step puts the task in Needs you', () => {
     const b = emptyBoard()
