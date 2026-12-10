@@ -94,3 +94,9 @@ export function readOnlyShell(cmd: string, cwd: string, shell: 'Bash' | 'PowerSh
     })
   })
 }
+
+// The dev runs the slice's own check (the command Urus runs after it anyway), maybe with its output cut: npm test 2>&1 | tail -15
+export function isOwnCheck(cmd: string, check: string): boolean {
+  const bare = cmd.trim().replace(/\s*\|\s*(?:tail|head)(?:\s+-n)?\s+-?\d+\s*$/, '').replace(/\s+2>&1\s*$/, '').trim()
+  return !!check.trim() && bare === check.trim()
+}

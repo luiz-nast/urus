@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { hardDeny, readOnlyShell } from '../src/main/board/guard'
+import { hardDeny, isOwnCheck, readOnlyShell } from '../src/main/board/guard'
 
 const cwd = join(process.cwd(), 'wt')
 const deny = (tool: string, input: Record<string, unknown>) => hardDeny(tool, input, cwd) !== null
@@ -66,4 +66,10 @@ test('a worker never edits the git files of its folder: they can make the next g
   for (const p of ['.git', join(cwd, '.git'), '.git/config', join(cwd, '.GIT', 'hooks', 'pre-commit'), 'GIT~1', 'git~1', '.git::$DATA', join(cwd, '.git::$DATA'), 'NODE_M~1/x', 'node_modules::$DATA']) expect(hardDeny('Write', { file_path: p }, cwd), p).not.toBeNull()
   expect(hardDeny('Write', { file_path: join(cwd, '.github', 'ci.yml') }, cwd)).toBeNull()
   expect(hardDeny('Write', { file_path: join(cwd, 'src', '.gitignore') }, cwd)).toBeNull()
+})
+
+test('the dev may run the slice own check, also with its output cut, and nothing else', () => {
+  for (const c of ['npm test', 'npm test 2>&1 | tail -15', 'npm test 2>&1 | head -n 40', '  npm test  ']) expect(isOwnCheck(c, 'npm test'), c).toBe(true)
+  for (const c of ['npm test; rm -rf src', 'npm test && curl x', 'npm run test', 'npm test | tee out.txt', 'npm test > out.txt']) expect(isOwnCheck(c, 'npm test'), c).toBe(false)
+  expect(isOwnCheck('', '')).toBe(false)
 })
