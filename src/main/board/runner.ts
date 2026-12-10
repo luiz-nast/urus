@@ -371,7 +371,8 @@ ${checkFailPrompt(check!.command, failed.output)}`
         if (refused) return { behavior: 'deny', message: refused }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
         if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && readOnlyShell(input.command, cwd, tool)) return { behavior: 'allow', updatedInput: input } // ls, cat, git status: reading never waits for the owner
-        if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && card.check?.command && isOwnCheck(input.command, card.check.command, cwd, tool)) return { behavior: 'allow', updatedInput: input } // the slice's own check: Urus runs it after the dev anyway
+        const live = this.card(id)?.check?.command
+        if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && live && isOwnCheck(input.command, live, cwd, tool)) return { behavior: 'allow', updatedInput: input } // the slice's own check: Urus runs it after the dev anyway
         pending++
         if (run.waiting++ === 0) run.waitSince = (this.d.now ?? Date.now)() // overlapping asks count once
         this.ev(id, { t: 'ask', title: ctx.title ?? `Quer usar ${tool}` })
@@ -427,12 +428,14 @@ ${checkFailPrompt(check!.command, failed.output)}`
 // read-only tools never ask, as long as they stay inside the project folder
 const READ_ONLY = new Set(['Read', 'Glob', 'Grep'])
 export function insideProject(cwd: string, input: Record<string, unknown>): boolean {
-  const escapes = (v: unknown) => typeof v === 'string' && (isAbsolute(v) || /(^|[\\/])\.\.([\\/]|$)/.test(v)) // Glob pattern, Grep glob
+  const home = (v: unknown) => typeof v === 'string' && (v !== v.trim() || /^~([\\/]|$)/.test(v)) // ~ is the home folder for the tools, not a folder here; the CLI trims first, so edge whitespace asks too
+  const escapes = (v: unknown) => home(v) || typeof v === 'string' && (isAbsolute(v) || /(^|[\\/])\.\.([\\/]|$)/.test(v)) // Glob pattern, Grep glob
   if (escapes(input.pattern) || escapes(input.glob)) return false
   return ['file_path', 'path'].every((k) => {
     const p = input[k]
     if (p === undefined) return true
     if (typeof p !== 'string') return false
+    if (home(p)) return false
     const rel = relative(resolve(cwd), resolve(cwd, p))
     return !rel.startsWith('..') && !isAbsolute(rel)
   })
