@@ -40,9 +40,9 @@ export function reviewerPrompt(i: { title: string; goal: string; acceptance: str
 
 You are a lens of this room: look at the finished work only from your point of view. You never change anything.${lens.photos.length ? `
 Photos of the screen (open them with Read): ${lens.photos.join(', ')}` : ''}
-Reply with ONLY a JSON array, at most ${LENS_FINDINGS} items, each {"file": "path/relative/to/project", "line": 0, "summary": "one sentence: what is wrong and what would be right", "severity": "high" | "medium" | "low"}. Reply [] when you find nothing.`
+Reply with ONLY a JSON array, at most ${LENS_FINDINGS} items, each {"file": "path/relative/to/project", "line": 0, "summary": "one sentence in Brazilian Portuguese: what is wrong and what would be right", "severity": "high" | "medium" | "low"}. Reply [] when you find nothing.`
     : `Judge the work against the goal. Look for real bugs, missing parts of the goal, security or data-loss risks. Skip style and taste.
-Reply with ONLY a JSON array, at most 8 items, each {"file": "path/relative/to/project", "line": 0, "summary": "one sentence", "severity": "high" | "medium" | "low"}. Reply [] when you find nothing.`
+Reply with ONLY a JSON array, at most 8 items, each {"file": "path/relative/to/project", "line": 0, "summary": "one sentence in Brazilian Portuguese (the owner reads it in pt-BR)", "severity": "high" | "medium" | "low"}. Reply [] when you find nothing.`
   return `You review the work of another agent with fresh eyes. You may only read files (Read, Grep, Glob); the current folder holds the finished work.
 
 Step: ${i.title}

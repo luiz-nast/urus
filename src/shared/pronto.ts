@@ -49,7 +49,7 @@ export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 're
     before: shot, after: last?.shots?.after ?? '', at: last?.shots?.at ?? 0,
     changed: cut(cs.map((c) => oneLine(c.changed || c.summary)).filter(Boolean).join(' ') || oneLine(t.summary) || 'O dev não explicou a mudança.', 260),
     why: cut(oneLine([...cs].reverse().map((c) => c.why).find(Boolean) ?? '') || (t.brief.trim() && t.brief.trim() !== t.title.trim() ? oneLine(t.brief) : `Você pediu: ${t.title}.`), 260),
-    assumed: cut(t.assumptions.length ? t.assumptions.join(' ') : 'Nada além do que você pediu.', 260),
+    assumed: cut(t.assumptions.length ? t.assumptions.join(' · ') : 'Nada além do que você pediu.', 260),
     lines: r.lines, reviewed: read,
     reviewer: !read ? 'Leitura: não leu esta sala (pequena demais).' : soft ? `Leitura: nenhum achado grave, ${soft === 1 ? '1 ponto leve' : `${soft} pontos leves`}.` : 'Leitura: nenhum achado grave.',
     files: withDiff ? parseStat(withDiff.diff) : [],
