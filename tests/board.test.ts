@@ -222,6 +222,14 @@ describe('schema check and strip', () => {
     expect(r.board.tasks[0]).toMatchObject({ branch: '', worktree: '', base: 'main' })
   })
 
+  test('a work folder Urus made survives a restart, with Windows backslashes too (live run: the room tried to make it again)', () => {
+    for (const worktree of ['C:\\Users\\x\\projects\\.urus\\worktrees\\app\\T-1', 'C:/Users/x/projects/.urus/worktrees/app/T-1']) {
+      const r = parseBoard(JSON.stringify({ v: 2, tasks: [{ id: 'T-1', title: 't', branch: 'urus/T-1', worktree, base: 'main' }], cards: [] }))
+      if (!r.ok) throw new Error(r.message)
+      expect(r.board.tasks[0]).toMatchObject({ branch: 'urus/T-1', worktree })
+    }
+  })
+
   test('needsCount counts asks, waiting cards without an ask, the plan and proposed molds', () => {
     const b = two()
     expect(needsCount(b, [])).toBe(1) // the plan

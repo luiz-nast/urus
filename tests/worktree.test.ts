@@ -109,6 +109,16 @@ describe('RepoGit (real git)', () => {
     await g.addWorktree(wt, 'urus/T-5')
     expect(await g.branch(wt)).toBe('urus/T-5')
   })
+
+  test('a room whose board lost the folder path gets its folder back, with the work in it (live run: "already exists")', async () => {
+    const { g } = await repo()
+    const wt = g.worktreePath('T-6')
+    await g.addWorktree(wt, 'urus/T-6')
+    writeFileSync(join(wt, 'work.txt'), 'slice 1\n')
+    await g.addWorktree(wt, 'urus/T-6', true) // the room owns the branch: same folder, nothing lost
+    expect(readFileSync(join(wt, 'work.txt'), 'utf8')).toBe('slice 1\n')
+    await expect(g.addWorktree(wt, 'urus/T-6')).rejects.toThrow(/já existe/) // a branch the board does not own is never attached to
+  })
 })
 
 describe('runCheck', () => {

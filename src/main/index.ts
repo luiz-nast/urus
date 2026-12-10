@@ -565,7 +565,15 @@ if (!app.requestSingleInstanceLock({ paths })) {
     try { return read(join(gitOf(slug).worktreePath(taskId(task)), SHOT_DIR, file)) } catch { /* the room is closed: its photos were kept for the Vitrine */ }
     try { return read(join(dirOf(slug), ...SHOWCASE_DIR.split('/'), file)) } catch { return null }
   })
-  boardIpc('boardGet', async (slug) => { await refreshCommits(slug); return snapOf(slug) })
+  const resumed = new Set<string>() // projects whose approved slices were picked up again after the app started
+  boardIpc('boardGet', async (slug) => {
+    await refreshCommits(slug)
+    if (!resumed.has(slug)) { // the owner said "Pode fazer" before the app closed: the room goes on by itself, as the stop note promises
+      resumed.add(slug)
+      if (boardOf(slug).board.cards.some((c) => c.status === 'ready')) void loadSdk().then(() => runnerOf(slug).kick())
+    }
+    return snapOf(slug)
+  })
   boardIpc('boardAct', async (slug, act) => {
     const a = (act && typeof act === 'object' ? act : {}) as Partial<BoardAct> & Record<string, unknown>
     const svc = boardOf(slug)

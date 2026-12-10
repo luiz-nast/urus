@@ -112,6 +112,10 @@ export class RepoGit {
       await git(this.dir, ['worktree', 'prune'])
       mkdirSync(dirname(path), { recursive: true })
       const have = (await git(this.dir, ['show-ref', '--verify', '-q', `refs/heads/${branch}`])).code === 0
+      if (have && reuse) { // the board lost the folder's path (an old board read on Windows): git may still hold the folder on this very branch
+        const list = (await git(this.dir, ['worktree', 'list', '--porcelain'])).out.split(/\r?\n\r?\n/)
+        if (list.some((w) => w.split(/\r?\n/).some((l) => l.startsWith('worktree ') && same(l.slice(9), path)) && w.includes(`branch refs/heads/${branch}`))) { this.link(path); return }
+      }
       if (have && !reuse) throw new Error(`A branch ${branch} já existe e guarda trabalho que não está neste quadro. Renomeie ou apague e tente de novo.`)
       await must(this.dir, have ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path])
       this.link(path)

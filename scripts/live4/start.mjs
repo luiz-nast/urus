@@ -12,13 +12,14 @@ rmSync('scripts/live4/STOP', { force: true })
 for (const f of ['results.jsonl', 'console.log', 'app.log']) rmSync(join('scripts/live4', f), { force: true })
 if (!process.argv.includes('--no-build')) execFileSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', 'npm run build'], { cwd: repo, stdio: 'inherit' })
 
-const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'urus-live4-'))
+const REUSE = process.env.LIVE4_REUSE // LIVE4_REUSE=<root of an earlier run>: start the app again on the same projects (a new build, the same rooms)
+const root = REUSE || mkdtempSync(join(realpathSync.native(tmpdir()), 'urus-live4-'))
 const projectsRoot = join(root, 'projects')
 const homeDir = join(root, 'home-workspace')
 const dir = join(projectsRoot, SLUG)
 mkdirSync(join(root, 'ud'), { recursive: true })
 mkdirSync(homeDir, { recursive: true })
-const put = (rel, text) => { const f = join(dir, ...rel.split('/')); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, text) }
+const put = REUSE ? () => {} : (rel, text) => { const f = join(dir, ...rel.split('/')); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, text) }
 
 put('serve.js', `// static server for public/ and src/ on http://localhost:5177
 const http = require('node:http'); const { readFile } = require('node:fs'); const { join, extname } = require('node:path')
@@ -108,7 +109,7 @@ A tiny recipe box used for the live acceptance run of Urus.
 `)
 put('.gitignore', '.urus/\nnode_modules/\n')
 put('.urus/project.json', JSON.stringify({ name: SLUG === 'jogo-da-velha' ? 'Jogo da velha' : 'Receitas', created: Date.now(), cardBudgetUsd: 3, budgetUsd: 40, autonomy: 'edits', parallelTasks: 2, preview: { command: 'node serve.js', url: 'http://localhost:5177' } }, null, 2) + '\n')
-if (!process.env.LIVE4_NOCOMMIT) { // LIVE4_NOCOMMIT=1: a brand-new folder with no git at all, as the owner's own projects start
+if (!process.env.LIVE4_NOCOMMIT && !REUSE) { // LIVE4_NOCOMMIT=1: a brand-new folder with no git at all, as the owner's own projects start
   git(dir, 'init', '-q', '-b', 'main')
   git(dir, 'add', '-A')
   git(dir, 'commit', '-q', '-m', 'Initial commit')
