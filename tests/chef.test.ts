@@ -2,9 +2,20 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { ASKING_LEVELS, askingPlan, chefSummary, SPEND, spendOf, usd } from '../src/shared/chef'
+import { ASKING_LEVELS, askingPlan, autonomyFor, chefSummary, SPEND, spendOf, usd } from '../src/shared/chef'
 import { ASKING, triagePrompt } from '../src/shared/triagem'
 import type { TriageRoute } from '../src/shared/board'
+
+describe('autonomyFor: what a room copy gets when nothing is saved', () => {
+  test('plano and essencial give edits; tudo asks; an untrusted project always asks; a saved edits stays', () => {
+    expect(autonomyFor(null, 'plano', true)).toBe('edits')
+    expect(autonomyFor(null, 'essencial', true)).toBe('edits')
+    expect(autonomyFor(null, 'tudo', true)).toBe('ask')
+    for (const level of ASKING) expect(autonomyFor('ask', level, true)).toBe('ask') // the owner's explicit Perguntar beats the level
+    expect(autonomyFor('edits', 'tudo', true)).toBe('edits')
+    for (const level of ASKING) expect(autonomyFor('edits', level, false)).toBe('ask')
+  })
+})
 
 describe('Quanto me perguntar: level x route', () => {
   test('every level and route gives a plan, and the three levels are the ones the owner sees', () => {

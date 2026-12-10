@@ -1,5 +1,6 @@
 // Hard denies for a card's worker: whatever the autonomy setting, these never run and never ask.
-import { isAbsolute, relative, resolve } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 const outside = (cwd: string, p: string): boolean => {
   const rel = relative(resolve(cwd), resolve(cwd, p.replace(/^~(?=[\\/]|$)/, '/~')))
@@ -29,7 +30,8 @@ const SHARED = 'That folder is shared with your real project; this worker may no
 // `shared`: folders that are junctions to the real project (node_modules); writing through one would reach the owner's checkout.
 // shortcut: the shell check is a text scan for path-like words, not a parser; a determined script can hide a path. The worktree is a copy, push is the line that matters.
 export function hardDeny(tool: string, input: Record<string, unknown>, cwd: string, shared: string[] = ['node_modules']): string | null {
-  const isShared = (p: string) => { const first = relative(resolve(cwd), resolve(cwd, p)).split(/[\\/]/)[0].toLowerCase(); return shared.some((n) => n.toLowerCase() === first) }
+  // a shared entry may be nested (packages/a/node_modules): it matches as a whole-segment prefix of the path
+  const isShared = (p: string) => { const segs = relative(resolve(cwd), resolve(cwd, p)).toLowerCase().split(/[\\/]/); return shared.some((n) => { const ns = n.toLowerCase().split(/[\\/]/).filter(Boolean); return ns.length > 0 && ns.every((s, i) => s === segs[i]) }) }
   if (EDIT_TOOLS.has(tool)) {
     for (const k of ['file_path', 'notebook_path']) {
       const p = input[k]
@@ -57,6 +59,33 @@ export function hardDeny(tool: string, input: Record<string, unknown>, cwd: stri
     }
   }
   return null
+}
+
+// An edit the dev may make without asking: a plain file inside the work folder, after symlinks and junctions are followed,
+// and not a file the CLI loads as settings (.claude/*, .mcp.json, .vscode/*): a rule or hook planted there would run shell with no gate on the next worker.
+// Anything else asks the owner.
+export function plainEdit(cwd: string, input: Record<string, unknown>): boolean {
+  const real = (p: string): string => {
+    let rest = ''
+    for (let cur = resolve(p); ; cur = dirname(cur)) {
+      try { return join(realpathSync.native(cur), rest) } catch { /* not there yet: look at its parent */ }
+      if (dirname(cur) === cur) return resolve(p)
+      rest = join(basename(cur), rest)
+    }
+  }
+  const root = real(cwd)
+  let any = false
+  for (const k of ['file_path', 'notebook_path']) {
+    const p = input[k]
+    if (p === undefined) continue
+    if (typeof p !== 'string') return false
+    any = true
+    const rel = relative(root, real(resolve(cwd, p)))
+    if (rel.startsWith('..') || isAbsolute(rel)) return false
+    const segs = rel.split(/[\\/]/).map((s) => s.replace(/[. ]+$/, '').toLowerCase()) // Windows ignores trailing dots and spaces
+    if (segs.some((s) => s === '.claude' || s === '.vscode') || segs[segs.length - 1] === '.mcp.json') return false
+  }
+  return any
 }
 
 // A shell line that only reads (ls, cat, git status, rtk read...) inside the work folder: a worker runs it without asking the owner.

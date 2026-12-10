@@ -12,7 +12,7 @@ import { MODELS } from '../../shared/claude'
 import { isQuota } from '../../shared/chat'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
 import { judgeCount, type CheckRun } from './checkrun'
-import { hardDeny, isOwnCheck, readOnlyShell } from './guard'
+import { hardDeny, isOwnCheck, plainEdit, readOnlyShell } from './guard'
 import type { RepoGit } from './git'
 import type { BoardService } from './service'
 
@@ -351,7 +351,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
     const options: Options = {
       ...this.d.base(),
       cwd,
-      permissionMode: this.d.autonomy?.() === 'edits' ? 'acceptEdits' : 'default',
+      permissionMode: 'default', // never the SDK's acceptEdits: it also waves through mkdir, touch and mv
       maxBudgetUsd: o.cap - o.base, // the cap is per card, not per run
       agentProgressSummaries: true,
       abortController: run.ac,
@@ -370,6 +370,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
         const refused = hardDeny(tool, input, cwd, this.d.git?.linked())
         if (refused) return { behavior: 'deny', message: refused }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
+        if (EDITS.has(tool) && this.d.autonomy?.() === 'edits' && this.d.git && !sameDir(cwd, this.d.dir) && plainEdit(cwd, input)) return { behavior: 'allow', updatedInput: input } // only in the room copy (cwd is the owner's own folder without git or without a worktree), and never settings the CLI loads
         if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && readOnlyShell(input.command, cwd, tool)) return { behavior: 'allow', updatedInput: input } // ls, cat, git status: reading never waits for the owner
         const live = this.card(id)?.check?.command
         if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && live && isOwnCheck(input.command, live, cwd, tool)) return { behavior: 'allow', updatedInput: input } // the slice's own check: Urus runs it after the dev anyway
@@ -427,6 +428,8 @@ ${checkFailPrompt(check!.command, failed.output)}`
 
 // read-only tools never ask, as long as they stay inside the project folder
 const READ_ONLY = new Set(['Read', 'Glob', 'Grep'])
+const sameDir = (a: string, b: string): boolean => (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b))
+const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 export function insideProject(cwd: string, input: Record<string, unknown>): boolean {
   const home = (v: unknown) => typeof v === 'string' && (v !== v.trim() || /^~([\\/]|$)/.test(v)) // ~ is the home folder for the tools, not a folder here; the CLI trims first, so edge whitespace asks too
   const escapes = (v: unknown) => home(v) || typeof v === 'string' && (isAbsolute(v) || /(^|[\\/])\.\.([\\/]|$)/.test(v)) // Glob pattern, Grep glob

@@ -1,9 +1,10 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { BoardService } from '../src/main/board/service'
+import { plainEdit } from '../src/main/board/guard'
 import { ladder, ProjectRunner, type RunnerDeps } from '../src/main/board/runner'
 import { settingSourcesFor } from '../src/main/claude/trust'
 import { addCard, approve, sendBack, type Card } from '../src/shared/board'
@@ -228,7 +229,7 @@ test('a card worker takes settingSources from base(), read at each start (trust 
   expect(h.calls.map((c) => c.options.settingSources)).toEqual([['user'], ['user', 'project', 'local']])
 })
 
-test('autonomy edits maps to acceptEdits; push and changes outside the folder are refused in canUseTool and the hook, never asked', async () => {
+test('autonomy edits keeps permissionMode default; push and changes outside the folder are refused in canUseTool and the hook, never asked', async () => {
   const seen: string[] = []
   let hook = ''
   const h = harness({ 'C-1': [async (o) => {
@@ -240,10 +241,80 @@ test('autonomy edits maps to acceptEdits; push and changes outside the folder ar
   h.add('Pushy')
   h.runner.kick()
   await h.idle()
-  expect(h.calls[0].options.permissionMode).toBe('acceptEdits')
+  expect(h.calls[0].options.permissionMode).toBe('default')
   expect(seen).toEqual(['deny', 'deny'])
   expect(hook).toBe('deny')
   expect(h.asks).toHaveLength(0)
+})
+
+describe('edits autonomy lets the dev edit files in the room copy only', () => {
+  const sig = () => ({ signal: new AbortController().signal }) as never
+  const withGit = { hasCommits: async () => true, ensureCommit: async () => ({ made: false, files: 0, left: [], nested: false }), branch: async () => 'main', worktreePath: (id: string) => join(tmpdir(), 'urus-wt-x', id), addWorktree: async () => {}, diffStat: async () => '', linked: () => ['node_modules'] } as unknown as RunnerDeps['git']
+  const run = async (over: Partial<RunnerDeps> | ((dir: string) => Partial<RunnerDeps>), tryTools: (cwd: string, can: NonNullable<Options['canUseTool']>) => Promise<string[]>) => {
+    let got: string[] = []
+    const h = harness({ 'C-1': [async (o) => { got = await tryTools(o.cwd!, o.canUseTool!) }, result()] }, over)
+    h.add('Edits')
+    h.runner.kick()
+    await new Promise((r) => setTimeout(r, 80)) // a pending ask would hold the worker: answer it below
+    for (const a of h.asks) a.res({ behavior: 'deny', message: 'no' })
+    await h.idle()
+    return { got, h }
+  }
+  const call = (can: NonNullable<Options['canUseTool']>, t: string, i: Record<string, unknown>) => can(t, i, sig()).then((r) => r?.behavior)
+
+  test('with git: Edit and Write inside pass; hard denies still hold; a Bash mkdir still asks', async () => {
+    const { got, h } = await run({ git: withGit, autonomy: () => 'edits' }, async (_cwd, can) => {
+      const out: string[] = []
+      for (const [t, i] of [
+        // relative paths: the temp dir of this machine may itself hold an 8.3 name (LUIZ~1), which the guard refuses by design
+        ['Write', { file_path: 'a.txt' }], ['Edit', { file_path: 'src/b.ts' }],
+        ['Write', { file_path: '../x.txt' }], ['Write', { file_path: 'C:\\Windows\\x.txt' }], ['Write', { file_path: '~/x.txt' }],
+        ['Write', { file_path: 'GIT~1/config' }], ['Write', { file_path: 'a.txt::$DATA' }],
+        ['Write', { file_path: '.GIT/config' }], ['Write', { file_path: 'NODE_MODULES/x.js' }],
+      ] as const) out.push(String(await call(can, t, { ...i })))
+      return out
+    })
+    expect(got).toEqual(['allow', 'allow', 'deny', 'deny', 'deny', 'deny', 'deny', 'deny', 'deny'])
+    expect(h.asks).toHaveLength(0)
+    const r = await run({ git: withGit, autonomy: () => 'edits' }, async (_c, can) => { void call(can, 'Bash', { command: 'mkdir x' }); return [] })
+    expect(r.h.asks).toHaveLength(1)
+    expect(r.h.calls[0].options.permissionMode).toBe('default')
+  })
+
+  test('settings the CLI loads, nested shared junctions and symlinks never pass without asking', async () => {
+    const { got, h } = await run({ git: { ...withGit, linked: () => ['packages/a/node_modules'] } as never, autonomy: () => 'edits' }, async (_cwd, can) => {
+      const out: string[] = []
+      for (const p of ['packages/a/node_modules/x.js', 'Packages\\A\\Node_Modules\\x.js']) out.push(String(await call(can, 'Write', { file_path: p })))
+      for (const p of ['.claude/settings.local.json', '.CLAUDE/settings.local.json', '.claude\\settings.json', './.claude/../.claude/settings.json', '.claude./settings.json', '.mcp.json', 'sub/.MCP.json', '.vscode/settings.json', 'CLAUDE~1/settings.json']) void call(can, 'Write', { file_path: p }) // asks hold the worker: not awaited
+      return out
+    })
+    expect(got).toEqual(['deny', 'deny']) // nested junction: a hard deny, never an ask
+    expect(h.asks).toHaveLength(8) // CLAUDE~1 is a hard deny: 9 paths, 8 asks
+  })
+
+  test('a room copy path that resolves into another folder through a symlink asks', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'urus-pe-'))
+    const out = mkdtempSync(join(tmpdir(), 'urus-pe-out-'))
+    mkdirSync(join(cwd, '.claude'))
+    let linked = true
+    try { symlinkSync(out, join(cwd, 'link'), 'junction'); symlinkSync(join(cwd, '.claude'), join(cwd, 'alias'), 'junction') } catch { linked = false }
+    if (!linked) return
+    expect(plainEdit(cwd, { file_path: 'link/x.txt' })).toBe(false)
+    expect(plainEdit(cwd, { file_path: 'alias/settings.json' })).toBe(false)
+    expect(plainEdit(cwd, { file_path: 'ok.txt' })).toBe(true)
+  })
+
+  test('with the owner folder as cwd (no room copy yet) a Write asks even with git', async () => {
+    const r = await run((d) => ({ git: { ...withGit, worktreePath: () => d } as never, autonomy: () => 'edits' as const }), async (_c, can) => { void call(can, 'Write', { file_path: 'a.txt' }); return [] })
+    expect(r.h.asks).toHaveLength(1)
+  })
+
+  test('without git, or with autonomy ask, a Write asks', async () => {
+    for (const over of [{ autonomy: () => 'edits' as const }, { git: withGit, autonomy: () => 'ask' as const }]) {
+      const r = await run(over, async (_c, can) => { void call(can, 'Write', { file_path: 'a.txt' }); return [] })
+      expect(r.h.asks).toHaveLength(1)
+    }
+  })
 })
 
 test('the worker is asked for What changed and Why, the runner stores both, and the reviewer starts once the step is in Review', async () => {

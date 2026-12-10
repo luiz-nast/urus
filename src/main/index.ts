@@ -38,7 +38,7 @@ import { ASKING, applyTriage, timesLine, toConversation, triageOf, type Asking }
 import { buildSnap } from './board/snap'
 import { readPlanUsage } from './claude/usage'
 import { demoOn, readDemo } from './board/demo'
-import { askingPlan, SPEND } from '../shared/chef'
+import { askingPlan, autonomyFor, SPEND } from '../shared/chef'
 import { AUTONOMY, REVIEW_POLICIES, type Autonomy, type ReviewPolicy } from '../shared/review'
 import { SHOWCASE_DIR } from '../shared/vitrine'
 import { approve, find as findCard, POLISH_CARDS, SHOT_FILE, nextCard, buildStrip, discardPlan, needsCount, parseBoard, retry, sendBack, TASK_MODES, type TaskMode, type AskDto, type Board, type BoardAct, type BoardSnap } from '../shared/board'
@@ -331,7 +331,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
     return p
   }
   // a repo that was cloned or adopted can plant project.json: its autonomy counts only once the owner trusts the project
-  const autonomyOf = (slug: string): Autonomy => (projects.isTrusted(slug) ? readAutonomy(dirOf(slug)) : 'ask')
+  // nothing saved (readAutonomy null) falls back to what the owner's asking level gives: plano and essencial mean edits in the room copy
+  const autonomyOf = (slug: string): Autonomy => autonomyFor(readAutonomy(dirOf(slug)), readAsking(dirOf(slug)), projects.isTrusted(slug))
   const moldList = (slug: string) => listMolds(dirOf(slug), home, readMoldsOff(dirOf(slug)))
   const asksOf = (slug: string): AskDto[] => claude.asks.list(slug).map((a) => ({ id: a.id, sessionId: a.sessionId, cardId: a.cardId ?? null, tool: a.tool, title: a.title, detail: a.detail, at: a.at }))
   const diffStat = (dir: string, files: string[]) => new Promise<string>((resolve) => {
@@ -815,7 +816,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (a.asking !== undefined) {
           writeAsking(dir, a.asking as Asking)
           const au = askingPlan(a.asking as Asking, 'conversar', true).autonomy // the level may turn edits in the room copy on; it never turns them off
-          if (au && a.autonomy === undefined) writeAutonomy(dir, au)
+          if (au && a.autonomy === undefined && readAutonomy(dir) === null) writeAutonomy(dir, au) // an explicit Perguntar is never overwritten by a level change
         }
         if (a.reviewer !== undefined) writeReviewer(dir, a.reviewer as ReviewPolicy)
         if (a.autonomy !== undefined) writeAutonomy(dir, a.autonomy as Autonomy)

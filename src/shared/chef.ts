@@ -39,6 +39,9 @@ export function askingPlan(level: Asking, route: TriageRoute, trusted: boolean):
   return { skipTriage: false, mode: 'quick', deep: false, autoApprove: false, autonomy }
 }
 
+/** The autonomy a room copy really gets: whatever the owner saved (even Perguntar) wins; nothing saved (null) falls back to what the asking level gives; never in an untrusted project. */
+export const autonomyFor = (saved: Autonomy | null, level: Asking, trusted: boolean): Autonomy => (!trusted ? 'ask' : saved ?? askingPlan(level, 'conversar', true).autonomy ?? 'ask')
+
 const TAIL: Record<Asking, string> = { tudo: 'te pergunto tudo', plano: 'te mostro o plano antes', essencial: 'só te chamo no plano' }
 /** "Hoje: até US$ 2 por pedido, 2 salas juntas, te mostro o plano antes." */
 export function chefSummary(s: { card: number; parallel: number; asking: Asking }): string {
