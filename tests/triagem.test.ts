@@ -81,11 +81,11 @@ describe('"Na verdade, vamos conversar"', () => {
     const doing = stepsOf(b, t)[0]; doing.status = 'doing'; doing.now = 'Dev: escrevendo'; doing.started = 9
     return { b, t, doing, done, rev }
   }
-  test('the unfinished slices go back, the room becomes a deep chat, worktree and branch stay', () => {
+  test('the unfinished slice is dropped, the room becomes a deep chat, worktree and branch stay', () => {
     const { b, t, doing, done, rev } = room()
     const r = toConversation(b, t.id, 'diff --git a/a.ts b/a.ts\n+novo', 50)
     expect(r.sent).toEqual([doing.id])
-    expect(doing).toMatchObject({ status: 'inbox', proposed: true, now: '', started: 0 })
+    expect(b.cards.some((c) => c.id === doing.id)).toBe(false) // the chef's plan replaces it: kept, approving would build the request twice
     expect([done.status, rev.status]).toEqual(['done', 'review'])
     expect(t).toMatchObject({ mode: 'interview', state: 'shaping', deep: true, ask: null, branch: `urus/${t.id}`, worktree: `C:/w/${t.id}`, triage: { route: 'conversar' } })
   })

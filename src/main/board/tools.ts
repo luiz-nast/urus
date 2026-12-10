@@ -57,6 +57,9 @@ export function boardTools(svc: BoardService, o: { moldExists(name: string): boo
       const taskId = o.taskFor?.()
       const task = taskId ? svc.board.tasks.find((t) => t.id === taskId) : undefined
       if (taskId && (!task || task.state === 'merged' || task.state === 'parked')) return bad(`${taskId} is closed. Cards cannot be added to it.`)
+      // another room's work is not in this room's copy until it is merged (live run: a plan built "on top of" C-1, still unmerged in T-1)
+      const foreign = taskId ? (dep as string[]).filter((d) => svc.board.cards.find((c) => c.id === d)?.taskId !== taskId) : []
+      if (foreign.length) return bad(`dependsOn lists cards of ${taskId} only. ${foreign.join(', ')} belong to another room, and its work is not in this room's folder until the owner merges it. Plan without it.`)
       if (svc.board.cards.length >= MAX_CARDS) return bad(`The board holds at most ${MAX_CARDS} cards`)
       const c = svc.mutate((b) => addCard(b, { title, goal, acceptance: (acceptance as string[]).map((a) => a.trim()), agent: agent as string, model: model as string, cheap: i.cheap === true, dependsOn: dep as string[], taskId, check }, 'orchestrator'))
       return ok(`Created ${c.id} in the Inbox as part of a plan. The owner approves the plan before anything runs.`)

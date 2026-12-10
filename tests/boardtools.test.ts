@@ -168,3 +168,18 @@ test('task_update retitles the room, short and validated', () => {
   expect(t.task_update({ title: 'Busca por ingrediente' }).isError).toBeUndefined()
   expect(svc.board.tasks[0].title).toBe('Busca por ingrediente')
 })
+
+test('a slice depends only on slices of its own room: another room is not in its folder until merged (live run 2026-12-10)', () => {
+  const svc = new BoardService(mkdtempSync(join(tmpdir(), 'urus-deps-')))
+  const other = svc.mutate((b) => createTask(b, { title: 'jogo base', brief: 'b', mode: 'plan' }))
+  const mine = svc.mutate((b) => createTask(b, { title: 'contra o computador', brief: 'b', mode: 'plan' }))
+  boardTools(svc, { moldExists: () => true, taskFor: () => other.id }).card_create({ title: 'Base', goal: 'g' })
+  const base = svc.board.cards.find((c) => c.taskId === other.id)!.id
+  const t = boardTools(svc, { moldExists: () => true, taskFor: () => mine.id })
+  const r = t.card_create({ title: 'IA', goal: 'g', dependsOn: [base] })
+  expect(r.isError).toBe(true)
+  expect(JSON.stringify(r)).toContain('another room')
+  expect(t.card_create({ title: 'IA', goal: 'g' }).isError).toBeUndefined()
+  const ia = svc.board.cards.find((c) => c.taskId === mine.id)!.id
+  expect(t.card_create({ title: 'Tela', goal: 'g', dependsOn: [ia] }).isError).toBeUndefined()
+})

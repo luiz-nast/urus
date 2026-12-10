@@ -81,19 +81,11 @@ const DIFF_MAX = 6000
 export function toConversation(b: Board, taskId: string, diff: string, at = Date.now()): { opening: string; sent: string[] } {
   const t = findTask(b, taskId)
   if (t.mode !== 'quick' || t.state !== 'open') throw new BoardError(`${t.id} não é uma sala "Faço já" aberta`)
-  const sent: string[] = []
-  for (const c of stepsOf(b, t)) {
-    if (c.status === 'done' || c.status === 'review') continue
-    if (c.status !== 'inbox') c.history.push({ at, status: 'inbox', note: 'Voltou para o chef' })
-    c.status = 'inbox'
-    c.proposed = true
-    c.now = ''
-    c.reason = ''
-    c.started = 0
-    c.sendBack = ''
-    c.updated = at
-    sent.push(c.id)
-  }
+  // the unfinished faço-já slice is the whole request in one line: the chef's plan replaces it (live run 2026-12-10: kept as a proposal,
+  // it sat beside the chef's two slices, "plano de 3 fatias", and approving would have built the request twice). The folder keeps its partial work.
+  // shortcut: the stopped dev's few cents leave the card stats with it; keep a task-level spend if rooms ever bill per room.
+  const sent = stepsOf(b, t).filter((c) => c.status !== 'done' && c.status !== 'review').map((c) => c.id)
+  b.cards = b.cards.filter((c) => !sent.includes(c.id))
   t.mode = 'interview'
   t.state = 'shaping'
   t.deep = true
@@ -105,7 +97,7 @@ export function toConversation(b: Board, taskId: string, diff: string, at = Date
   const opening = `${brainOpening(t)}
 
 I first sent this as "faço já": a dev started on it. I stopped the dev before it finished.${t.triage.ready ? ` The "pronto" line was: ${t.triage.ready}` : ''}
-The room folder and branch (${t.branch || 'not made yet'}) are kept; the unfinished slices went back to your inbox as proposals. ${d ? `What the dev changed so far (partial, may be wrong):\n\n${d.length > DIFF_MAX ? d.slice(0, DIFF_MAX) + '\n[diff cut]' : d}` : 'The dev had not changed any file yet.'}`
+The room folder and branch (${t.branch || 'not made yet'}) are kept; the unfinished slice was dropped, so plan the room from scratch. ${d ? `What the dev changed so far (partial, may be wrong):\n\n${d.length > DIFF_MAX ? d.slice(0, DIFF_MAX) + '\n[diff cut]' : d}` : 'The dev had not changed any file yet.'}`
   return { opening, sent }
 }
 
