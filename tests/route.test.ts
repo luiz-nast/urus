@@ -103,6 +103,16 @@ describe('routeOf: every room has a screen, nothing falls through', () => {
     expect(r.changed).toBe('Troquei a.ts.\nSegunda.\nTerceira x.')
     expect(r.reviewer).toBe('Leitura: o check provou; sala pequena, sem leitura extra.')
   })
+  test('Por quê: no backticks, whole sentences, never cut mid-word (live run 2026-12-10)', () => {
+    const { b, id } = room({ cards: [{ status: 'review', check: 'ok' }] })
+    b.cards[0].why = 'A lógica fica em `src/game.js`, separada da tela. ' + 'Os testes cobrem vitória e empate sem abrir o navegador. '.repeat(6)
+    const w = buildReview(snapOf(b), id)!.why
+    expect(w).not.toContain('`')
+    expect(w.length).toBeLessThanOrEqual(260)
+    expect(w).toMatch(/navegador\.$/)
+    b.cards[0].why = 'palavra '.repeat(60).trim()
+    expect(buildReview(snapOf(b), id)!.why).toMatch(/palavra…$/)
+  })
   test('a slice with no check never makes the reviewer line claim the check proved it', () => {
     const { b, id } = room({ cards: [{ status: 'review', check: 'none' }] })
     const r = buildReview(snapOf(b), id)!
@@ -174,6 +184,7 @@ describe('problemsOf: one card per kind, the most urgent first', () => {
     expect(askPt('Wants to run a command')).toBe('Quer rodar um comando')
     expect(askPt('Claude wants to edit src/a.ts')).toBe('Quer editar src/a.ts')
     expect(askPt('Quer usar Bash')).toBe('Quer usar Bash')
-    expect(askPt('Something odd', 'Bash')).toBe('Quer usar Bash')
+    expect(askPt('Something odd', 'Bash')).toBe('Quer rodar um comando')
+    expect(askPt('', 'Foo')).toBe('Quer usar Foo')
   })
 })

@@ -34,6 +34,8 @@ export function isReviewRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views'>, id
 }
 
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+// whole sentences up to n; a first sentence longer than n is cut at a word, never mid-word
+const sentences = (s: string, n: number): string => (s.length <= n ? s : /^[\s\S]*[.!?](?=\s|$)/.exec(s.slice(0, n))?.[0] ?? s.slice(0, Math.max(s.lastIndexOf(' ', n - 1), 1)) + '…')
 
 export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'> & PhotoSrc, id: string): ReviewView | null {
   const r = buildRoom(s, id)
@@ -54,7 +56,7 @@ export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 're
     before: shot, after: last?.shots?.after ?? '', at: last?.shots?.at ?? 0,
     shooting: r.shooting, previewAsk: r.previewAsk, canShoot: !!s.hasPreview || t.preview?.ok === true,
     changed: cs.map((c) => cut(plainLine(c.changed || c.summary), 140)).filter(Boolean).join('\n') || cut(plainLine(t.summary), 140) || 'O dev não explicou a mudança.',
-    why: cut(oneLine([...cs].reverse().map((c) => c.why).find(Boolean) ?? '') || (t.brief.trim() && t.brief.trim() !== t.title.trim() ? oneLine(t.brief) : `Você pediu: ${t.title}.`), 260),
+    why: sentences(plainLine([...cs].reverse().map((c) => c.why).find(Boolean) ?? '') || (t.brief.trim() && t.brief.trim() !== t.title.trim() ? oneLine(t.brief) : `Você pediu: ${t.title}.`), 260),
     assumed: cut(t.assumptions.length ? t.assumptions.join(' · ') : 'Nada além do que você pediu.', 260),
     lines: r.lines, reviewed: read,
     reviewer: !read ? (cs.every((c) => c.check?.ok === true) ? 'Leitura: o check provou; sala pequena, sem leitura extra.' : 'Leitura: sala pequena, sem leitura extra.') : soft ? `Leitura: nenhum achado grave, ${soft === 1 ? '1 ponto leve' : `${soft} pontos leves`}.` : 'Leitura: nenhum achado grave.',
