@@ -673,7 +673,7 @@ screen('responder', async ({ app, theme }) => {
   await go(p, { tab: 'tasks', task: null }, 'tasks')
   await go(p, { tab: 'tasks', task: 'T-22' }, 'pedido:T-22')
   await waitFor(p, '.pd-opt[aria-checked=true]')
-  check(await p.evaluate(() => { const g = document.querySelector('.pd-guide').getBoundingClientRect(); const a = document.querySelector('.pd .en-acts').getBoundingClientRect(); return /Pergunta 2/.test(document.querySelector('.pd-q').textContent) && /Recomendada/.test(document.querySelector('.pd-opt[aria-checked=true]').textContent) && /Agora:/.test(document.querySelector('.pd-guide').textContent) && /E agora\?/.test(document.querySelector('.pd-guide').textContent) && a.bottom <= innerHeight && g.top < a.top }), 'responder: Pergunta 2, the recommended answer marked, Agora and E agora, the buttons inside the frame')
+  check(await p.evaluate(() => { const g = document.querySelector('.pd-guide').getBoundingClientRect(); const a = document.querySelector('.pd .en-acts').getBoundingClientRect(); return /Pergunta 2 de 3/.test(document.querySelector('.pd-q').textContent) && !document.querySelector('.pd .en-hint') && /Recomendada/.test(document.querySelector('.pd-opt[aria-checked=true]').textContent) && /Agora:/.test(document.querySelector('.pd-guide').textContent) && /E agora\?/.test(document.querySelector('.pd-guide').textContent) && a.bottom <= innerHeight && g.top < a.top }), 'responder: Pergunta 2, the recommended answer marked, Agora and E agora, the buttons inside the frame')
   await shot(p, 'responder', theme, 'Pedido, a question: Pergunta 2 with the recommended answer marked, Outra coisa, Agora/E agora?, Responder (apricot, Enter) and Faz assim mesmo (f)')
 })
 screen('aprovar', async ({ app, theme }) => {

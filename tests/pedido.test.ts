@@ -13,7 +13,7 @@ describe('the pedido (a room that waits for the owner before it opens)', () => {
     const t = shaping(b)
     t.ask = { text: 'Quem pode entrar?', options: ['Qualquer conta', 'Só convidados', 'Outra coisa'], n: 2, pick: 1 }
     const p = buildPedido(snapOf(b), t.id)!
-    expect(p).toMatchObject({ kind: 'ask', head: 'Pergunta 2', label: 'Precisa de você', deep: true, plan: [] })
+    expect(p).toMatchObject({ kind: 'ask', head: 'Pergunta 2 de 3', label: 'Precisa de você', deep: true, plan: [] })
     expect(p.ask).toEqual({ text: 'Quem pode entrar?', options: [{ text: 'Qualquer conta', rec: false }, { text: 'Só convidados', rec: true }] })
     expect(p.now).toMatch(/pergunta 2 e espera/)
   })
@@ -21,9 +21,9 @@ describe('the pedido (a room that waits for the owner before it opens)', () => {
     const b = emptyBoard()
     const t = shaping(b)
     t.deep = true
-    t.ask = { text: 'Q?', options: ['A', 'Something else'], n: 4, pick: 1 }
+    t.ask = { text: 'Q?', options: ['A', 'Something else'], n: 3, pick: 1 }
     const p = buildPedido(snapOf(b), t.id)!
-    expect(p.head).toBe('Pergunta 4')
+    expect(p.head).toBe('Pergunta 3 de 3')
     expect(p.ask!.options).toEqual([{ text: 'A', rec: true }])
   })
   test('a plan: one line per slice with its proof, a check Urus did not detect is marked new with the full command', () => {

@@ -217,12 +217,15 @@ export function approvePreview(b: Board, taskId: string, command: string, at = D
   return t
 }
 
+export const MAX_ASKS = 3 // the interview is at most this many questions, then the chef plans with what it has
+
 // the brain asks the owner one question of the interview; it waits until answerAsk
 export function setAsk(b: Board, taskId: string, a: { text: string; options: string[]; pick: number }, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (t.state !== 'shaping') throw new BoardError(`${t.id} is not being shaped`)
   if (t.mode === 'quick') throw new BoardError('A quick task has no interview. Do not ask.')
   if (!t.deep) throw new BoardError('Stop asking: the owner said so. Put what is still open in task_update assumptions and write the plan now.')
+  if (t.asked >= MAX_ASKS) throw new BoardError(`You asked ${MAX_ASKS} questions. Put the rest in task_update assumptions and write the plan now.`)
   const text = a.text.trim()
   const options = a.options.map((o) => o.trim()).filter(Boolean)
   if (!text) throw new BoardError('The question is empty')

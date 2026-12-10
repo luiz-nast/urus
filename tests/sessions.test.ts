@@ -169,7 +169,8 @@ describe('send back and the brain', () => {
     expect(iv).toContain('task_ask')
     expect(iv).toContain('recommended')
     expect(iv).toContain('assumptions')
-    expect(iv).toContain('as many questions as you need')
+    expect(iv).toContain('at most 3 questions')
+    expect(iv).not.toContain('as many questions')
   })
 })
 

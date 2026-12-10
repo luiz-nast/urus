@@ -2,6 +2,7 @@
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/pedido.ts).
 import { type BoardSnap } from './board'
 import { ROOM_LABEL } from './sessions'
+import { MAX_ASKS } from './tasks'
 
 export interface PedidoView {
   id: string; title: string; branch: string; label: string
@@ -34,7 +35,7 @@ export function buildPedido(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'ch
   const a = t.ask!
   const own = a.options.filter((o) => !OTHER.test(o))
   const options = own.map((text, i) => ({ text, rec: i === (a.pick < own.length ? a.pick : 0) }))
-  return { ...base, kind: 'ask', head: `Pergunta ${a.n}`, ask: { text: a.text, options }, plan: [],
+  return { ...base, kind: 'ask', head: `Pergunta ${a.n} de ${MAX_ASKS}`, ask: { text: a.text, options }, plan: [],
     now: `O chef fez a pergunta ${a.n} e espera a sua resposta.`,
     next: 'Escolha uma resposta e confirme. Faz assim mesmo aceita as marcadas, e o chef planeja com o que tem; o resto vira suposição.' }
 }

@@ -724,8 +724,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
         if (!t.ask || !t.sessionId) throw new Error(`${id} não pergunta nada agora`)
         const text = (a.text as string).trim().slice(0, 1000)
         if (!text) throw new Error('Escreva uma resposta ou escolha uma')
-        await claude.send(slug, t.sessionId, t.deep ? `${text}
-(I want more questions: keep asking one at a time until you understand what I want.)` : text, { interrupt: true }) // first: a refusal (the brain is still replying) leaves the question in place
+        await claude.send(slug, t.sessionId, text,{ interrupt: true }) // first: a refusal (the brain is still replying) leaves the question in place
         svc.mutate((b) => answerAsk(b, id, text))
         return 'Resposta enviada.'
       }
