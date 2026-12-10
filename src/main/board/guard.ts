@@ -1,6 +1,7 @@
 // Hard denies for a card's worker: whatever the autonomy setting, these never run and never ask.
 import { realpathSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path'
 
 const outside = (cwd: string, p: string): boolean => {
   const rel = relative(resolve(cwd), resolve(cwd, p.replace(/^~(?=[\\/]|$)/, '/~')))
@@ -141,4 +142,26 @@ export function isOwnCheck(cmd: string, check: string, cwd = '', shell: 'Bash' |
   if (bare === c) return true
   const rest = cwd && bare.startsWith(c) ? /^\s*(?:;|&&)\s*(\S[\s\S]*)$/.exec(bare.slice(c.length).replace(/^\s*2>&1/, '').replace(/^\s*\|\s*(?:tail|head)(?:\s+-n)?\s+-?\d+/, '')) : null
   return !!rest && readOnlyShell(rest[1], cwd, shell)
+}
+
+// Reading the owner's skills and plugin cache never asks: text the agent is meant to load. plugins/data (tokens) and plugins/marketplaces (.git/config) are not roots.
+// Strict on purpose: anything odd (.., .git, NAME~1, streams, quotes, globs, links out of the root, a path that is not there) falls back to asking.
+const SKILL_TOOLS = new Set(['Read', 'Grep', 'Glob'])
+const real = (p: string): string | null => { try { return realpathSync.native(p) } catch { return null } }
+const inRoot = (root: string, p: string): boolean => { const r = win32.relative(root, p); return !r.startsWith('..') && !win32.isAbsolute(r) }
+const oddPath = (p: string): boolean => p !== p.trim() || /["'`*?[\]{}]|~\d|^~/.test(p) || p.replace(/^[A-Za-z]:/, '').includes(':') || p.split(/[\\/]/).some((s) => s === '..' || s.toLowerCase() === '.git')
+export function ownerSkillRead(tool: string, input: Record<string, unknown>, home: string = homedir()): boolean {
+  if (!SKILL_TOOLS.has(tool)) return false
+  const roots = [join(home, '.claude', 'plugins', 'cache'), join(home, '.claude', 'skills')].map(real).filter((r): r is string => r !== null)
+  const key = tool === 'Read' ? 'file_path' : 'path' // Grep and Glob need an explicit folder
+  const p = input[key]
+  if (typeof p !== 'string' || !win32.isAbsolute(p) || /^[\\/]{2}/.test(p) || oddPath(p)) return false // UNC: realpath would open an SMB connection
+  const rp = real(p)
+  if (!rp || !roots.some((r) => inRoot(r, rp))) return false
+  // a Glob pattern or Grep glob is relative to that folder: no way out, no braces, no home
+  const g = tool === 'Glob' ? input.pattern : tool === 'Grep' ? input.glob : undefined
+  if (tool === 'Glob' && typeof g !== 'string') return false
+  if (tool === 'Grep' && g !== undefined && !(typeof g === 'string' && /^(?:\*\*\/)?\*\.[A-Za-z0-9]+$/.test(g))) return false // rg appends the user glob after its own !.git, so a wide glob ('*', '.*', 'a,*') would re-include .git: only one *.ext
+  if (g !== undefined && (typeof g !== 'string' || win32.isAbsolute(g) || /^[A-Za-z]:|~/.test(g) || g.split(/[\\/]/).some((s) => /^\.g/i.test(s)) || oddPath(g.replace(/[*?[\]]/g, 'x')))) return false
+  return true
 }

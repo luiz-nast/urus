@@ -12,7 +12,7 @@ import { MODELS } from '../../shared/claude'
 import { isQuota } from '../../shared/chat'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
 import { judgeCount, type CheckRun } from './checkrun'
-import { hardDeny, isOwnCheck, plainEdit, readOnlyShell } from './guard'
+import { hardDeny, isOwnCheck, ownerSkillRead, plainEdit, readOnlyShell } from './guard'
 import type { RepoGit } from './git'
 import type { BoardService } from './service'
 
@@ -370,6 +370,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
         const refused = hardDeny(tool, input, cwd, this.d.git?.linked())
         if (refused) return { behavior: 'deny', message: refused }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
+        if (ownerSkillRead(tool, input)) return { behavior: 'allow', updatedInput: input } // the owner's own skills: text to load, never asks
         if (EDITS.has(tool) && this.d.autonomy?.() === 'edits' && this.d.git && !sameDir(cwd, this.d.dir) && plainEdit(cwd, input)) return { behavior: 'allow', updatedInput: input } // only in the room copy (cwd is the owner's own folder without git or without a worktree), and never settings the CLI loads
         if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && readOnlyShell(input.command, cwd, tool)) return { behavior: 'allow', updatedInput: input } // ls, cat, git status: reading never waits for the owner
         const live = this.card(id)?.check?.command

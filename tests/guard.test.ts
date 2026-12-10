@@ -86,3 +86,57 @@ test('the dev may run the slice own check, also with its output cut, and nothing
   expect(readOnlyShell('node -c src/a.js', cwd)).toBe(true)
   for (const c of ['node src/a.js', 'node --check', 'node --check -e x', 'node --check --inspect', 'node -c -p', 'node -r ./x.js --check a.js']) expect(readOnlyShell(c, cwd), c).toBe(false)
 })
+
+test('ownerSkillRead: skills and plugin cache pass; everything odd asks', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { ownerSkillRead } = await import('../src/main/board/guard')
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'urus-home-')))
+  const c = join(home, '.claude')
+  for (const d of ['skills/s', 'plugins/cache/p', 'plugins/data/x', 'plugins/marketplaces/m/.git']) mkdirSync(join(c, d), { recursive: true })
+  for (const f of ['skills/a.md', 'skills/s/SKILL.md', 'plugins/cache/p/x.md', 'plugins/data/x/t.json', 'plugins/marketplaces/m/.git/config', 'settings.json', '.credentials.json']) writeFileSync(join(c, f), 'x')
+  symlinkSync(c, join(c, 'skills', 'out'), 'junction')
+  const ok = (t: string, i: Record<string, unknown>) => ownerSkillRead(t, i, home)
+  expect(ok('Read', { file_path: join(c, 'skills', 's', 'SKILL.md') })).toBe(true)
+  expect(ok('Read', { file_path: join(c, 'plugins', 'cache', 'p', 'x.md') })).toBe(true)
+  expect(ok('Read', { file_path: join(c, 'SKILLS', 'A.MD') })).toBe(true) // case
+  expect(ok('Grep', { pattern: 'x', path: join(c, 'skills'), glob: '*.md' })).toBe(true)
+  expect(ok('Glob', { pattern: '**/*.md', path: join(c, 'skills') })).toBe(true)
+  const bad: [string, Record<string, unknown>][] = [
+    ['Read', { file_path: join(c, 'skills', '..', '.credentials.json') }],
+    ['Read', { file_path: join(c, 'PLUGIN~1', 'cache', 'p', 'x.md') }],
+    ['Read', { file_path: join(c, 'skills', 'a.md::$DATA') }],
+    ['Read', { file_path: `"${join(c, 'skills', 'a.md')}"` }],
+    ['Read', { file_path: join(c, 'skills', 'nope.md') }],
+    ['Read', { file_path: 'skills/a.md' }],
+    ['Read', { file_path: join(c, 'plugins', 'data', 'x', 't.json') }],
+    ['Read', { file_path: join(c, 'plugins', 'marketplaces', 'm', '.git', 'config') }],
+    ['Read', { file_path: join(c, 'settings.json') }],
+    ['Read', { file_path: join(c, 'skills', 'out', 'settings.json') }], // junction out of the root
+    ['Read', { file_path: join(c, 'skills', 'out', '.credentials.json') }],
+    ['Read', { file_path: '~/.claude/skills/a.md' }],
+    ['Skill', { skill: 'playwright-cli' }], // a skill's allowed-tools would widen the shell gate: it asks
+    ['Write', { file_path: join(c, 'skills', 'a.md') }],
+    ['Edit', { file_path: join(c, 'skills', 'a.md') }],
+    ['Grep', { pattern: 'x' }],
+    ['Grep', { pattern: 'x', path: join(c, 'skills'), glob: '{../,}*' }],
+    ['Grep', { pattern: 'x', path: join(c, 'skills'), glob: '../settings.json' }],
+    ['Grep', { pattern: 'x', path: join(c, 'skills'), glob: '*' }],
+    ['Grep', { pattern: 'x', path: join(c, 'skills'), glob: '**' }],
+    ['Grep', { pattern: 'x', path: join(c, 'skills'), glob: '.*' }],
+    ['Grep', { pattern: 'x', path: join(c, 'skills'), glob: '*.md,*' }],
+    ['Grep', { pattern: 'x', path: join(c, 'skills'), glob: '*.md *' }],
+    ['Glob', { pattern: join(c, 'settings.json') }],
+    ['Glob', { pattern: '*.md' }],
+    ['Glob', { pattern: '{../,}*', path: join(c, 'skills') }],
+    ['Glob', { pattern: '~/*', path: join(c, 'skills') }],
+    ['Glob', { pattern: '**/.git/config', path: join(c, 'skills') }],
+    ['Glob', { pattern: '*.md', path: join(c, 'plugins') }],
+    ['Glob', { pattern: '.gi?/config', path: join(c, 'skills') }],
+    ['Glob', { pattern: '**/.git*/*', path: join(c, 'skills') }],
+    ['Grep', { pattern: 'x', path: join(c, 'skills'), glob: '.gi[t]/config' }],
+    ['Read', { file_path: '\\\\192.0.2.1\\share\\x.md' }], // UNC
+    ['Read', { file_path: '//192.0.2.1/share/x.md' }],
+  ]
+  for (const [t, i] of bad) expect(ok(t, i), `${t} ${JSON.stringify(i)}`).toBe(false)
+})
