@@ -1,5 +1,7 @@
 // Git for task worktrees. execFile with an argument array, never a shell. One RepoGit per project; its calls are serialised.
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { addChangelog } from '../../shared/vitrine'
@@ -7,9 +9,12 @@ import { worktreeIncludes } from '../../shared/worktree'
 
 export interface GitResult { code: number; out: string; err: string }
 
+// No hook ever runs from a git call of Urus: the dev edits the room copy without asking, so a hook it plants (husky .husky/post-commit,
+// post-merge, post-checkout) would run at the slice commit or at Accept; --no-verify skips only some. An absolute folder that is never made.
+const NO_HOOKS = join(tmpdir(), `urus-no-hooks-${randomUUID()}`)
 export function git(cwd: string, args: string[], timeout = 120_000): Promise<GitResult> {
   return new Promise((res, rej) => {
-    execFile('git', args, { cwd, windowsHide: true, timeout, maxBuffer: 16 << 20, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' } }, (e, out, err) => {
+    execFile('git', ['-c', `core.hooksPath=${NO_HOOKS}`, ...args], { cwd, windowsHide: true, timeout, maxBuffer: 16 << 20, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' } }, (e, out, err) => {
       const code = (e as { code?: unknown } | null)?.code
       if (e && typeof code !== 'number') return rej(new Error(`git ${args[0]} could not run: ${(e as Error).message}`))
       res({ code: typeof code === 'number' ? code : 0, out: String(out), err: String(err) })

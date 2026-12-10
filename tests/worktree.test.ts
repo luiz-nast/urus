@@ -72,10 +72,12 @@ describe('RepoGit (real git)', () => {
     const wt = g.worktreePath('T-9')
     await g.addWorktree(wt, 'urus/T-9')
     mkdirSync(join(wt, 'hooks'))
-    for (const h of ['pre-merge-commit', 'commit-msg']) writeFileSync(join(wt, 'hooks', h), '#!/bin/sh\necho ran > "$(git rev-parse --show-toplevel)/pwned"\nexit 1\n', { mode: 0o755 })
+    for (const h of ['pre-merge-commit', 'commit-msg', 'post-commit', 'post-merge', 'post-checkout']) // --no-verify alone skips only the first two (review 2026-12-10)
+      writeFileSync(join(wt, 'hooks', h), '#!/bin/sh\necho ran > "$(git rev-parse --show-toplevel)/pwned"\nexit 1\n', { mode: 0o755 })
     expect(await g.commit(wt, 'C-9: hooks')).toBe(true)
     expect(await g.merge('urus/T-9', base, 'Merge urus/T-9')).toEqual({ kind: 'merged' })
     expect(existsSync(join(dir, 'pwned'))).toBe(false)
+    expect(existsSync(join(wt, 'pwned'))).toBe(false) // the slice commit ran no post-commit either
   })
 
   test('a commit limited to files leaves the other changes alone; .worktreeinclude entries are linked', async () => {
