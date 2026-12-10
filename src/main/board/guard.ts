@@ -85,11 +85,13 @@ export function readOnlyShell(cmd: string, cwd: string, shell: 'Bash' | 'PowerSh
     if (w[0] === 'rtk') w = w[1] === 'read' ? ['cat', ...w.slice(2)] : w.slice(1)
     const [head, ...rest] = w
     if (!head) return false
+    const syntax = head === 'node' && rest.length === 2 && ['--check', '-c'].includes(rest[0]) && !rest[1].startsWith('-') // parses the file, never runs it: the file is checked like any path
+    if (syntax) rest.shift()
     if (head === 'git') {
       if (!RO_GIT.has(rest.shift() ?? '')) return false
-    } else if (head === 'node' || head === 'npm') {
+    } else if ((head === 'node' && !syntax) || head === 'npm') {
       return rest.length === 1 && ['-v', '--version'].includes(rest[0])
-    } else if (!RO_PLAIN.has(head)) return false
+    } else if (!syntax && !RO_PLAIN.has(head)) return false
     if (head === 'echo') return true // prints its words; the characters that could do more were refused above
     if (head === 'tail' && rest.some((a) => /^-[A-Za-z0-9]*[fF]|^--f/.test(a))) return false // tail -f (or --fol, getopt takes any prefix) never ends
     return rest.every((a) => {
@@ -102,7 +104,12 @@ export function readOnlyShell(cmd: string, cwd: string, shell: 'Bash' | 'PowerSh
 }
 
 // The dev runs the slice's own check (the command Urus runs after it anyway), maybe with its output cut: npm test 2>&1 | tail -15
-export function isOwnCheck(cmd: string, check: string): boolean {
-  const bare = cmd.trim().replace(/\s*\|\s*(?:tail|head)(?:\s+-n)?\s+-?\d+\s*$/, '').replace(/\s+2>&1\s*$/, '').trim()
-  return !!check.trim() && bare === check.trim()
+// Given the work folder, the check may be followed by a line that only reads: npm test; node --check public/app.js
+export function isOwnCheck(cmd: string, check: string, cwd = '', shell: 'Bash' | 'PowerShell' = 'Bash'): boolean {
+  const c = check.trim()
+  if (!c) return false
+  const bare = cmd.trim().replace(/^rtk\s+/, '').replace(/\s*\|\s*(?:tail|head)(?:\s+-n)?\s+-?\d+\s*$/, '').replace(/\s+2>&1\s*$/, '').trim() // rtk only shortens the output
+  if (bare === c) return true
+  const rest = cwd && bare.startsWith(c) ? /^\s*(?:;|&&)\s*(\S[\s\S]*)$/.exec(bare.slice(c.length).replace(/^\s*2>&1/, '').replace(/^\s*\|\s*(?:tail|head)(?:\s+-n)?\s+-?\d+/, '')) : null
+  return !!rest && readOnlyShell(rest[1], cwd, shell)
 }

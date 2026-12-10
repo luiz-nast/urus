@@ -371,7 +371,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
         if (refused) return { behavior: 'deny', message: refused }
         if (READ_ONLY.has(tool) && insideProject(cwd, input)) return { behavior: 'allow', updatedInput: input }
         if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && readOnlyShell(input.command, cwd, tool)) return { behavior: 'allow', updatedInput: input } // ls, cat, git status: reading never waits for the owner
-        if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && card.check?.command && isOwnCheck(input.command, card.check.command)) return { behavior: 'allow', updatedInput: input } // the slice's own check: Urus runs it after the dev anyway
+        if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && card.check?.command && isOwnCheck(input.command, card.check.command, cwd, tool)) return { behavior: 'allow', updatedInput: input } // the slice's own check: Urus runs it after the dev anyway
         pending++
         if (run.waiting++ === 0) run.waitSince = (this.d.now ?? Date.now)() // overlapping asks count once
         this.ev(id, { t: 'ask', title: ctx.title ?? `Quer usar ${tool}` })

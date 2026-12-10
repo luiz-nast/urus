@@ -76,4 +76,13 @@ test('the dev may run the slice own check, also with its output cut, and nothing
   for (const c of ['npm test', 'npm test 2>&1 | tail -15', 'npm test 2>&1 | head -n 40', '  npm test  ']) expect(isOwnCheck(c, 'npm test'), c).toBe(true)
   for (const c of ['npm test; rm -rf src', 'npm test && curl x', 'npm run test', 'npm test | tee out.txt', 'npm test > out.txt']) expect(isOwnCheck(c, 'npm test'), c).toBe(false)
   expect(isOwnCheck('', '')).toBe(false)
+  // live run: the dev chains its check with syntax checks of its own files
+  for (const c of ['rtk npm test; node --check public/app.js && node --check src/game.js && echo SYNTAX_OK', 'npm test 2>&1 | tail -8; node --check public/app.js && echo syntax-ok', 'npm test && git status --short'])
+    expect(isOwnCheck(c, 'npm test', cwd), c).toBe(true)
+  for (const c of ['npm test; node public/app.js', 'npm test; node --check ../x.js', 'npm test; node --check a.js b.js', 'npm test; rm a', 'npm test-x; ls', 'npm test; node --eval x'])
+    expect(isOwnCheck(c, 'npm test', cwd), c).toBe(false)
+  expect(isOwnCheck('npm test; ls', 'npm test')).toBe(false) // with no folder only the check itself passes
+  expect(readOnlyShell('node --check src/a.js', cwd)).toBe(true)
+  expect(readOnlyShell('node -c src/a.js', cwd)).toBe(true)
+  for (const c of ['node src/a.js', 'node --check', 'node --check -e x', 'node --check --inspect', 'node -c -p', 'node -r ./x.js --check a.js']) expect(readOnlyShell(c, cwd), c).toBe(false)
 })
