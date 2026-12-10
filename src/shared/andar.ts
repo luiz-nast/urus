@@ -31,7 +31,7 @@ const NEED_AGENT: Record<NeedKind, Who> = { question: 'brain', plan: 'brain', ch
 
 export function pipsOf(v: TaskView): Pip[] {
   const bad = new Set(v.needs.filter((n) => n.kind === 'failure' || n.kind === 'timeout').map((n) => n.cardId))
-  return v.steps.map((s) => (bad.has(s.id) ? 'bad' : s.status === 'done' || (v.stage === 'review' && s.status === 'review') ? 'ok' : s.status === 'doing' || s.status === 'needs' ? 'run' : 'todo'))
+  return v.steps.map((s) => (bad.has(s.id) ? 'bad' : s.status === 'done' || (s.status === 'review' && (v.stage === 'review' || (s.check === 'passed' && !s.findings))) ? 'ok' : s.status === 'doing' || s.status === 'needs' ? 'run' : 'todo'))
 }
 export function readyText(p: Pip[]): string {
   if (!p.length) return 'o plano ainda não saiu'

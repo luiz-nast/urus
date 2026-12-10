@@ -60,6 +60,10 @@ test('a shell line that only reads inside the work folder runs without asking; a
   ]
   for (const c of no) expect(readOnlyShell(c, cwd), c).toBe(false)
   expect(readOnlyShell('cat a.txt 2>/dev/null', cwd, 'PowerShell')).toBe(false) // in PowerShell /dev/null is a real path
+  // live run: a dev starts by going to its own folder, written with forward slashes
+  expect(readOnlyShell(`cd "${cwd.replace(/\\/g, '/')}" && rtk git status --short && rtk ls -R src public`, cwd)).toBe(true)
+  expect(readOnlyShell(`cd ${cwd} && ls`, cwd)).toBe(true)
+  for (const c of [`cd "${join(cwd, '..')}" && ls`, 'cd .. && ls', `cd "${cwd}" && cd .. && ls`, `cd "${cwd}" && rm a`]) expect(readOnlyShell(c, cwd), c).toBe(false)
 })
 
 test('a worker never edits the git files of its folder: they can make the next git status run a program', () => {

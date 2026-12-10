@@ -5,6 +5,8 @@ import { describe, expect, test } from 'vitest'
 import { accept, addCard, applyEvent, approve, emptyBoard, nextCard, parseBoard, sendBack, type Board } from '../src/shared/board'
 import { defaultCheck, detectChecks } from '../src/shared/checks'
 import { acceptTask, addLearned, answerAsk, approvePlan, askMore, startNow, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setAsk, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
+import { pipsOf } from '../src/shared/andar'
+import { buildViews } from '../src/shared/sessions'
 import { BoardService, boardFile } from '../src/main/board/service'
 import { boardTools } from '../src/main/board/tools'
 
@@ -120,6 +122,7 @@ describe('task lifecycle', () => {
     expect(nextCard(b.cards)?.id).toBe('C-2')
     expect(taskStage(b, t)).toBe('running')
     expect(buildNeeds(b, []).filter((n) => n.kind === 'review')).toEqual([])
+    expect(pipsOf(buildViews(b, [], { worktreeReady: () => true }).views[t.id])).toEqual(['ok', 'todo', 'todo']) // proved reads feita, not depois
     green('C-2')
     green('C-3')
     expect(taskStage(b, t)).toBe('review')

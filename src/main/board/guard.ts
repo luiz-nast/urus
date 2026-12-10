@@ -70,6 +70,12 @@ const RO_DENY_FLAG = /^(?:--ext-diff|--textconv|--output|--follow|-wai|-wait)$/i
 const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d|conin\$?|conout\$?)$/i // Windows device names: reading one can block forever
 export function readOnlyShell(cmd: string, cwd: string, shell: 'Bash' | 'PowerShell' = 'Bash'): boolean {
   let line = cmd.replace(/\s2>&1(?=\s|$|[;&|])/g, ' ')
+  const cd = /^\s*cd\s+(?:"([^"]+)"|(\S+))\s*&&/.exec(line) // a worker often starts with `cd "<its own folder>" &&`: only its own folder is let through
+  if (cd) {
+    const to = resolve(cwd, cd[1] ?? cd[2])
+    if (process.platform === 'win32' ? to.toLowerCase() !== resolve(cwd).toLowerCase() : to !== resolve(cwd)) return false
+    line = line.slice(cd[0].length)
+  }
   if (shell === 'Bash') line = line.replace(/\s2>\s*\/dev\/null(?=\s|$|[;&|])/g, ' ') // in PowerShell that path is a real file
   if (!line.trim() || line.length > 2000 || /[`$<>(){}\r\n"'\\:~[\]%^!#@,=]/.test(line)) return false
   const segs = line.split(/&&|\|\||;|\|/)
