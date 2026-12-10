@@ -97,10 +97,10 @@ export function mountReview(ctx: Ctx, id: string): ScreenHandle {
     ctx.toast({
       lead: 'Aceito.', text: `${title} entra na main em ${ACCEPT_GRACE_MS / 1000} s.`, undoText: 'Desfazer', ms: ACCEPT_GRACE_MS,
       hold: (on) => { void act({ a: 'acceptHold', task: id, on }, { quiet: true }) },
-      undo: () => { void act({ a: 'acceptUndo', task: id }).then(() => { clearTimeout(pendT); ui.pending = false; paint(); el.querySelector<HTMLElement>('[data-fk=rv-accept]')?.focus() }) },
+      undo: () => { void act({ a: 'acceptUndo', task: id }).then(() => { clearTimeout(pendT); ui.pending = false; paint(); el.querySelector<HTMLElement>('[data-fk=rv-accept]')?.focus({ preventScroll: true }) }) },
     })
   }
-  const focusOn = (fk: string): void => { el.querySelector<HTMLElement>(`[data-fk=${fk}]`)?.focus() }
+  const focusOn = (fk: string): void => { el.querySelector<HTMLElement>(`[data-fk=${fk}]`)?.focus({ preventScroll: true }) } // the Aceitar bar is always in view: focusing it must not scroll the photos away (live run 2026-12-10)
   function set(p: Partial<Pick<typeof ui, 'redo' | 'disc'>>, focus: string): void { Object.assign(ui, p); paint(); focusOn(focus) }
   async function redo(): Promise<void> {
     const note = el.querySelector<HTMLInputElement>('[data-fk=rv-note]')?.value.trim() ?? ''
