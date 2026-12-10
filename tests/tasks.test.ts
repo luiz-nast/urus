@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { accept, addCard, applyEvent, approve, emptyBoard, nextCard, parseBoard, sendBack, type Board } from '../src/shared/board'
 import { defaultCheck, detectChecks } from '../src/shared/checks'
-import { acceptTask, addLearned, answerAsk, approvePlan, askMore, startNow, buildNeeds, createTask, discardTask, loopNumbers, markConflict, parkTask, resetDue, setAsk, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
+import { acceptTask, addLearned, answerAsk, approvePlan, askMore, startNow, buildNeeds, createTask, discardTask, loopNumbers, markConflict, needKey, parkTask, roomsWaiting, resetDue, setAsk, setCheck, setTaskFields, taskProgress, taskStage } from '../src/shared/tasks'
 import { pipsOf } from '../src/shared/andar'
 import { buildViews } from '../src/shared/sessions'
 import { BoardService, boardFile } from '../src/main/board/service'
@@ -126,7 +126,26 @@ describe('task lifecycle', () => {
     green('C-2')
     green('C-3')
     expect(taskStage(b, t)).toBe('review')
-    expect(buildNeeds(b, []).filter((n) => n.kind === 'review').map((n) => n.cardId)).toEqual(['C-1', 'C-2', 'C-3'])
+    const rv = buildNeeds(b, []).filter((n) => n.kind === 'review')
+    expect(rv.map((n) => [n.cardId, n.title])).toEqual([['', `${t.title}: 3 fatias prontas pra ver`]]) // one request per room
+  })
+  test('a ready room is one request with a stable key; a red check stays apart', () => {
+    const b = emptyBoard()
+    const t = plan(b, 3)
+    approvePlan(b, t.id, ['C-1', 'C-2', 'C-3'])
+    const green = (id: string) => { applyEvent(b, id, { t: 'start' }); applyEvent(b, id, { t: 'check', ok: true, output: 'ok' }); applyEvent(b, id, { t: 'review', evidence: [], summary: 's' }) }
+    green('C-1'); green('C-2'); green('C-3')
+    const three = buildNeeds(b, []).filter((n) => n.kind === 'review')
+    expect(three.map((n) => n.title)).toEqual([`${t.title}: 3 fatias prontas pra ver`])
+    expect(needKey(three[0])).toBe(`review:${t.id}::`) // one key per room: the notice rings once
+    b.cards[2].check = { command: 'x', ok: false, output: 'boom', at: 1 }
+    expect(buildNeeds(b, []).map((n) => n.kind).sort()).toEqual(['failure', 'review'])
+    expect(buildNeeds(b, []).find((n) => n.kind === 'review')?.title).toContain('2 fatias prontas')
+    b.cards[1].check = { command: 'x', ok: false, output: 'boom', at: 1 }
+    expect(buildNeeds(b, []).filter((n) => n.taskId === t.id).length).toBe(3) // 2 red checks + 1 ready slice
+    expect(roomsWaiting(buildNeeds(b, []))).toBe(1) // ...but one room
+    expect(roomsWaiting([...buildNeeds(b, []), { kind: 'mold', taskId: '', cardId: '', askId: '', title: 'm', detail: '', at: 1 }])).toBe(2) // a mold has no room: counts once
+    expect(roomsWaiting([])).toBe(0)
   })
   test('a step that nothing proved, or with a red check, still holds the next one for the owner', () => {
     const b = emptyBoard()

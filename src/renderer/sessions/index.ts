@@ -16,6 +16,7 @@ import type { UrusApi } from '../../shared/api'
 import type { Who } from '../../shared/andar'
 import { whenBack } from '../../shared/chat'
 import { routeOf } from '../../shared/route'
+import { roomsWaiting } from '../../shared/tasks'
 import { esc, kbdHTML, showToast } from '../kit'
 import { mountAndar } from './andar'
 import { mountAsk } from './ask'
@@ -244,7 +245,8 @@ export class SessionsView {
     const d = this.store.desks().find((x) => x.state === 'working') ?? this.store.desks().find((x) => x.state === 'waiting')
     let hints = this.key.startsWith('mesa:') ? MESA_HINTS.filter(([k]) => k !== 'i' || this.root.querySelector('.ms-in:not([disabled])')) : this.key.startsWith('room:') ? ROOM_HINTS.filter(([k]) => (!ROOM_ON[k] || this.root.querySelector(ROOM_ON[k])) && !(k === '1 2 3' &&this.root.querySelector(ROOM_ON.p))).map<[string, string]>(([k, t]) => [k, k === 't' && this.root.querySelector('[data-do=resume]') ? 'retomar' : t]) : this.key.startsWith('review:') ? REVIEW_HINTS : this.key.startsWith('pedido:') ? (this.root.querySelector('[data-do=approve]') ? PLAN_HINTS : ASK_HINTS) : this.key.startsWith('lapidar:') ? LAPIDAR_HINTS : this.key === 'first-run' ? FIRST_HINTS : HINTS[this.store.sel.tab]
     if (document.activeElement?.id === 'bal-tx') hints = COUNTER_HINTS
-    const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : '<span>O estúdio está quieto</span>'
+    const waits = roomsWaiting(this.store.snap?.needs ?? [])
+    const state = d ? `${face(d.agent, d.state === 'waiting' ? 'waiting' : 'working', 22, false)}<span>${esc(d.name)}: ${esc(d.line)}${d.since ? ` <span data-since="${d.since}"></span>` : ''}${d.cost ? ` ${esc(money(d.cost))}` : ''}</span>` : `<span>${waits ? `${waits} ${waits === 1 ? 'sala espera' : 'salas esperam'} você` : 'O escritório está quieto'}</span>`
     slot.innerHTML = `<span class="sx-slot" id="sx-slot-host">${state}${hints.map(([k, t]) => `<span class="hint">${kbdHTML(...k.split(' '))}${esc(t)}</span>`).join('')}</span>`
     tickTimers(slot)
   }

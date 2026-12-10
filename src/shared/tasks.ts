@@ -299,17 +299,24 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
   const out: NeedItem[] = []
   const title = (id: string) => b.tasks.find((t) => t.id === id)?.title ?? ''
   const asked = new Set<string>()
+  // slices that wait for a look: neither a red check nor a grave finding (those stay one need each)
+  const ready = (t: Task) => b.cards.filter((c) => c.taskId === t.id && c.status === 'review' && !checkFailed(c) && !c.findings.some(isGrave))
   for (const a of asks) {
     const c = a.cardId ? b.cards.find((x) => x.id === a.cardId) : undefined
     if (a.cardId) asked.add(a.cardId)
     out.push({ kind: a.cardId ? 'permission' : 'chat', taskId: c?.taskId ?? '', cardId: a.cardId ?? '', askId: a.id, title: c ? `${c.title}: ${a.title}` : a.title, detail: a.detail, at: a.at })
   }
   for (const t of b.tasks) {
+    let rs: Card[] = []
     if (t.state === 'open' && t.conflict) out.push({ kind: 'conflict', taskId: t.id, cardId: '', askId: '', title: `${t.title}: conflito de mesclagem`, detail: t.conflict, at: t.updated })
     if (t.state === 'shaping' && t.ask) out.push({ kind: 'question', taskId: t.id, cardId: '', askId: '', title: `${t.title}: ${t.ask.text}`, detail: t.ask.text, at: t.updated })
     const props = b.cards.filter((c) => c.taskId === t.id && c.proposed && c.status === 'inbox')
     if (props.length) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plano de ${props.length} ${props.length === 1 ? 'fatia' : 'fatias'} para aprovar`, detail: t.summary, at: Math.min(...props.map((c) => c.created)) })
     else if (t.state === 'shaping' && !t.ask && stops[t.id]) out.push({ kind: 'stopped', taskId: t.id, cardId: '', askId: '', title: `${t.title}: o chef parou sem plano`, detail: stops[t.id], at: t.updated })
+    else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && (rs = ready(t)).length) {
+      if (polishing(t)) continue // Lapidar goes round: the owner sees only the end
+      out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: ${rs.length} ${rs.length === 1 ? 'fatia pronta' : 'fatias prontas'} pra ver`, detail: t.summary || rs[0].summary, at: Math.min(...rs.map((c) => c.updated)) }) // one request per room, not per slice
+    }
     else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && !b.cards.some((c) => c.taskId === t.id && c.status === 'review')) out.push({ kind: 'review', taskId: t.id, cardId: '', askId: '', title: `${t.title}: aceitar e mesclar`, detail: t.summary, at: t.updated })
   }
   for (const c of b.cards) {
@@ -319,10 +326,9 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     else if (c.status === 'needs' && !asked.has(c.id)) out.push({ kind: 'permission', taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${c.now || 'espera você'}`, detail: '', at: c.updated })
     else if (c.status === 'review') {
       const grave = c.findings.filter(isGrave)
-      const kind: NeedKind = checkFailed(c) ? 'failure' : grave.length ? 'finding' : 'review'
-      if (kind === 'review' && t && polishing(t)) continue // Lapidar goes round: the owner sees only the end
-      if (kind === 'review' && t && flowing(live(b, t))) continue // the room still works: the owner sees it once, at the end
-      out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check falhou' : kind === 'finding' ? 'a leitura achou um problema grave' : 'pronta para revisar'}`, detail: kind === 'failure' ? c.check!.output : kind === 'finding' ? grave.map((f) => f.summary).join('\n') : c.summary, at: c.updated })
+      const kind: 'failure' | 'finding' | null = checkFailed(c) ? 'failure' : grave.length ? 'finding' : null
+      if (!kind) continue // a plain review is one need per room, above
+      out.push({ kind, taskId: c.taskId, cardId: c.id, askId: '', title: `${c.title}: ${kind === 'failure' ? 'check falhou' : 'a leitura achou um problema grave'}`, detail: kind === 'failure' ? c.check!.output : grave.map((f) => f.summary).join('\n'), at: c.updated })
     }
   }
   for (const m of b.molds) out.push({ kind: 'mold', taskId: '', cardId: '', askId: '', title: `Novo agente "${m.name}" espera aprovação`, detail: m.description, at: m.at })
@@ -378,7 +384,8 @@ export function takeSuggestion(b: Board, id: string, at = Date.now()): Suggestio
 
 // ---- a window that is not in front hears about new Needs you items ----
 export const needKey = (n: NeedItem): string => `${n.kind}:${n.taskId}:${n.cardId}:${n.askId}`
-export const freshNeeds = (seen: ReadonlySet<string>, now: NeedItem[]): NeedItem[] => now.filter((n) => !seen.has(needKey(n)))
+export const roomsWaiting = (needs: NeedItem[]): number => new Set(needs.map((n) => n.taskId || needKey(n))).size // rooms, not needs: a room with two red checks is one room; a mold has no room and counts once
+export const freshNeeds =(seen: ReadonlySet<string>, now: NeedItem[]): NeedItem[] => now.filter((n) => !seen.has(needKey(n)))
 export function needNotice(project: string, fresh: NeedItem[]): { title: string; body: string } {
   return { title: `${project} precisa de você`, body: fresh.length > 1 ? `${fresh[0].title} (e mais ${fresh.length - 1})` : fresh[0].title }
 }
