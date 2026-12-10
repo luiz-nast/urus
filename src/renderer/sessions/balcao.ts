@@ -20,7 +20,7 @@ export function mountBalcao(host: HTMLElement, ctx: Ctx, o: { leave(): void; sen
     ${av('brain', 'idle', 32, { label: false })}
     <label class="bal-f"><span class="sr-only">Fala com o chef</span>
       <textarea id="bal-tx" rows="1" maxlength="4000" spellcheck="false" aria-keyshortcuts="n" placeholder="Fala com o chef sobre ${esc(nameOf(ctx.store.slug))}…"></textarea>
-      <span class="bal-n" aria-hidden="true">${kbdHTML('n')}</span><span class="bal-h" aria-hidden="true">${kbdHTML('Enter')} manda, ${kbdHTML('Shift', 'Enter')} nova linha</span></label>
+      <span class="bal-n" aria-hidden="true">${kbdHTML('n')}</span></label>
     <button type="submit" class="an-btn bal-go" aria-label="Mandar ao chef">Mandar</button>
     <p class="bal-err" role="alert" hidden></p>
   </form>`

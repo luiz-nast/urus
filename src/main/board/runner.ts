@@ -277,7 +277,7 @@ ${prompt}` : prompt
       const quick = this.task(c0.taskId)?.mode === 'quick' // no plantão by day: a quick room says dev
       const pl = quick ? 'Dev' : 'Plantão'
       if (model === 'sonnet' && !climbed && cheapCard(c0, this.task(c0.taskId))) { climbed = true; this.ev(id, { t: 'say', from: quick ? 'builder' : 'scout', to: 'all', text: `${pl}: sobe para o Sonnet` }) } // the Mesa reads the model from the history
-      if (round === 0 && !quota && model === 'haiku' && cheapCard(c0, this.task(c0.taskId))) this.ev(id, { t: 'now', text: `${pl}: começa no Haiku` })
+      if (round === 0 && !quota && model === 'haiku' && cheapCard(c0, this.task(c0.taskId))) this.ev(id, { t: 'now', text: 'começa no Haiku' })
       const verdict = await this.worker(id, run, { cwd: o.cwd, prompt, resume, sessionId, cap: o.cap, base: spent, model })
       clearTimeout(timer)
       if (run.timedOut) return this.ev(id, { t: 'fail', reason: TIMEOUT })
@@ -287,7 +287,7 @@ ${prompt}` : prompt
         // the cheap model hit a limit: the next rung takes the same card in a new process
         if (o.cap - (this.card(id)?.costUsd ?? 0) <= 0) return this.ev(id, { t: 'fail', reason: `O orçamento desta fatia ($${o.cap}) acabou.` }) // round-- skips the guard above
         quota = true; climbed = true; round--; if (round < 0 || resume) prompt = o.retryBase; resume = undefined; sessionId = randomUUID()
-        this.ev(id, { t: 'now', text: `${pl}: limite no Haiku, sobe para o Sonnet` })
+        this.ev(id, { t: 'now', text: 'limite no Haiku, sobe para o Sonnet' })
         continue
       }
       if (bad || !review || review.t !== 'review') return this.ev(id, bad ?? { t: 'fail', reason: 'O dev terminou sem resultado.' })

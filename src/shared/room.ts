@@ -90,7 +90,7 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const room: AndarRoom = { id, title: t.title, branch: t.branch || `urus/${id}`, room: v.room, label: labelOf(t, v.room, night), seats, pips, ready: readyText(pips), now: agoraOf(t, v), you: v.room === 'needs' || v.room === 'ready', queue: [] }
   return {
     id, title: t.title, branch: room.branch, label: v.stage === 'parked' ? 'Estacionada' : room.label, room: v.room,
-    sub: cur >= 0 ? `fatia ${cur + 1} de ${pips.length}` : stop ? 'parou' : shaping ? 'planejando' : '',
+    sub: cur >= 0 && pips.length > 1 ? `fatia ${cur + 1} de ${pips.length}` : stop ? 'parou' : shaping ? 'planejando' : '',
     lines: v.steps.map((st, i) => ({ text: st.title, st: pips[i] })), pips, ready: room.ready,
     seats,
     slices: v.steps.length ? v.steps.map((st, i) => ({ n: i + 1, title: st.title, st: pips[i], tag: TAG[pips[i]] })) : FUTURE.map(([title, s0], i) => { const st = stop ? 'todo' : s0; return { n: i + 1, title, st, tag: TAG[st] } }),
@@ -163,7 +163,7 @@ export function buildMesa(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
   const chips: MesaView['chips'] = lens ? [{ text: 'lente, só olha' }, { text: seat.line }]
     : agent === 'brain' ? [{ text: stopped ? 'parou' : shaping ? 'planejando' : `planejou ${plural(r.lines.length, 'fatia')}` }]
     : agent === 'reviewer' ? [{ text: 'só lê o diff' }]
-    : [{ text: agent === 'scout' ? 'Rápido' : cur >= 0 ? `fatia ${cur + 1} de ${r.pips.length}` : seat.line }, ...(model ? [{ text: model }] : []), ...(working && v.running && card?.started ? [{ text: 'de trabalho', since: card.started }] : []), ...(card?.costUsd ? [{ text: money(card.costUsd) }] : [])]
+    : [{ text: agent === 'scout' ? 'Rápido' : cur >= 0 && r.pips.length > 1 ? `fatia ${cur + 1} de ${r.pips.length}` : seat.line }, ...(model ? [{ text: model }] : []), ...(working && v.running && card?.started ? [{ text: 'de trabalho', since: card.started }] : []), ...(card?.costUsd ? [{ text: money(card.costUsd) }] : [])]
   const last = r.mural.find((m) => m.from === agent || m.to === agent) ?? null
   const files = lens ? (card?.shots ? [{ path: `foto da fatia ${Math.max(cur, 0) + 1}`, add: 0, del: 0, note: 'vista' }] : []) : card && agent !== 'brain' ? statFiles(card.diff).map((f) => ({ ...f, note: working ? 'editando' : 'editado' })) : agent === 'brain' ? [{ path: 'plano da sala', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'fatia') : 'ainda não' }, { path: 'pronto quando', add: 0, del: 0, note: r.lines.length ? plural(r.lines.length, 'linha') : 'ainda não' }] : []
   const log = worker && card ? card.history.filter((e) => LOG[e.status] && (!e.from || (agent === 'builder' && e.from === 'builder' && !/sobe para o Sonnet/.test(e.note)))).map((e) => ({ at: e.at, text: LOG[e.status] })) : r.mural.filter((m) => m.from === agent).reverse().map((m) => ({ at: m.at, text: m.text }))

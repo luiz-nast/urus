@@ -35,8 +35,7 @@ export function pipsOf(v: TaskView): Pip[] {
 }
 export function readyText(p: Pip[]): string {
   if (!p.length) return 'o plano ainda não saiu'
-  const cur = p.indexOf('run')
-  return `${p.filter((x) => x === 'ok').length} de ${p.length}${cur >= 0 ? `, fatia ${cur + 1} de ${p.length}` : ''}`
+  return `${p.filter((x) => x === 'ok').length} de ${p.length}`
 }
 
 /** One plain line about what the owner has to do, by kind. */
@@ -153,7 +152,7 @@ export function buildAndar(s: Src, now = Date.now()): Andar {
 // "E agora?": the owner's next move in one sentence
 const IMPERATIVE: Record<Verb, string> = { Responder: 'Responda', Aprovar: 'Aprove', Ver: 'Dê o OK em', Resolver: 'Resolva' }
 export function nextText(needs: Pick<AndarNeed, 'title' | 'verb'>[], working: number): string {
-  if (!needs.length) return working ? 'Tudo em dia. As salas andam sozinhas e eu aviso quando precisar de você.' : 'Tudo em dia. Abra uma feature nova quando quiser.'
+  if (!needs.length) return working ? 'As salas andam sozinhas e eu aviso quando precisar de você.' : 'Abra uma feature nova quando quiser.'
   const [a, b] = needs
   const head = `${IMPERATIVE[a.verb]} ${a.title}${b ? ` e ${IMPERATIVE[b.verb][0].toLowerCase()}${IMPERATIVE[b.verb].slice(1)} ${b.title}` : ''}`
   return `${head}.${needs.length > 2 ? ` Tem mais ${needs.length - 2} depois.` : ''}${working ? ' O resto anda sozinho.' : ''}`

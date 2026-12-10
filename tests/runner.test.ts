@@ -364,7 +364,7 @@ test('plantão: a quota error on Haiku climbs to Sonnet at once and does not spe
   await h.idle()
   expect(h.calls.map((c) => c.options.model)).toEqual(['haiku', 'sonnet'])
   expect(h.svc.board.cards[0].status).toBe('failed')
-  expect(nows).toEqual(['Plantão: começa no Haiku', 'Plantão: limite no Haiku, sobe para o Sonnet'])
+  expect(nows).toEqual(['começa no Haiku', 'limite no Haiku, sobe para o Sonnet'])
 })
 
 test('Faço já: a quick room climbs to Sonnet after 1 failed check, a plan room still needs 2', async () => {

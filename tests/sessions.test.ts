@@ -8,8 +8,9 @@ import { boardTools } from '../src/main/board/tools'
 import { addCard, applyEvent, emptyBoard, type Board } from '../src/shared/board'
 import type { Item } from '../src/shared/chat'
 import { isBrainOpening, brainOpening, briefFromChat, buildDesks, buildViews, checkState, claudeMdView, findingLines, needVerb, roomState, spentToday, verdictOf, workLabel } from '../src/shared/sessions'
-import { buildAndar, nextText, seatsOf } from '../src/shared/andar'
+import { buildAndar, nextText, readyText, seatsOf } from '../src/shared/andar'
 import { buildMesa, buildRoom, msgOf, statFiles } from '../src/shared/room'
+import { roomHTML } from '../src/renderer/sessions/room'
 import { buildNeeds, createTask, markConflict, setAsk, setSession, startNow, taskOfSession } from '../src/shared/tasks'
 
 const money = (n: number) => `$${n.toFixed(2)}`
@@ -339,7 +340,7 @@ describe('o Andar', () => {
     const a = buildAndar(snapOf(b), now)
     expect(a.rooms).toEqual([])
     expect(a.closed.map((c) => c.title)).toEqual(['hoje'])
-    expect(a.next).toMatch(/^Tudo em dia/)
+    expect(a.next).toBe('Abra uma feature nova quando quiser.')
   })
   test('a question comes before a review; two molds are two needs', () => {
     const b = emptyBoard()
@@ -357,6 +358,32 @@ describe('o Andar', () => {
   })
 })
 
+describe('a sala de uma fatia não repete a fatia', () => {
+  const snapOf = (b: Board) => { const v = views(b); return { tasks: b.tasks, cards: b.cards, views: v.views, needs: v.needs, reviewing: [] as string[] } }
+  const running = (n: number) => { const b = emptyBoard(); const t = createTask(b, { title: 'Login', brief: 'b', mode: 'plan' }); for (let i = 0; i < n; i++) addCard(b, { title: `S${i + 1}`, goal: 'g', taskId: t.id, check: 'npm test' }, 'orchestrator'); for (const c of b.cards) { c.proposed = false; c.status = 'ready' }; b.cards[0].status = 'doing'; b.cards[0].started = 1000; t.state = 'open'; return { b, t } }
+  test('Andar: "2 de 5" and "0 de 1", never "fatia N de M"', () => {
+    expect(readyText(['ok', 'ok', 'run', 'todo', 'todo'])).toBe('2 de 5')
+    expect(readyText(['run'])).toBe('0 de 1')
+  })
+  test('1 slice: no "fatia 1 de 1" in the header or the desk, no Fatias strip, singular line', () => {
+    const { b, t } = running(1)
+    const r = buildRoom(snapOf(b), t.id)!
+    expect(r.pips).toEqual(['run'])
+    expect(r.sub).toBe('')
+    expect(buildMesa(snapOf(b), t.id, 'builder', b.cards[0].id)!.chips.map((c) => c.text)).not.toContain('fatia 1 de 1')
+    const html = roomHTML(r)
+    expect(html).not.toContain('rm-sl')
+    expect(html).toContain('0 de 1 linha pronta<')
+  })
+  test('3 slices: header "fatia 1 de 3", the strip and plural lines', () => {
+    const { b, t } = running(3)
+    const r = buildRoom(snapOf(b), t.id)!
+    expect(r.sub).toBe('fatia 1 de 3')
+    const html = roomHTML(r)
+    expect(html).toContain('rm-sl')
+    expect(html).toContain('0 de 3 linhas prontas<')
+  })
+})
 describe('a Sala', () => {
   const snapOf = (b: Board) => { const v = views(b); return { tasks: b.tasks, cards: b.cards, views: v.views, needs: v.needs, reviewing: [] as string[] } }
   test('a brain that still reads has no slices: three coming ones and a calm "E agora?"', () => {
@@ -417,7 +444,7 @@ describe('a Sala', () => {
     t.state = 'open'
     const m = buildMesa(snapOf(b), t.id, 'builder')!
     expect(m.files).toEqual([{ path: 'src/a.ts', add: 6, del: 3, note: 'editando' }])
-    expect(m.chips[0].text).toBe('fatia 1 de 1')
+    expect(m.chips[0].text).toBe('digitando') // one slice: no "fatia 1 de 1"
     expect(m.cardId).toBe(c.id)
     expect(m.canStop && !m.canNote).toBe(true)
     expect(buildMesa(snapOf(b), t.id, 'reviewer')).toBeNull() // the reading desk sits only while a reading runs
