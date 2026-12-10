@@ -238,6 +238,7 @@ describe('schema check and strip', () => {
   test('needsCount counts asks, waiting cards without an ask, the plan and proposed molds', () => {
     const b = two()
     expect(needsCount(b, [])).toBe(1) // the plan
+    expect(needsCount(b, [], [b.cards.find((c) => c.proposed)!.taskId ?? ''])).toBe(0) // its chef is still writing it
     approve(b, ['C-1', 'C-2'])
     applyEvent(b, 'C-1', { t: 'start' })
     applyEvent(b, 'C-1', { t: 'ask', title: 'Bash' })

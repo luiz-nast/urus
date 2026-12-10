@@ -112,6 +112,10 @@ describe('routeOf: every room has a screen, nothing falls through', () => {
     expect(w).toMatch(/navegador\.$/)
     b.cards[0].why = 'palavra '.repeat(60).trim()
     expect(buildReview(snapOf(b), id)!.why).toMatch(/palavra…$/)
+    b.cards[0].why = 'a'.repeat(256) + ' v1.5 quebra o resto'
+    expect(buildReview(snapOf(b), id)!.why).toMatch(/a…$/) // the dot of v1.5 at the edge is no sentence end
+    b.cards[0].why = 'x'.repeat(300)
+    expect(buildReview(snapOf(b), id)!.why).toBe('x'.repeat(259) + '…') // one long token keeps its length
   })
   test('a slice with no check never makes the reviewer line claim the check proved it', () => {
     const { b, id } = room({ cards: [{ status: 'review', check: 'none' }] })

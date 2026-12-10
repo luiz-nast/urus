@@ -334,6 +334,8 @@ if (!app.requestSingleInstanceLock({ paths })) {
   // nothing saved (readAutonomy null) falls back to what the owner's asking level gives: plano and essencial mean edits in the room copy
   const autonomyOf = (slug: string): Autonomy => autonomyFor(readAutonomy(dirOf(slug)), readAsking(dirOf(slug)), projects.isTrusted(slug))
   const moldList = (slug: string) => listMolds(dirOf(slug), home, readMoldsOff(dirOf(slug)))
+  // rooms whose chef is mid-reply: their plan is not offered until it is whole
+  const thinkingOf = (slug: string, b: Board): string[] => b.tasks.filter((t) => t.state === 'shaping' && t.sessionId && claude.replying(slug, t.sessionId)).map((t) => t.id)
   const asksOf = (slug: string): AskDto[] => claude.asks.list(slug).map((a) => ({ id: a.id, sessionId: a.sessionId, cardId: a.cardId ?? null, tool: a.tool, title: a.title, detail: a.detail, at: a.at }))
   const diffStat = (dir: string, files: string[]) => new Promise<string>((resolve) => {
     const run = (args: string[], done: (out: string) => void) => execFile('git', args, { cwd: dir, windowsHide: true, timeout: 15_000, maxBuffer: 1 << 20 }, (_e, out) => done(String(out ?? '').trim()))
@@ -425,7 +427,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     const stops: Record<string, string> = { ...demo?.stops }
     for (const t of svc.board.tasks) { const x = t.state === 'shaping' && t.sessionId ? claude.stopText(slug, t.sessionId) : null; if (x) stops[t.id] = x }
     return buildSnap({
-      stops, thinking: svc.board.tasks.filter((t) => t.state === 'shaping' && t.sessionId && claude.replying(slug, t.sessionId)).map((t) => t.id), board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
+      stops, thinking: thinkingOf(slug, svc.board), board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
       cardCap: readCardBudget(dir), roomCap: readBudget(dir) ?? claudeSettings.view().budgetDefault, asking: readAsking(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
       commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], shooting: svc.board.tasks.filter((t) => shooting.has(`${slug}/${t.id}`)).map((t) => t.id), hasPreview: !!readPreviewCommand(dir), worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
       chatSpent: claude.spentSince(slug, midnight()), usage: readPlanUsage(), files: st.files, claudeMd: st.md, demo,
@@ -441,7 +443,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
       if (w) {
         const snap = snapOf(slug)
         w.win.webContents.send('board-update', snap)
-        const n = needsCount({ ...boardOf(slug).board }, snap.asks)
+        const n = needsCount({ ...boardOf(slug).board }, snap.asks, snap.thinking)
         w.title = `${w.project!.name}${n ? ` (${n})` : ''} — Urus`
         w.win.setTitle(w.title)
         // a new Needs you item reaches an owner who is looking elsewhere
@@ -476,11 +478,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
     pushTimers.delete(slug)
   }
   // open projects use their live board; closed ones are read fresh from disk (a board that fails the check is skipped)
+  const homeThinking = (slug: string): string[] => { const b = boardFor(slug); return b ? thinkingOf(slug, b) : [] }
   const boardFor = (slug: string): Board | null => {
     if (projectWin(slug)) { const s = boardOf(slug); return s.corrupt ? null : s.board }
     try { const r = parseBoard(readFileSync(boardFile(dirOf(slug)), 'utf8')); return r.ok ? r.board : null } catch { return null /* no board */ }
   }
-  const homeStrip = () => buildStrip(projects.state().projects.map((p) => ({ slug: p.slug, name: p.name, board: boardFor(p.slug), asks: asksOf(p.slug) })))
+  const homeStrip = () => buildStrip(projects.state().projects.map((p) => ({ slug: p.slug, name: p.name, board: boardFor(p.slug), asks: asksOf(p.slug), thinking: homeThinking(p.slug) })))
   // only the brain thread of a task plans: its card_create calls attach to that task. Ask and any other chat get no board tools.
   const boardServer = (slug: string, sessionId: string) => {
     if (!sdkMod || !zodMod) return undefined

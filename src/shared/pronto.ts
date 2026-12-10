@@ -35,7 +35,8 @@ export function isReviewRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views'>, id
 
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 // whole sentences up to n; a first sentence longer than n is cut at a word, never mid-word
-const sentences = (s: string, n: number): string => (s.length <= n ? s : /^[\s\S]*[.!?](?=\s|$)/.exec(s.slice(0, n))?.[0] ?? s.slice(0, Math.max(s.lastIndexOf(' ', n - 1), 1)) + '…')
+// n + 1 lets the space after a sentence at the edge be seen ("v1." of "v1.5" is no sentence end); with no space at all it falls back to a plain cut
+const sentences = (s: string, n: number): string => { if (s.length <= n) return s; const m = /^[\s\S]*[.!?](?=\s)/.exec(s.slice(0, n + 1)); if (m) return m[0]; const sp = s.lastIndexOf(' ', n - 1); return s.slice(0, sp > 0 ? sp : n - 1) + '…' }
 
 export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'> & PhotoSrc, id: string): ReviewView | null {
   const r = buildRoom(s, id)

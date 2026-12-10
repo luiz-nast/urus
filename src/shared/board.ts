@@ -387,10 +387,10 @@ export function evidenceBadge(c: Pick<Card, 'evidence'>): EvidenceBadge {
 export interface AskDto { id: string; sessionId: string; cardId: string | null; tool: string; title: string; detail: string; at: number }
 
 // Needs you: every pending ask, each card that waits without one, the plan, proposed molds.
-export function needsCount(b: Pick<Board, 'cards' | 'molds'>, asks: AskDto[]): number {
+export function needsCount(b: Pick<Board, 'cards' | 'molds'>, asks: AskDto[], thinking: string[] = []): number {
   const withAsk = new Set(asks.map((a) => a.cardId).filter(Boolean))
   const cards = b.cards.filter((c) => c.status === 'needs' && !withAsk.has(c.id)).length
-  const plan = b.cards.some((c) => c.proposed && c.status === 'inbox') ? 1 : 0
+  const plan = b.cards.some((c) => c.proposed && c.status === 'inbox' && !thinking.includes(c.taskId ?? '')) ? 1 : 0 // a plan the chef is still writing waits
   return asks.length + cards + plan + b.molds.length
 }
 
@@ -504,7 +504,7 @@ function migrate(b: Board): void {
 // ---- the home strip: what needs the owner and what is being worked on, across projects ----
 export interface StripRow { slug: string; name: string; card: string; title: string; kind: 'permission' | 'card' | 'plan' | 'mold' | 'chat'; askId: string; detail?: string; cost: number; now: string }
 export interface Strip { needs: StripRow[]; working: StripRow[] }
-export interface StripSource { slug: string; name: string; board: Board | null; asks: AskDto[] }
+export interface StripSource { slug: string; name: string; board: Board | null; asks: AskDto[]; thinking?: string[] }
 
 export function buildStrip(src: StripSource[]): Strip {
   const out: Strip = { needs: [], working: [] }
@@ -522,7 +522,7 @@ export function buildStrip(src: StripSource[]): Strip {
       if (c.status === 'needs' && !asked.has(c.id)) out.needs.push(row({ card: c.id, title: `${c.title}: ${c.now || 'espera você'}` }))
       else if (c.status === 'doing') out.working.push(row({ card: c.id, title: c.title, cost: c.costUsd, now: c.now }))
     }
-    const plan = b.cards.filter((c) => c.proposed && c.status === 'inbox').length
+    const plan = b.cards.filter((c) => c.proposed && c.status === 'inbox' && !s.thinking?.includes(c.taskId ?? '')).length // a plan the chef is still writing waits
     if (plan) out.needs.push(row({ title: `Um plano de ${plan} ${plan === 1 ? 'fatia espera' : 'fatias esperam'} aprovação`, kind: 'plan' }))
     for (const m of b.molds) out.needs.push(row({ title: `Novo agente "${m.name}" espera aprovação`, kind: 'mold' }))
   }
