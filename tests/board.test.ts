@@ -112,12 +112,17 @@ describe('events to card state', () => {
     expect(b.cards[0]).toMatchObject({ status: 'failed', reason: 'Stopped' })
   })
 
-  test('recover fails cards that were running when the app closed', () => {
+  test('recover resumes a card that was running once, then fails it if it happens again', () => {
     const b = two()
     approve(b, ['C-1', 'C-2'])
     applyEvent(b, 'C-1', { t: 'start' })
     expect(recover(b)).toBe(1)
-    expect(b.cards.map((c) => c.status)).toEqual(['failed', 'ready'])
+    expect(b.cards.map((c) => c.status)).toEqual(['ready', 'ready'])
+    expect(b.cards[0]).toMatchObject({ now: '', started: 0 })
+    expect(b.cards[0].history.at(-1)?.note).toBe('Retomada depois de reiniciar')
+    applyEvent(b, 'C-1', { t: 'start' })
+    expect(recover(b)).toBe(1)
+    expect(b.cards[0].status).toBe('failed')
   })
 
   test('messages: tool use becomes a one-liner, Bash output becomes evidence, result decides', () => {
@@ -272,8 +277,8 @@ describe('BoardService file', () => {
     s.mutate((b) => { addCard(b, { title: 'A', goal: 'g' }, 'human'); approve(b, ['C-1']) })
     s.event('C-1', { t: 'start' })
     const again = new BoardService(d)
-    expect(again.board.cards[0]).toMatchObject({ id: 'C-1', status: 'failed' })
-    expect(JSON.parse(readFileSync(boardFile(d), 'utf8')).cards[0].status).toBe('failed')
+    expect(again.board.cards[0]).toMatchObject({ id: 'C-1', status: 'ready' })
+    expect(JSON.parse(readFileSync(boardFile(d), 'utf8')).cards[0].status).toBe('ready')
   })
 
   test('a damaged file is reported and never overwritten', () => {

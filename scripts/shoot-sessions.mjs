@@ -201,6 +201,10 @@ function seedAtlas(projectsRoot) {
     card(22, 'Skip rows with no e-mail', 'review', { check: chk(T, false, 'FAIL tests/import.test.ts\n  x skips a row with no e-mail\nTests: 1 failed, 6 passed'), cost: 0.27, files: ['src/contacts/import.ts'], updated: at(11), diff: ' src/contacts/import.ts | 22 ++++++++++\n 1 file changed, 22 insertions(+)', changed: 'Rows without an e-mail are skipped.', why: 'They broke the import.' }),
   ])
   demo.worktrees.push('T-22')
+  // A8: the git copy could not be made; the card says it in pt-BR and offers Tentar de novo, the raw text stays on the Mesa
+  add(task(30, 'Add a changelog page', { created: at(25), updated: at(4) }), [
+    card(30, 'Render the changelog', 'failed', { check: chk(T, null), reason: 'git worktree failed: fatal: invalid reference: main', updated: at(4) }),
+  ])
   // T-8 merged with a learned line, T-10 parked
   add(task(8, 'Add a health check route', { state: 'merged', created: at(DAY / MIN * 2), updated: at(300), accepted: at(300), learned: ['Run npm run typecheck before you say a step is done.'] }), [
     card(8, 'Add GET /health', 'done', { check: chk(T, true), cost: 0.18, files: ['src/routes/health.ts'] }),
@@ -633,7 +637,8 @@ const cardScene = (name, id, kind, shows, then) => screen(name, async ({ app, th
 cardScene('sala-check-falhou', 'T-11', 'check', 'Sala: a slice whose check failed after its tries; the card in the strip with Tentar de novo (apricot, t), Mandar recado, Ver o que falhou, Editar o check, Aceitar mesmo assim')
 cardScene('sala-tempo-limite', 'T-20', 'timeout', 'Sala: a slice that hit the 20 min limit; Tentar de novo (apricot, t), Editar o check, Descartar sala')
 cardScene('sala-sem-commit', 'T-21', 'nocommit', 'Sala: a slice that failed for lack of a first commit; Tentar de novo (apricot) makes the commit by itself')
-cardScene('sala-conflito', 'T-9', 'conflict', 'Sala: the merge stopped on a conflict; Resolver o conflito (apricot, o), concluir a mesclagem (m, two presses), cancelar (x)')
+cardScene('sala-erro-git', 'T-30', 'error', 'Sala: the room copy could not be made; a pt-BR sentence with Tentar de novo, no git text')
+cardScene('sala-conflito','T-9', 'conflict', 'Sala: the merge stopped on a conflict; Resolver o conflito (apricot, o), concluir a mesclagem (m, two presses), cancelar (x)')
 cardScene('sala-achado', 'T-19', 'finding', 'Sala: a grave finding of the reading; Mandar recado (apricot, r), Ver na Review, Dispensar')
 cardScene('sala-permissao', 'T-16', 'permission', 'Sala: the dev asks to run a command; y armed the button, Enter answers, Esc cancels', async (p) => { await press(p, 'y'); await settle(p, 200) })
 cardScene('sala-dois-pedidos', 'T-22', 'check', 'Sala: two problems at once; the card shows the most urgent and +1 outro with p')

@@ -34,8 +34,8 @@ test('a chat (orchestrator) session gets the board server, its allowed tools, th
 
 test('a worker ask waits in the registry with its card id and is answered like any other', async () => {
   const { m } = make()
-  const p = m.workerAsk('s', 'C-1', 'Bash', { command: 'ls' }, { signal: new AbortController().signal, title: 'Run ls' })
-  expect(m.asks.list('s')).toMatchObject([{ cardId: 'C-1', sessionId: 'card:C-1', title: 'Run ls' }])
+  const p = m.workerAsk('s', 'C-1', 'Bash', { command: 'ls' }, { signal: new AbortController().signal, title: 'Wants to run ls' })
+  expect(m.asks.list('s')).toMatchObject([{ cardId: 'C-1', sessionId: 'card:C-1', title: 'Quer rodar ls' }])
   expect(m.answer('s', m.asks.list('s')[0].id, 'allow')).toBe(true)
   expect(await p).toMatchObject({ behavior: 'allow' })
 })

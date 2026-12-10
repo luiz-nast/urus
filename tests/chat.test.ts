@@ -101,6 +101,8 @@ test('summaries and ask details', () => {
   expect(toolSummary('mcp__urus_board__task_ask', { question: 'Which db?' }, '')).toBe('Asked: Which db?')
   expect(toolSummary('Mystery', {}, '')).toBe('Mystery')
   expect(askDetail('Bash', { command: 'echo hi' })).toBe('echo hi')
+  expect(askDetail('PowerShell', { command: 'Get-ChildItem' })).toBe('Get-ChildItem')
+  expect(askDetail('Grep', { pattern: 'x', path: 'src' })).toBe('x  em src')
   expect(askDetail('ExitPlanMode', { plan: '1. do it' })).toBe('1. do it')
   expect(askDetail('Write', { file_path: 'x.txt', content: 'secret' })).toBe('x.txt')
 })

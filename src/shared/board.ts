@@ -296,13 +296,18 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
   return c
 }
 
-// What the app left behind when it closed: nothing is running, so those cards say so.
+const RESUMED = 'Retomada depois de reiniciar'
+
+// What the app left behind when it closed: nothing is running. The slice goes back to Ready once (the room goes on by itself);
+// one that was already resumed fails, so a crash that repeats cannot loop.
 export function recover(b: Board, at = now()): number {
   let n = 0
   for (const c of b.cards) {
     if (c.status === 'doing' || c.status === 'needs') {
-      put(c, 'failed', 'O Urus fechou com esta fatia rodando', at)
-      c.reason = 'O Urus fechou com esta fatia rodando. Tente de novo para recomeçar.'
+      if (c.history.some((h) => h.note === RESUMED)) {
+        put(c, 'failed', 'O Urus fechou com esta fatia rodando', at)
+        c.reason = 'O Urus fechou com esta fatia rodando. Tente de novo para recomeçar.'
+      } else put(c, 'ready', RESUMED, at)
       c.now = ''
       c.started = 0
       n++

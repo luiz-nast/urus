@@ -83,10 +83,10 @@ export function toolSummary(name: string, input: Record<string, unknown>, cwd: s
 
 // What the ask shows under the title: the command, the file, or the plan.
 export function askDetail(tool: string, input: Record<string, unknown>): string {
-  if (tool === 'Bash') return String(input.command ?? '')
+  if (tool === 'Bash' || tool === 'PowerShell') return String(input.command ?? '')
   if (tool === 'ExitPlanMode') return String(input.plan ?? '')
   if (typeof input.file_path === 'string') return input.file_path
-  if (typeof input.pattern === 'string') return typeof input.path === 'string' ? `${input.pattern}  in ${input.path}` : input.pattern // Glob, Grep
+  if (typeof input.pattern === 'string') return typeof input.path === 'string' ? `${input.pattern}  em ${input.path}` : input.pattern // Glob, Grep
   if (typeof input.path === 'string') return input.path // LS
   try { return cut(JSON.stringify(input), 400) } catch { return '' }
 }

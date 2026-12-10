@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { McpSdkServerConfigWithInstance, Options, PermissionMode, PermissionResult, SDKMessage, SDKSessionInfo, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk'
 import { askDetail, emptyChat, reduce, stopOf, type ChatEvent, type ChatState } from '../../shared/chat'
+import { askPt } from '../../shared/ptbr'
 import { EFFORTS, MODELS, PERM_MODES, type AskDecision, type Badge, type Effort, type Model, type PermMode, type SessionRow, type SessionSnap } from '../../shared/claude'
 import { AskRegistry } from './asks'
 import { SessionMetaStore, type SessionMeta } from './meta'
@@ -328,9 +329,10 @@ export class SessionManager {
     // allowedTools is not applied in plan mode, so the board tools are answered here
     if (this.d.board?.allowed.includes(tool)) return { behavior: 'allow' as const, updatedInput: input }
     if (!this.d.windowOpen(slug)) return { behavior: 'deny' as const, message: 'The project window is closed, so nobody can approve this. Ask again when it is open.' }
-    const { id: askId, result } = this.asks.add({ slug, sessionId: id, tool, title: o.title ?? `Claude wants to use ${tool}`, detail: askDetail(tool, input), suggestions: o.suggestions, input })
+    const title = askPt(o.title ?? '', tool) // the SDK writes it in English; the owner reads it translated once, here
+    const { id: askId, result } = this.asks.add({ slug, sessionId: id, tool, title, detail: askDetail(tool, input), suggestions: o.suggestions, input })
     const key = `${slug}/${id}`
-    this.apply(key, { t: 'ask', id: askId, tool, title: o.title ?? `Claude wants to use ${tool}`, detail: askDetail(tool, input) })
+    this.apply(key, { t: 'ask', id: askId, tool, title, detail: askDetail(tool, input) })
     o.signal.addEventListener('abort', () => this.asks.denyWhere((a) => a.id === askId, 'Cancelled.'), { once: true })
     const r = await result
     this.apply(key, { t: 'askDone', id: askId, status: r.behavior === 'deny' ? 'denied' : r.updatedPermissions ? 'always' : 'allowed' })
@@ -340,7 +342,7 @@ export class SessionManager {
   // A permission ask of a card's worker: it waits in the same registry (home strip, Kanban queue) but belongs to the card, not to a chat.
   workerAsk(slug: string, cardId: string, tool: string, input: Record<string, unknown>, o: { signal: AbortSignal; suggestions?: import('@anthropic-ai/claude-agent-sdk').PermissionUpdate[]; title?: string }): Promise<PermissionResult> {
     if (!this.d.windowOpen(slug)) return Promise.resolve({ behavior: 'deny', message: 'The project window is closed, so nobody can approve this. Ask again when it is open.' })
-    const { id: askId, result } = this.asks.add({ slug, sessionId: `card:${cardId}`, cardId, tool, title: o.title ?? `Wants to use ${tool}`, detail: askDetail(tool, input), suggestions: o.suggestions, input })
+    const { id: askId, result } = this.asks.add({ slug, sessionId: `card:${cardId}`, cardId, tool, title: askPt(o.title ?? '', tool), detail: askDetail(tool, input), suggestions: o.suggestions, input })
     o.signal.addEventListener('abort', () => this.asks.denyWhere((a) => a.id === askId, 'Cancelled.'), { once: true })
     return result
   }

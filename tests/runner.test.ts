@@ -75,11 +75,11 @@ test('runs Ready cards one at a time, in order, and each ends in Review with evi
 })
 
 test('a permission request moves the card to Needs you and back to Doing once answered', async () => {
-  const h = harness({ 'C-1': [async (o) => { await o.canUseTool!('Bash', { command: 'rm x' }, { signal: new AbortController().signal, title: 'Run rm x' } as never) }, result()] })
+  const h = harness({ 'C-1': [async (o) => { await o.canUseTool!('Bash', { command: 'rm x' }, { signal: new AbortController().signal, title: 'Wants to run rm x' } as never) }, result()] })
   h.add('Needs a command')
   h.runner.kick()
   await new Promise((r) => setTimeout(r, 40))
-  expect(h.svc.board.cards[0]).toMatchObject({ status: 'needs', now: 'Run rm x' })
+  expect(h.svc.board.cards[0]).toMatchObject({ status: 'needs', now: 'Quer rodar rm x' })
   h.asks[0].res({ behavior: 'allow' })
   await h.idle()
   expect(h.svc.board.cards[0].status).toBe('review')

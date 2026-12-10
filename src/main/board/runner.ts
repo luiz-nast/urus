@@ -10,6 +10,7 @@ import { setWorktree, TIMEOUT } from '../../shared/tasks'
 import { taskBranch } from '../../shared/worktree'
 import { MODELS } from '../../shared/claude'
 import { isQuota } from '../../shared/chat'
+import { askPt } from '../../shared/ptbr'
 import { InputQueue, type QueryFn, type QueryLike } from '../claude/manager'
 import { judgeCount, type CheckRun } from './checkrun'
 import { hardDeny, isOwnCheck, ownerSkillRead, plainEdit, readOnlyShell } from './guard'
@@ -377,7 +378,7 @@ ${checkFailPrompt(check!.command, failed.output)}`
         if ((tool === 'Bash' || tool === 'PowerShell') && typeof input.command === 'string' && live && isOwnCheck(input.command, live, cwd, tool)) return { behavior: 'allow', updatedInput: input } // the slice's own check: Urus runs it after the dev anyway
         pending++
         if (run.waiting++ === 0) run.waitSince = (this.d.now ?? Date.now)() // overlapping asks count once
-        this.ev(id, { t: 'ask', title: ctx.title ?? `Quer usar ${tool}` })
+        this.ev(id, { t: 'ask', title: askPt(ctx.title ?? '', tool) })
         const r = await this.d.ask(id, tool, input, { signal: ctx.signal, title: ctx.title, suggestions: ctx.suggestions })
         pending--
         if (--run.waiting === 0) run.waitedMs += (this.d.now ?? Date.now)() - run.waitSince

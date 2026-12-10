@@ -174,7 +174,7 @@ export function clearConflict(b: Board, taskId: string, at = Date.now()): Task {
 export function parkTask(b: Board, taskId: string, on: boolean, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (on) {
-    if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} cannot be parked`)
+    if (t.state === 'merged' || t.state === 'parked') throw new BoardError(`${t.id} não pode ser guardada`)
     if (stepsOf(b, t).some((c) => c.status === 'doing' || c.status === 'needs')) throw new BoardError(`${t.id} está em andamento. Pare primeiro.`)
     t.state = 'parked'
   } else if (t.state === 'parked') t.state = stepsOf(b, t).some((c) => c.status !== 'inbox') ? 'open' : 'shaping'
@@ -211,7 +211,7 @@ export function setTaskFields(b: Board, taskId: string, f: { title?: string; sum
 export function approvePreview(b: Board, taskId: string, command: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
   if (!t.preview) throw new BoardError(`${t.id} não tem prévia`)
-  if (t.preview.command !== command) throw new BoardError(`${t.id}: the command changed, look at the new one first`) // the yes is for the command the owner saw
+  if (t.preview.command !== command) throw new BoardError(`${t.id}: o comando mudou. Veja o novo antes de liberar`) // the yes is for the command the owner saw
   t.preview.ok = true
   t.updated = at
   return t
@@ -246,7 +246,7 @@ export function startNow(b: Board, taskId: string, at = Date.now()): Task {
 // the owner lets the chef ask again
 export function askMore(b: Board, taskId: string, at = Date.now()): Task {
   const t = findTask(b, taskId)
-  if (t.state !== 'shaping') throw new BoardError(`${t.id} is not being shaped`)
+  if (t.state !== 'shaping') throw new BoardError(`${t.id} já não está sendo planejada`)
   t.deep = true
   t.updated = at
   return t

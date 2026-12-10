@@ -136,6 +136,13 @@ describe('problemsOf: one card per kind, the most urgent first', () => {
     expect(kinds({ state: 'shaping', cards: [] }, { stops: { 'T-1': 'limite' } })).toEqual(['stopped'])
     expect(kinds({ cards: [{ status: 'doing' }] })).toEqual([])
   })
+  test('a git error is a pt-BR sentence with "Tentar de novo", not the raw git text', () => {
+    const { b, id } = room({ cards: [{ status: 'failed', reason: 'git worktree failed: fatal: invalid reference: main' }] })
+    const [p] = problemsOf(snapOf(b), id)
+    expect(p.now).toMatch(/^O Urus não conseguiu preparar a cópia da sala \(git\)\./)
+    expect(p.now).not.toMatch(/fatal|check/i)
+    expect(p.next).toMatch(/Tentar de novo/)
+  })
   test('the conflict comes first, and the slice the owner picked goes first among the rest', () => {
     const two = room({ cards: [{ status: 'failed', reason: 'a' }, { status: 'failed', reason: 'b' }] })
     const s = snapOf(two.b)

@@ -71,6 +71,8 @@ export function problemsOf(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'ask
       out.push({ ...at, kind: 'nocommit', who: 'builder', title: `${sl ? sl + ': ' : ''}faltava o primeiro commit`, now: 'O projeto ainda não tinha commit, então a sala não teve de onde partir. Nada foi mesclado.', next: 'Tentar de novo: o Urus faz o primeiro commit sozinho e o dev começa a fatia.' })
     } else if (nd.kind === 'timeout' || reason === TIMEOUT) {
       out.push({ ...at, kind: 'timeout', who: 'builder', title: `${sl ? sl + ': ' : ''}passou do tempo limite`, now: 'O dev ficou 20 min sem deixar o check verde. Nada se perdeu.', next: 'Tentar de novo começa a fatia num processo novo. Se o problema é o check, edite o check.' })
+    } else if (/^git /.test(reason)) { // the raw git text stays on the Mesa and in the log
+      out.push({ ...at, kind: 'error', who: 'builder', title: `${sl ? sl + ': ' : ''}o dev parou`, now: 'O Urus não conseguiu preparar a cópia da sala (git). Nada foi mesclado e seus arquivos estão intactos.', next: 'Tentar de novo.' })
     } else {
       out.push({ ...at, kind: 'error', who: 'builder', title: `${sl ? sl + ': ' : ''}o dev parou`, now: `${cut(reason || 'A fatia falhou', 220)}. Nada foi mesclado e seus arquivos estão intactos.`, next: 'Tentar de novo começa a fatia num processo novo. Se o problema é o check, edite o check.' })
     }
