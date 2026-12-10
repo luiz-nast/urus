@@ -3,12 +3,15 @@
 import type { BoardSnap, Card } from './board'
 import { oneLine, type Pip } from './andar'
 import { plainLine } from './review'
-import { buildRoom } from './room'
+import { buildRoom, type PhotoSrc } from './room'
 import { parseStat, type StatRow } from './taskparts'
 
 export interface ReviewView {
   id: string; title: string; branch: string; label: string
   before: string; after: string; at: number // the photo files of the room ('' without one); `at` keys the cache
+  shooting: boolean // the photo is being taken right now
+  previewAsk: string // the app command waiting for the owner's yes ('' when none); the line without photos offers the button
+  canShoot: boolean // Urus knows how to start the app: no photo means this room has no screen to show
   changed: string; why: string; assumed: string // the three cards
   lines: { text: string; st: Pip }[]
   reviewed: boolean // the reviewer read the diff
@@ -32,7 +35,7 @@ export function isReviewRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views'>, id
 
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
-export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'>, id: string): ReviewView | null {
+export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'> & PhotoSrc, id: string): ReviewView | null {
   const r = buildRoom(s, id)
   const t = s.tasks.find((x) => x.id === id)
   if (!r || !t) return null
@@ -49,6 +52,7 @@ export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 're
   return {
     id, title: t.title, branch: r.branch, label: r.label,
     before: shot, after: last?.shots?.after ?? '', at: last?.shots?.at ?? 0,
+    shooting: r.shooting, previewAsk: r.previewAsk, canShoot: !!s.hasPreview || t.preview?.ok === true,
     changed: cs.map((c) => cut(plainLine(c.changed || c.summary), 140)).filter(Boolean).join('\n') || cut(plainLine(t.summary), 140) || 'O dev não explicou a mudança.',
     why: cut(oneLine([...cs].reverse().map((c) => c.why).find(Boolean) ?? '') || (t.brief.trim() && t.brief.trim() !== t.title.trim() ? oneLine(t.brief) : `Você pediu: ${t.title}.`), 260),
     assumed: cut(t.assumptions.length ? t.assumptions.join(' · ') : 'Nada além do que você pediu.', 260),

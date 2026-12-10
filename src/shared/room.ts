@@ -1,6 +1,6 @@
 // The Sala ("a sala") as plain data: the "Pronto quando" board, the slices, the desks, the mural and the two lines "Agora:" and "E agora?".
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/room.ts).
-import { cheapCard, type BoardSnap, type Card } from './board'
+import { cheapCard, type BoardSnap, type Card, type Task } from './board'
 import { chefDev } from './ptbr'
 import { agoraOf, lensName, nowOf, NAME, oneLine, pipsOf, readyText, seatsOf, type AndarRoom, type Pip, type Seat, type Who } from './andar'
 import { isNight, labelOf } from './sessions'
@@ -16,7 +16,8 @@ export interface RoomView {
   pips: Pip[]; ready: string
   seats: Seat[]; slices: RoomSlice[]
   tv: { file: string; cap: string; at: number } | null // the last photo of the room and its caption; null before the first photo
-  previewAsk: string // the command the brain wrote to start the app, waiting for the owner's yes; '' when there is none
+  previewAsk: string // the command the brain wrote to start the app, waiting for the owner's yes; '' when there is none or the project already has one
+  shooting: boolean // the photo of this room is being taken right now
   mural: Msg[] // newest first
   balloon: Msg | null // the newest message between two seated agents
   now: string; next: string
@@ -60,7 +61,10 @@ function nextOf(room: AndarRoom, shaping: boolean, quick: boolean, ask = false):
 
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
-export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'>, id: string): RoomView | null {
+/** The command the brain wrote for the photos, when the owner still has to say yes: never when project.json already has one. */
+export const previewAskOf = (t: Pick<Task, 'preview'>, hasPreview: boolean): string => (t.preview && !t.preview.ok && !hasPreview ? t.preview.command : '')
+export type PhotoSrc = Partial<Pick<BoardSnap, 'shooting' | 'hasPreview'>>
+export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'reviewing'> & PhotoSrc, id: string): RoomView | null {
   const t = s.tasks.find((x) => x.id === id)
   const v = s.views[id]
   if (!t || !v) return null
@@ -94,9 +98,11 @@ export function buildRoom(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'revi
     lines: v.steps.map((st, i) => ({ text: st.title, st: pips[i] })), pips, ready: room.ready,
     seats,
     slices: v.steps.length ? v.steps.map((st, i) => ({ n: i + 1, title: st.title, st: pips[i], tag: TAG[pips[i]] })) : FUTURE.map(([title, s0], i) => { const st = stop ? 'todo' : s0; return { n: i + 1, title, st, tag: TAG[st] } }),
-    tv: shot?.c.shots ? { file: shot.c.shots.after, cap: `Última foto, da fatia ${shot.i + 1}`, at: shot.c.shots.at } : null, previewAsk: t.preview && !t.preview.ok ? t.preview.command : '',
+    // after the merge the work folder is gone: the photo lives in the Vitrine (lifecycle.showcaseOf) under another name
+    tv: t.state === 'merged' && t.showcase?.after ? { file: t.showcase.after, cap: 'Última foto, guardada na Vitrine', at: t.showcase.at } : shot?.c.shots ? { file: shot.c.shots.after, cap: `Última foto, da fatia ${shot.i + 1}`, at: shot.c.shots.at } : null,
+    previewAsk: previewAskOf(t, !!s.hasPreview), shooting: !!s.shooting?.includes(id),
     mural, balloon: mural.find((m) => m.from !== m.to && seated.has(m.from) && seated.has(m.to)) ?? null,
-    now: v.stage === 'done' ? 'Esta sala já entrou na main. Aqui é só leitura.' : v.stage === 'parked' ? 'Sala estacionada: nada roda até você retomar.' : room.now, next: v.stage === 'done' ? 'Nada a fazer. A sala fica na Vitrine e na Memória.' : v.stage === 'parked' ? 'Retomar põe as fatias de volta na fila.' : stop ? (stop.detail.includes('continua sozinha') ? 'A sala volta sozinha na hora marcada, ou aperte Tentar de novo.' : 'Aperte Tentar de novo: o chef volta a escrever o plano.') : nextOf(room, shaping, t.mode === 'quick', !!t.preview && !t.preview.ok),
+    now: v.stage === 'done' ? 'Esta sala já entrou na main. Aqui é só leitura.' : v.stage === 'parked' ? 'Sala estacionada: nada roda até você retomar.' : room.now, next: v.stage === 'done' ? 'Nada a fazer. A sala fica na Vitrine e na Memória.' : v.stage === 'parked' ? 'Retomar põe as fatias de volta na fila.' : stop ? (stop.detail.includes('continua sozinha') ? 'A sala volta sozinha na hora marcada, ou aperte Tentar de novo.' : 'Aperte Tentar de novo: o chef volta a escrever o plano.') : nextOf(room, shaping, t.mode === 'quick', !!previewAskOf(t, !!s.hasPreview)),
     retry: !!stop,
     ro: v.stage === 'done' ? 'done' : v.stage === 'parked' ? 'parked' : '', running: v.running,
     swap: t.mode === 'quick' && t.state === 'open' && (v.stage === 'ready' || v.stage === 'running' || v.stage === 'needs') ? 'talk' : t.mode === 'interview' && v.stage === 'shaping' && !!t.sessionId ? 'now' : '',

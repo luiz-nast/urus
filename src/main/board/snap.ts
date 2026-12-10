@@ -24,6 +24,8 @@ export interface SnapInput {
   trusted: boolean
   commits: boolean
   reviewing: string[]
+  shooting: string[]
+  hasPreview: boolean
   worktreeReady(taskId: string): boolean
   files: Record<string, string> // package.json, pyproject.toml ... for detectChecks
   claudeMd: string | null
@@ -43,7 +45,7 @@ export function buildSnap(i: SnapInput): BoardSnap {
   return {
     tasks: i.board.tasks, loop: loopNumbers(b), cards, molds: i.board.molds, suggestions: i.board.suggestions, asks, corrupt: i.corrupt,
     running: d?.running ?? i.running, queued: i.queued, cardCap: i.cardCap, roomCap: i.roomCap ?? DEFAULT_BUDGET, asking: i.asking ?? 'plano', parallel: i.parallel, reviewer: i.reviewer, autonomy: i.autonomy,
-    views, needs, reviewing: d ? d.reviewing : i.reviewing, checks: detectChecks(i.files), claudeMd: claudeMdView(i.claudeMd, i.board.tasks),
+    views, needs, reviewing: d ? d.reviewing : i.reviewing, shooting: d ? d.shooting : i.shooting, hasPreview: i.hasPreview, checks: detectChecks(i.files), claudeMd: claudeMdView(i.claudeMd, i.board.tasks),
     commits: i.commits, trusted: i.trusted, spent: spentToday(b, i.now, i.chatSpent), usage: i.usage ?? null,
   }
 }

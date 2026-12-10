@@ -10,6 +10,7 @@ import { findBrowser, shootPage, takeShots, touchesScreen } from '../src/main/bo
 import { applyEvent, emptyBoard, parseBoard, PREVIEW_URL } from '../src/shared/board'
 import { approvePreview, createTask, setTaskFields } from '../src/shared/tasks'
 import { buildRoom } from '../src/shared/room'
+import { buildReview } from '../src/shared/pronto'
 import { buildViews } from '../src/shared/sessions'
 
 const HTML = '<!doctype html><title>x</title><body style="background:#264;color:#fff"><h1>Busca</h1>'
@@ -73,6 +74,22 @@ describe('the photos of a room', () => {
     raw.cards[0].shots = { before: '../x.png', after: '../../secret.png', at: 1 }
     const back = parseBoard(JSON.stringify(raw))
     expect(back.ok && back.board.cards[0].shots).toBeNull()
+  })
+
+  test('A9: no ask when the project already has a preview, "Tirando a foto…" while shooting, the TV reads the Vitrine after the merge', () => {
+    const b = emptyBoard()
+    const t = createTask(b, { title: 'Busca', brief: 'b', mode: 'quick', check: 'npm test' })
+    t.preview = { command: 'npm run dev', url: 'http://localhost:5173', ok: false }
+    const snap = (extra: { shooting?: string[]; hasPreview?: boolean } = {}) => { const v = buildViews(b, [], { worktreeReady: () => true }); return { tasks: b.tasks, cards: b.cards, views: v.views, needs: v.needs, reviewing: [] as string[], ...extra } }
+    expect(buildRoom(snap(), t.id)).toMatchObject({ previewAsk: 'npm run dev', shooting: false })
+    expect(buildRoom(snap({ hasPreview: true }), t.id)).toMatchObject({ previewAsk: '' })
+    expect(buildReview(snap({ hasPreview: true }), t.id)).toMatchObject({ previewAsk: '', canShoot: true, shooting: false })
+    expect(buildReview(snap(), t.id)).toMatchObject({ previewAsk: 'npm run dev', canShoot: false })
+    expect(buildRoom(snap({ shooting: [t.id] }), t.id)!.shooting).toBe(true)
+    expect(buildReview(snap({ shooting: ['T-99'] }), t.id)!.shooting).toBe(false)
+    t.state = 'merged'
+    t.showcase = { line: 'x', area: 'Geral', at: 5, lines: [], before: `${t.id}-before.png`, after: `${t.id}-after.png` }
+    expect(buildRoom(snap(), t.id)!.tv).toEqual({ file: `${t.id}-after.png`, cap: 'Última foto, guardada na Vitrine', at: 5 })
   })
 
   test('a slice without a working app gives no photo and nothing hangs', async () => {

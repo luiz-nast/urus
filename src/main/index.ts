@@ -342,16 +342,28 @@ if (!app.requestSingleInstanceLock({ paths })) {
   })
   // The photo of a green slice that touches a screen. The preview is a shell command: project.json (the owner's own file) or one the owner approved; never one the brain wrote alone.
   const shotQueue = new Map<string, Promise<unknown>>() // one app at a time per project: they share a port
+  const shooting = new Map<string, number>() // `${slug}/${taskId}` -> photos of that room being taken or waiting their turn
   const shootCard = (slug: string, id: string): Promise<unknown> => {
+    if (!projects.isTrusted(slug)) return Promise.resolve()
+    const svc = boardOf(slug)
+    const c = svc.board.cards.find((x) => x.id === id)
+    const t = svc.board.tasks.find((x) => x.id === c?.taskId)
+    const preview = readPreviewCommand(dirOf(slug)) ?? (t?.preview?.ok ? t.preview : null)
+    if (!c || !t || !preview || !touchesScreen(c.files) || !t.worktree || !existsSync(gitOf(slug).worktreePath(t.id))) return Promise.resolve()
+    const key = `${slug}/${t.id}`
+    shooting.set(key, (shooting.get(key) ?? 0) + 1); pushBoard(slug) // the Review says "Tirando a foto…" from the moment the photo is queued
     const run = async () => {
-      if (!projects.isTrusted(slug)) return
-      const svc = boardOf(slug)
-      const c = svc.board.cards.find((x) => x.id === id)
-      const t = svc.board.tasks.find((x) => x.id === c?.taskId)
-      const preview = readPreviewCommand(dirOf(slug)) ?? (t?.preview?.ok ? t.preview : null)
-      if (!c || !t || !preview || !touchesScreen(c.files) || !t.worktree || !existsSync(gitOf(slug).worktreePath(t.id))) return
-      const shots = await takeShots({ preview, base: dirOf(slug), worktree: gitOf(slug).worktreePath(t.id), card: c.id })
-      if (shots) svc.event(c.id, { t: 'shots', shots })
+      try {
+        // the photo may have waited: the room can be gone or trust revoked since it was queued
+        const now = readPreviewCommand(dirOf(slug)) ?? (t.preview?.ok ? t.preview : null)
+        if (!now || !projects.isTrusted(slug) || !existsSync(gitOf(slug).worktreePath(t.id)) || svc.board.tasks.find((x) => x.id === t.id)?.state !== 'open') return
+        const shots = await takeShots({ preview: now, base: dirOf(slug), worktree: gitOf(slug).worktreePath(t.id), card: c.id })
+        if (shots) svc.event(c.id, { t: 'shots', shots })
+      } finally {
+        const left = (shooting.get(key) ?? 1) - 1
+        if (left > 0) shooting.set(key, left); else shooting.delete(key)
+        pushBoard(slug)
+      }
     }
     const next = (shotQueue.get(slug) ?? Promise.resolve()).then(run, run).catch(() => {})
     shotQueue.set(slug, next)
@@ -415,7 +427,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     return buildSnap({
       stops, board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
       cardCap: readCardBudget(dir), roomCap: readBudget(dir) ?? claudeSettings.view().budgetDefault, asking: readAsking(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
-      commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
+      commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], shooting: svc.board.tasks.filter((t) => shooting.has(`${slug}/${t.id}`)).map((t) => t.id), hasPreview: !!readPreviewCommand(dir), worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
       chatSpent: claude.spentSince(slug, midnight()), usage: readPlanUsage(), files: st.files, claudeMd: st.md, demo,
     })
   }
@@ -747,7 +759,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
       }
       case 'mold': return moldDecide(slug, a.name, a.decision)
       case 'setcheck': { const id = cardId(a.id); if (typeof a.command !== 'string') throw new Error('Pedido inválido'); svc.mutate((b) => setCheck(b, id, a.command as string)); return `Check de ${id} salvo.` }
-      case 'previewOk': { const id = taskId(a.task); svc.mutate((b) => { approvePreview(b, id, typeof a.command === 'string' ? a.command : '') }); return `${id}: o Urus pode subir o app pra tirar foto.` }
+      case 'previewOk': {
+        const id = taskId(a.task); svc.mutate((b) => { approvePreview(b, id, typeof a.command === 'string' ? a.command : '') })
+        const last = svc.board.cards.filter((c) => c.taskId === id && c.status === 'done' && touchesScreen(c.files)).pop() // a Review room: its slices are done, nothing will shoot them but this
+        if (last && !last.shots) void shootCard(slug, last.id)
+        return `${id}: o Urus pode subir o app pra tirar foto.`
+      }
       case 'park': { const id = taskId(a.task); svc.mutate((b) => parkTask(b, id, a.on === true)); return a.on === true ? `${id} guardada.` : `${id} voltou.` }
       case 'acceptTask': {
         const id = taskId(a.task)

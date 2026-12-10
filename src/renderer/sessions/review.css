@@ -4,11 +4,15 @@
 :root[data-theme=light] .rv{--bd-bad:#b3261e;--bd-ok:#0a6f52;--bd-run:#5a3fd0;--bd-todo:#5f5982}
 .rv-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,470px);gap:22px;min-height:0;padding-top:4px}
 .rv-l{display:flex;flex-direction:column;gap:12px;min-width:0}
-.rv-photos{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rv-photos{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .rv-fr{position:relative;display:flex;flex-direction:column;min-height:0;margin:0;padding:8px;background:var(--s1);border:1px solid var(--line-2);border-radius:14px}
-.rv-ph{flex:1;min-height:340px;overflow:hidden;border-radius:8px;background:var(--s2)}
-.rv-ph img{display:block;width:100%;height:100%;object-fit:contain;object-position:top} /* the whole screen, top first: a wide photo in a tall box was cropped at both sides (live run) */
-.rv-ph.none{display:grid;place-items:center;color:var(--text-2);font-size:14px}
+.rv-ph{flex:none;overflow:hidden;border-radius:8px;background:var(--s2)}
+.rv-ph img{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain;object-position:top} /* the box takes the shape of the photo: a wide photo left empty space under it (live run) */
+.rv-ph.none{flex:1;min-height:220px;display:grid;place-items:center;color:var(--text-2);font-size:14px}
+.rv-nop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;font-size:14px;line-height:1.4;color:var(--text-2);background:var(--s1);border:1px solid var(--line-2);border-radius:12px}
+.rv-pv{display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-width:100%;padding:6px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--s2);color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left}
+.rv-pv:hover{background:var(--s3)}
+.rv-pv code{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:var(--text-2)}
 .rv-fr figcaption{display:flex;justify-content:space-between;padding:8px 6px 2px;font-size:15px;font-weight:700}
 .rv-fr figcaption span{font-weight:400;font-size:13px;color:var(--text-2)}
 .rv-fr figcaption{align-items:center;gap:10px}

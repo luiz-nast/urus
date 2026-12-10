@@ -15,8 +15,8 @@ const photos = new Map<string, string>() // data URLs already read, by room and 
 interface Ui { redo: boolean; disc: boolean; pending: boolean; open: ReadonlySet<string>; arm?: boolean } // arm: "Aceitar mesmo assim" waits for a second press
 export interface Pics { before: string; after: string }
 
-function frame(label: string, side: string, src: string, alt: string, stamp: boolean): string {
-  return `<figure class="rv-fr"><div class="rv-ph${src ? '' : ' none'}">${src ? `<img src="${src}" alt="${esc(alt)}">` : '<span>sem foto ainda</span>'}</div><figcaption><b>${label}</b>${stamp ? '<span class="rv-stamp">Revisado</span>' : ''}<span>${side}</span></figcaption></figure>`
+function frame(label: string, side: string, src: string, alt: string, stamp: boolean, none: string): string {
+  return `<figure class="rv-fr"><div class="rv-ph${src ? '' : ' none'}">${src ? `<img src="${src}" alt="${esc(alt)}">` : `<span>${none}</span>`}</div><figcaption><b>${label}</b>${stamp ? '<span class="rv-stamp">Revisado</span>' : ''}<span>${side}</span></figcaption></figure>`
 }
 // the smooth round check of the approved Review (pixel art stays inside scenes)
 export const tkS = (st: Pip): string => st === 'ok'
@@ -29,6 +29,13 @@ export const tkS = (st: Pip): string => st === 'ok'
 const fold = (id: string, ui: Ui, title: string, chip: string, body: string): string =>
   `<details class="rv-fold" data-fold="${id}"${ui.open.has(id) ? ' open' : ''}><summary>${title}<span class="chip">${esc(chip)}</span></summary><div>${body}</div></details>`
 
+// no photo at all and none on the way: one short line that says why and, when the brain wrote an app command, the same button as the Sala
+function noPhoto(r: ReviewView): string {
+  const cmd = esc(r.previewAsk)
+  const text = r.previewAsk ? 'Sem foto ainda: o Urus precisa subir o app pra tirar.' : r.canShoot ? 'Sem foto: o app não abriu ou nada aqui mexe numa tela.' : 'Sem foto: o Urus não sabe subir o app. Ponha "preview" em .urus/project.json.'
+  return `<div class="rv-nop" role="note"><span>${text}</span>${r.previewAsk ? `<button type="button" class="rv-pv" data-do="preview" data-cmd="${cmd}" aria-label="Deixar o Urus subir o app pra tirar foto, com o comando ${cmd}">Deixar o Urus subir o app pra foto<code>${cmd}</code></button>` : ''}</div>`
+}
+
 /** Pure markup of the Review. */
 export function reviewHTML(r: ReviewView, ui: Ui, pics: Pics = { before: '', after: '' }): string {
   const back = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1L3 6l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
@@ -40,7 +47,7 @@ export function reviewHTML(r: ReviewView, ui: Ui, pics: Pics = { before: '', aft
       ? `<div class="rv-re"><span class="rv-cfm" role="alert">Descartar guarda a branch <code>${esc(r.branch)}</code> por 7 dias.</span><button type="button" class="an-btn dg" data-do="disc-go" data-fk="rv-discgo">Descartar mesmo</button><button type="button" class="an-btn" data-do="disc-no" data-fk="rv-discno">Voltar</button></div>`
       : `<div class="rv-re"><button type="button" class="an-btn" data-do="polish" data-fk="rv-polish"${ui.pending ? ' disabled' : ''} title="As lentes olham o app e a sala faz até 3 voltas. Você ainda aceita no fim.">Lapidar até ficar bom</button><button type="button" class="an-btn" data-do="redo" data-fk="rv-redo"${ui.pending ? ' disabled' : ''} title="Escreva uma linha do que mudar. Ela vira uma fatia nova.">Refazer com nota</button><button type="button" class="an-btn" data-do="disc" data-fk="rv-disc"${ui.pending ? ' disabled' : ''}>Descartar</button></div>`
   return `<div class="rm-crumb"><button type="button" class="rm-back" data-do="back" data-fk="rv-back" aria-label="Voltar ao Andar">${back}Andar</button><h1>${esc(r.title)}</h1><code>${esc(r.branch)}</code><span class="an-pill" data-k="ready">${esc(r.label)}</span></div>
-  <div class="rv-grid"><div class="rv-l"><div class="rv-photos">${frame('Antes', 'como estava', pics.before, 'Foto da tela antes do trabalho', false)}${frame('Depois', 'como ficou', pics.after, 'Foto da tela depois do trabalho', r.reviewed)}</div>
+  <div class="rv-grid"><div class="rv-l">${!r.before && !r.after && !r.shooting ? noPhoto(r) : `<div class="rv-photos">${frame('Antes', 'como estava', pics.before, 'Foto da tela antes do trabalho', false, r.shooting ? 'Tirando a foto…' : 'sem foto ainda')}${frame('Depois', 'como ficou', pics.after, 'Foto da tela depois do trabalho', r.reviewed, r.shooting ? 'Tirando a foto…' : 'sem foto ainda')}</div>`}
     <div class="rv-folds">${fold('diff', ui, 'Ver o diff', plural(r.files.length, 'arquivo'), diff)}${fold('ev', ui, 'Ver a evidência', r.tests ? `${r.tests} testes` : plural(r.evidence.length, 'comando'), ev)}</div></div>
   <div class="rv-sums"><div class="rv-sum"><h2>O que mudou</h2><p>${r.changed.split('\n').map(esc).join('<br>')}</p></div><div class="rv-sum"><h2>Por quê</h2><p>${esc(r.why)}</p></div><div class="rv-sum"><h2>O que supus</h2><p>${esc(r.assumed)}</p></div>
     <section class="rv-ticks" aria-label="Pronto quando"><h2>Pronto quando</h2>${r.lines.map((l) => `<div class="l">${tkS(l.st)}<span>${esc(l.text)}</span></div>`).join('')}</section>
@@ -116,6 +123,7 @@ export function mountReview(ctx: Ctx, id: string): ScreenHandle {
       case 'disc': set({ disc: true, redo: false }, 'rv-discno'); break
       case 'disc-no': set({ disc: false }, 'rv-disc'); break
       case 'disc-go': void discard(); break
+      case 'preview': void act({ a: 'previewOk', task: id, command: t.dataset.cmd ?? '' }); break
       case 'open': ctx.openFile(t.dataset.file ?? ''); break
       case 'dismiss': void act({ a: 'dismissFinding', id: t.dataset.id ?? '', i: Number(t.dataset.i), on: true }, { quiet: true }); break
     }

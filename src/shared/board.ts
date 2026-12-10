@@ -536,6 +536,8 @@ export interface BoardSnap {
   views: Record<string, TaskView> // by task id
   needs: NeedItem[] // the whole queue, most blocking first
   reviewing: string[] // task ids a reviewer reads right now
+  shooting: string[] // task ids whose photo is being taken right now
+  hasPreview: boolean // project.json already says how to start the app: the room never asks for it
   checks: DetectedCheck[] // what Urus found in the project files
   claudeMd: ClaudeMdView
   commits: boolean // false: the project has no commit yet, the first run asks for one

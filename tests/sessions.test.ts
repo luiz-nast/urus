@@ -213,7 +213,7 @@ describe('brain thread of a task', () => {
 })
 
 describe('snapshot', () => {
-  const input = (board: Board, over = {}) => ({ board, corrupt: null, asks: [], running: null, queued: 0, cardCap: 5, parallel: 2, reviewer: 'risky' as const, autonomy: 'ask' as const, trusted: true, commits: true, reviewing: [], worktreeReady: () => false, files: { 'package.json': '{"scripts":{"test":"vitest run","typecheck":"tsc"}}' }, claudeMd: '# A\n', demo: null, ...over })
+  const input = (board: Board, over = {}) => ({ board, corrupt: null, asks: [], running: null, queued: 0, cardCap: 5, parallel: 2, reviewer: 'risky' as const, autonomy: 'ask' as const, trusted: true, commits: true, reviewing: [], shooting: [], hasPreview: false, worktreeReady: () => false, files: { 'package.json': '{"scripts":{"test":"vitest run","typecheck":"tsc"}}' }, claudeMd: '# A\n', demo: null, ...over })
   test('carries the views, the queue, the detected checks and CLAUDE.md', () => {
     const b = emptyBoard()
     planOf(b, 2)

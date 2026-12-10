@@ -129,6 +129,7 @@ function seedAtlas(projectsRoot) {
     }),
   ])
   demo.worktrees.push('T-12')
+  tasks.find((x) => x.id === 'T-12').preview = { command: 'npm run dev', url: 'http://localhost:3000/', ok: false } // A9: no photo yet; the Review offers the same button as the Sala
   // T-16 permission (builder 2): needs the owner for a command
   const c16 = [
     card(16, 'List the routes that only v0 uses', 'done', { check: chk(T, true), cost: 0.07 }),
@@ -459,6 +460,74 @@ async function withStop(app, f) {
     await f(p)
   } finally { writeFileSync(file, orig); await push() }
 }
+// A9: live state laid over the atlas snapshot for one scene (a photo being taken, a wide photo), then taken away
+async function withLive(app, patch, f) {
+  const p = await atlas(app)
+  const dir = join(app.projectsRoot, 'atlas-api', '.urus')
+  const file = join(dir, 'demo-live.json')
+  const orig = readFileSync(file, 'utf8')
+  const board = join(dir, 'board.json')
+  const push = () => { writeFileSync(board, readFileSync(board)); return p.evaluate(() => window.urus.boardAct('atlas-api', { a: 'previewOk', task: 'T-18', command: '' }).catch(() => {})).then(() => settle(p, 500)) }
+  try {
+    writeFileSync(file, JSON.stringify(patch(JSON.parse(orig), JSON.parse(readFileSync(board, 'utf8')))))
+    await push()
+    await f(p)
+  } finally { writeFileSync(file, orig); await push() }
+}
+screen('review-sem-foto', async ({ app, theme }) => {
+  const p = await atlas(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-12' }, 'review:T-12')
+  await waitFor(p, '.rv-nop .rv-pv'); await settle(p, 300)
+  check(await p.evaluate(() => document.querySelectorAll('.rv-ph').length === 0), 'review-sem-foto: no big empty boxes, one line with the button')
+  await p.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0 })); await settle(p, 150)
+  await shot(p, 'review-sem-foto', theme, 'Review: no photo and the app command waits for the owner; one short line with the same button as the Sala instead of two empty boxes')
+})
+screen('review-tirando-foto', async ({ app, theme }) => withLive(app, (d) => ({ ...d, shooting: ['T-12'] }), async (p) => {
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-12' }, 'review:T-12')
+  await waitFor(p, '.rv-ph.none'); await settle(p, 300)
+  check(await p.evaluate(() => /Tirando a foto…/.test(document.querySelector('.rv-ph').textContent)), 'review-tirando-foto: the box says Tirando a foto…')
+  await p.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0 })); await settle(p, 150)
+  await shot(p, 'review-tirando-foto', theme, 'Review: the photo is being taken; the boxes say Tirando a foto… and the photo drops in when it is ready')
+}))
+screen('review-foto-larga', async ({ app, theme }) => {
+  const wtDir = join(app.projectsRoot, '.urus', 'worktrees', 'atlas-api', 'T-12', '.urus', 'shots')
+  mkdirSync(wtDir, { recursive: true })
+  const wide = (dark) => png(1280, 360, [[0, 0, 1280, 360, dark ? '#1d1a1a' : '#fffaf4'], [0, 0, 1280, 40, dark ? '#332d2a' : '#f1e7d8'], [24, 12, 120, 16, dark ? '#f4efe6' : '#2a2443'], ...[0, 1, 2, 3].map((k) => [24 + k * 310, 70, 290, 250, dark ? '#332d2a' : '#f6e1d3'])])
+  writeFileSync(join(wtDir, 'wide-before.png'), wide(false)); writeFileSync(join(wtDir, 'wide-after.png'), wide(true))
+  await withLive(app, (d, b) => ({ ...d, cards: { ...d.cards, [b.cards.filter((c) => c.taskId === 'T-12').at(-1).id]: { shots: { before: 'wide-before.png', after: 'wide-after.png', at: Date.now() } } } }), async (p) => {
+    await go(p, { tab: 'tasks', task: null }, 'tasks')
+    await go(p, { tab: 'tasks', task: 'T-12' }, 'review:T-12')
+    await p.waitForFunction(() => document.querySelectorAll('.rv-ph img').length >= 2, { timeout: 8000 }); await settle(p, 300)
+    check(await p.evaluate(() => { const i = document.querySelector('.rv-ph img'); const b = i.parentElement.getBoundingClientRect(); return Math.abs(b.height - i.getBoundingClientRect().height) < 2 && i.naturalWidth / i.naturalHeight > 3 }), 'review-foto-larga: the box takes the shape of the photo, no empty space under it')
+    await p.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0 })); await settle(p, 150)
+    await shot(p, 'review-foto-larga', theme, 'Review: a wide photo (about 3.5 to 1); the box follows its shape with no empty space below')
+  })
+})
+// A9: the owner's project.json already says how to start the app, so the room does not ask. The file is put back afterwards.
+screen('sala-foto-sem-pedido', async ({ app, theme }) => {
+  const p = await recipe(app)
+  const pj = join(app.projectsRoot, 'pixel-garden', '.urus', 'project.json')
+  const orig = readFileSync(pj, 'utf8')
+  const board = join(app.projectsRoot, 'pixel-garden', '.urus', 'board.json')
+  const push = async () => { writeFileSync(board, readFileSync(board)); await p.evaluate(() => window.urus.boardAct('pixel-garden', { a: 'previewOk', task: 'T-23', command: '' }).catch(() => {})); await settle(p, 500) } // the board file is touched, so a refused act still rebuilds and pushes the snapshot
+  try {
+    writeFileSync(pj, JSON.stringify({ ...JSON.parse(orig), preview: { command: 'npm run dev', url: 'http://localhost:5173/' } }, null, 2))
+    await go(p, { tab: 'tasks', task: 'T-23' }, 'room:T-23')
+    await push()
+    await waitFor(p, '.rm-tv')
+    check(await p.evaluate(() => !document.querySelector('.rm-pv')), 'sala-foto-sem-pedido: the project already has a preview, no button')
+    await shot(p, 'sala-foto-sem-pedido', theme, 'Sala: the project already has a preview command in project.json, so the TV waits for the photo and asks nothing')
+  } finally { writeFileSync(pj, orig); await push(); await go(p, { tab: 'tasks', task: null }, 'tasks') }
+})
+screen('task-merged', async ({ app, theme }) => {
+  const p = await recipe(app)
+  await go(p, { tab: 'tasks', task: null }, 'tasks')
+  await go(p, { tab: 'tasks', task: 'T-14' }, 'room:T-14')
+  await waitFor(p, '.rm-tv img'); await settle(p, 300)
+  await shot(p, 'task-merged', theme, 'Sala of a merged room: the TV shows the last photo kept in the Vitrine, not "sem foto ainda"')
+})
 screen('sala-parada', async ({ app, theme }) => withStop(app, async (p) => {
   await go(p, { tab: 'tasks', task: 'T-18' }, 'room:T-18')
   await waitFor(p, '.rm-prob[data-k=stopped] [data-do=replan]')

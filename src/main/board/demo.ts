@@ -7,10 +7,11 @@ import { join } from 'node:path'
 import type { AskDto, Card } from '../../shared/board'
 
 export interface DemoLive {
-  cards: Record<string, Partial<Pick<Card, 'status' | 'now' | 'started' | 'costUsd' | 'reason'>>>
+  cards: Record<string, Partial<Pick<Card, 'status' | 'now' | 'started' | 'costUsd' | 'reason' | 'shots'>>>
   asks: AskDto[]
   running: string | null // card id the runner works on
   reviewing: string[] // task ids a reviewer reads
+  shooting: string[] // task ids whose photo is being taken
   worktrees: string[] // task ids whose work folder counts as ready
   brain: string // task id the brain writes a plan for
   stops: Record<string, string> // task id -> the pt-BR line of a brain that stopped without a plan
@@ -24,7 +25,7 @@ export function readDemo(dir: string): DemoLive | null {
     const j = JSON.parse(readFileSync(join(dir, '.urus', 'demo-live.json'), 'utf8')) as Partial<DemoLive>
     const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
     const cards = j.cards && typeof j.cards === 'object' && !Array.isArray(j.cards) ? j.cards : {}
-    return { cards, asks: Array.isArray(j.asks) ? j.asks : [], running: typeof j.running === 'string' ? j.running : null, reviewing: strs(j.reviewing), worktrees: strs(j.worktrees), brain: typeof j.brain === 'string' ? j.brain : '', stops: j.stops && typeof j.stops === 'object' && !Array.isArray(j.stops) ? Object.fromEntries(Object.entries(j.stops).filter(([, v]) => typeof v === 'string')) : {} }
+    return { cards, asks: Array.isArray(j.asks) ? j.asks : [], running: typeof j.running === 'string' ? j.running : null, reviewing: strs(j.reviewing), shooting: strs(j.shooting), worktrees: strs(j.worktrees), brain: typeof j.brain === 'string' ? j.brain : '', stops: j.stops && typeof j.stops === 'object' && !Array.isArray(j.stops) ? Object.fromEntries(Object.entries(j.stops).filter(([, v]) => typeof v === 'string')) : {} }
   } catch { return null }
 }
 
