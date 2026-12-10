@@ -30,7 +30,7 @@ export interface RunnerDeps {
   canStart(): boolean // the app-wide cap of live Claude processes
   onWorkers?(n: number): void
   // Without git the workers run in `dir` itself; without runCheck no check runs. Both are wired in main.
-  git?: Pick<RepoGit, 'hasCommits' | 'ensureCommit' | 'branch' | 'worktreePath' | 'addWorktree' | 'diffStat' | 'linked'>
+  git?: Pick<RepoGit, 'hasCommits' | 'ensureCommit' | 'branch' | 'worktreePath' | 'addWorktree' | 'diffStat' | 'linked' | 'commit'>
   runCheck?(command: string, cwd: string, o: { signal: AbortSignal }): Promise<CheckRun>
   parallel?(): number // tasks that may run at once, 1 to 3
   autonomy?(): Autonomy // ask (default): every change asks. edits: file edits need no question. Hard denies hold in both.
@@ -318,6 +318,9 @@ ${checkFailPrompt(check!.command, failed.output)}`
         continue
       }
       await this.diff(id, o.cwd)
+      // a passed slice is committed now, under its own name: the next slice works in the same folder, and at Accept one commit would swallow them all (live run)
+      const wt = this.task(this.card(id)?.taskId ?? '')
+      if (!failed && this.d.git && wt?.worktree && o.cwd === this.d.git.worktreePath(wt.id)) await this.d.git.commit(o.cwd, `${id}: ${this.card(id)?.title ?? ''}`).catch(() => false)
       this.ev(id, { t: 'review', evidence: [...review.evidence.slice(-2), ...proof], summary: review.summary })
       if (this.card(id)?.status === 'review') void Promise.resolve(this.d.review?.(id)).catch(() => {})
       if (failed) void Promise.resolve(this.d.settled?.(id)).catch(() => {})

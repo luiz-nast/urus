@@ -87,6 +87,18 @@ test('a task runs in its own worktree on urus/<task>; Urus runs the check there 
   expect(card.diff).toContain('ok.txt')
 })
 
+test('each passed slice is its own commit, and the next slice builds on it (live run: one commit swallowed three slices)', async () => {
+  const h = await setup({ 'C-1': [write('ok.txt'), result()], 'C-2': [write('b.txt'), result()] })
+  const [, c2] = h.task('Game', [{ check: hasOk }, { check: hasOk }])
+  h.svc.mutate((b) => { b.cards.find((x) => x.id === c2)!.dependsOn = ['C-1'] })
+  h.runner.kick()
+  await h.idle()
+  expect(h.svc.board.cards.map((c) => c.status)).toEqual(['review', 'review'])
+  const wt = h.svc.board.tasks[0].worktree
+  const log = (await git(wt, ['log', '--format=%s', '--name-only'])).out.split(/\r?\n/).filter(Boolean)
+  expect(log.slice(0, 4)).toEqual(['C-2: Game step', 'b.txt', 'C-1: Game step', 'ok.txt'])
+})
+
 test('a failing check starts a new worker with the error summary, which then passes it', async () => {
   let n = 0
   const h = await setup({ 'C-1': [(o) => { if (n++ === 1) writeFileSync(join(o.cwd!, 'ok.txt'), 'x') }, result()] })
