@@ -142,7 +142,7 @@ test('a retry after a red check keeps the owner note of the Send back that start
   expect(h.calls[2].prompt).toContain('use tabs') // the retry is built from the run's own prompt, not only the card
   expect(h.calls[2].prompt).toContain('earlier attempt')
   expect(h.calls[2].prompt).toContain('Goal:')
-  expect(h.calls[2].prompt.split('## What changed').length).toBe(2) // EXPLAIN_ASK once
+  expect(h.calls[2].prompt.split('## O que mudou').length).toBe(2) // EXPLAIN_ASK once
 })
 
 test('time spent waiting for the owner does not count toward the limit', async () => {

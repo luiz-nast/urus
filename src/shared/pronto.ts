@@ -2,6 +2,7 @@
 // Pure, pt-BR text for the owner. No DOM. The renderer only draws it (src/renderer/sessions/review.ts).
 import type { BoardSnap, Card } from './board'
 import { oneLine, type Pip } from './andar'
+import { plainLine } from './review'
 import { buildRoom } from './room'
 import { parseStat, type StatRow } from './taskparts'
 
@@ -42,21 +43,22 @@ export function buildReview(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 're
   const soft = cs.reduce((n, c) => n + c.findings.filter((f) => !f.dismissed).length, 0)
   const withDiff = [...cs].reverse().find((c) => c.diff) // a step's diff holds the steps before it
   const ev = [...cs].reverse().flatMap((c) => c.evidence.map((e) => ({ command: e.command, ok: e.ok, output: e.output })))
+  const noProof = cs.filter((c) => !c.check).map((c) => c.title)
   const seen = new Set<string>()
   const evidence = ev.filter((e) => !seen.has(e.command) && !!seen.add(e.command))
   return {
     id, title: t.title, branch: r.branch, label: r.label,
     before: shot, after: last?.shots?.after ?? '', at: last?.shots?.at ?? 0,
-    changed: cut(cs.map((c) => oneLine(c.changed || c.summary)).filter(Boolean).join(' ') || oneLine(t.summary) || 'O dev não explicou a mudança.', 260),
+    changed: cs.map((c) => cut(plainLine(c.changed || c.summary), 140)).filter(Boolean).join('\n') || cut(plainLine(t.summary), 140) || 'O dev não explicou a mudança.',
     why: cut(oneLine([...cs].reverse().map((c) => c.why).find(Boolean) ?? '') || (t.brief.trim() && t.brief.trim() !== t.title.trim() ? oneLine(t.brief) : `Você pediu: ${t.title}.`), 260),
     assumed: cut(t.assumptions.length ? t.assumptions.join(' · ') : 'Nada além do que você pediu.', 260),
     lines: r.lines, reviewed: read,
-    reviewer: !read ? 'Leitura: não leu esta sala (pequena demais).' : soft ? `Leitura: nenhum achado grave, ${soft === 1 ? '1 ponto leve' : `${soft} pontos leves`}.` : 'Leitura: nenhum achado grave.',
+    reviewer: !read ? (cs.every((c) => c.check?.ok === true) ? 'Leitura: o check provou; sala pequena, sem leitura extra.' : 'Leitura: sala pequena, sem leitura extra.') : soft ? `Leitura: nenhum achado grave, ${soft === 1 ? '1 ponto leve' : `${soft} pontos leves`}.` : 'Leitura: nenhum achado grave.',
     files: withDiff ? parseStat(withDiff.diff) : [],
     tests: Math.max(0, ...Object.values(t.tests)),
     evidence,
     blocked: cs.some((c) => c.check?.ok === false) ? 'O check de uma fatia ainda falha.' : cs.some((c) => c.findings.some((f) => f.severity === 'high' && !f.dismissed)) ? 'Tem um achado grave aberto.' : '',
-    noProof: cs.filter((c) => !c.check).map((c) => c.title),
+    noProof,
     findings: cs.flatMap((c) => c.findings.map((f, i) => ({ cardId: c.id, i, severity: f.severity, file: f.file, line: f.line, summary: f.summary, dismissed: !!f.dismissed }))).filter((f) => !f.dismissed).map(({ dismissed: _d, ...f }) => f),
   }
 }

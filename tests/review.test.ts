@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { addCard, applyEvent, approve, emptyBoard, parseBoard } from '../src/shared/board'
 import { passedCount, judgeCount } from '../src/main/board/checkrun'
 import { needVerb, roomState } from '../src/shared/sessions'
-import { appendLearned, cleanLearnLine, diffSize, parseExplain, parseFindings, reviewDue } from '../src/shared/review'
+import { EXPLAIN_ASK, appendLearned, cleanLearnLine, diffSize, parseExplain, plainLine, parseFindings, reviewDue } from '../src/shared/review'
 import { TIMEOUT, addSuggestion, buildNeeds, dropSuggestion, freshNeeds, needKey, needNotice, takeSuggestion } from '../src/shared/tasks'
 
 test('risky means more than 5 files or more than 200 changed lines; always and off ignore size', () => {
@@ -33,6 +33,16 @@ test('What changed and Why are split from the final message, with headings in an
   expect(parseExplain('**What changed:** one thing\n**Why:** because')).toEqual({ changed: 'one thing', why: 'because' })
   expect(parseExplain('Why the tests failed is unclear. What changed nothing.')).toEqual({ changed: '', why: '' })
   expect(parseExplain('all done')).toEqual({ changed: '', why: '' })
+  expect(parseExplain('Feito.\n## O que mudou\n- Troquei o botão.\n## Por quê\nA marca pede.\n## Checks\nok')).toEqual({ changed: '- Troquei o botão.', why: 'A marca pede.' })
+  expect(parseExplain('## Por quê?\nA marca pede.').why).toBe('A marca pede.')
+  expect(parseExplain('**O que mudou:** uma coisa\n**Por que:** porque')).toEqual({ changed: 'uma coisa', why: 'porque' })
+  expect(EXPLAIN_ASK).toContain('## O que mudou')
+})
+
+test('plainLine: first line, no bullet, no backticks', () => {
+  expect(plainLine('\n- Troquei `a.ts` e `b.ts`.\n- outra')).toBe('Troquei a.ts e b.ts.')
+  expect(plainLine('2) Feito')).toBe('Feito')
+  expect(plainLine('')).toBe('')
 })
 
 test('the review event stores the explanation, findings add their cost, and a new run clears them', () => {

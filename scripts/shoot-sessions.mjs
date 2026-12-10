@@ -118,11 +118,11 @@ function seedAtlas(projectsRoot) {
   // T-12 review with a medium finding; step 3 has no check
   const f12 = [{ file: 'src/auth/session.ts', line: 41, summary: 'The store is read before it is connected on cold start, so the first request can get a 500.', severity: 'medium' }]
   add(task(12, 'Keep sessions in the store, not in memory', { wt: true, created: at(150), updated: at(8), summary: 'Sessions move from a Map in the server process to the shared store, so a restart no longer signs everyone out.', risks: ['A store outage now blocks sign-in.'] }), [
-    card(12, 'Add a session store interface', 'done', { check: chk(T, true), cost: 0.31, files: ['src/auth/store.ts'] }),
-    card(12, 'Write sessions to the store', 'done', { check: chk(T, true), cost: 0.42, files: ['src/auth/session.ts'] }),
+    card(12, 'Add a session store interface', 'done', { check: chk(T, true), cost: 0.31, files: ['src/auth/store.ts'], changed: '- Criei a interface `SessionStore` em `src/auth/store.ts`.\n- Sem mudar quem chama.' }),
+    card(12, 'Write sessions to the store', 'done', { check: chk(T, true), cost: 0.42, files: ['src/auth/session.ts'], changed: '- A sessão agora é gravada no store, não no `Map`.\n- Expira junto com o cookie.' }),
     card(12, 'Read sessions from the store on every request', 'review', {
       cost: 0.39, files: ['src/auth/session.ts', 'src/server.ts', 'tests/session.test.ts'], findings: f12, now: '', updated: at(8),
-      changed: 'Every request now reads its session from the store. The in-memory Map is gone.', why: 'A restart used to sign everyone out, because sessions lived only in the process.',
+      changed: '- Toda requisição lê a sessão do store.\n- O `Map` em memória saiu.', why: 'A restart used to sign everyone out, because sessions lived only in the process.',
       summary: '## What changed\nEvery request now reads its session from the store.\n## Why\nA restart used to sign everyone out.',
       diff: ' src/auth/session.ts    | 38 ++++++++++++++-----\n src/server.ts          |  6 ++--\n tests/session.test.ts  | 22 +++++++++++\n 3 files changed, 52 insertions(+), 14 deletions(-)',
       evidence: [{ command: 'npm test -- session', output: 'Tests: 9 passed', ok: true, at: at(9) }], notes: ['Reviewer: the changes match the plan.'],
@@ -304,8 +304,10 @@ function seedRecipe(projectsRoot) {
   add(task(22, 'Login com Google', { mode: 'interview', state: 'shaping', updated: at(4), asked: 2, summary: '1. Botão Entrar com Google.\n2. Guardar a sessão.\n3. Sair.', ask: { text: 'Quem pode entrar?', options: ['Qualquer conta Google', 'Só e-mails convidados', 'Outra coisa'], n: 2, pick: 0 } }), [])
   // T-19 Modo escuro: all three slices in review, a reviewer with no finding: ready to see
   // the Review (B9) reads it: photos before (light) and after (dark), the three cards, the reviewer who read the diff and found nothing
-  const c19 = [card(19, 'Trocar as cores do tema', 'review'), card(19, 'Guardar a escolha', 'review'), card(19, 'Aplicar no card da receita', 'review', { diff: ' src/theme.css        | 24 ++++++++++++++++++++++++\n src/theme.ts         | 12 ++++++++++++\n src/App.tsx          |  9 +++++++++\n src/Moon.tsx         | 31 +++++++++++++++++++++++++++++++\n src/recipes/Card.css |  8 ++++----\n src/theme.test.ts    | 18 ++++++++++++++++++\n 6 files changed, 98 insertions(+), 4 deletions(-)', history: [{ at: at(60), status: 'inbox', note: 'Proposed by the brain' }, { at: at(20), status: 'review', note: 'Terminei: o botão de lua troca o tema.', from: 'builder', to: 'reviewer' }, { at: at(18), status: 'review', note: 'Li a diff. Nada a apontar.', from: 'reviewer', to: 'builder' }] })]
-  c19[2].changed = 'Um botão de lua troca o app entre claro e escuro, em todas as telas.'
+  const c19 = [card(19, 'Trocar as cores do tema', 'review'), card(19, 'Guardar a escolha', 'review'), card(19, 'Aplicar no card da receita', 'review', { diff: ' src/theme.css        | 24 ++++++++++++++++++++++++\n src/theme.ts         | 12 ++++++++++++\n src/App.tsx          |  9 +++++++++\n src/Moon.tsx         | 31 +++++++++++++++++++++++++++++++\n src/recipes/Card.css |  8 ++++----\n src/theme.test.ts    | 18 ++++++++++++++++++\n 6 files changed, 98 insertions(+), 4 deletions(-)', history: [{ at: at(60), status: 'inbox', note: 'Proposed by the brain' }, { at: at(20), status: 'review', note: 'Terminei: o botão de lua troca o tema.', from: 'builder', to: 'you' }, { at: at(18), status: 'review', note: 'Li a diff. Nada a apontar.', from: 'reviewer', to: 'builder' }] })]
+  c19[0].changed = '- As cores do tema viraram variáveis em `src/theme.css`.\n- Sem mudar o visual claro.'
+  c19[1].changed = '- A escolha fica salva em `localStorage`.'
+  c19[2].changed = '- Um botão de lua troca o app entre claro e escuro, em todas as telas.'
   c19[2].why = 'Você pediu pra ler receitas à noite sem cegar na cozinha.'
   c19[2].evidence = [{ command: 'npm test', output: 'Tests: 48 passed, 48 total', ok: true, at: at(19) }]
   const t19 = task(19, 'Modo escuro', { wt: true, updated: at(8) })

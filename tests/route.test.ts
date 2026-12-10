@@ -96,6 +96,23 @@ describe('routeOf: every room has a screen, nothing falls through', () => {
     const { b } = room({ cards: [] })
     expect(routeOf(snapOf(b), 'T-99')).toBe('room')
   })
+  test('O que mudou: one clean line per slice, none cut off; a small room says the check proved it', () => {
+    const { b, id } = room({ cards: [{ status: 'review', check: 'ok' }, { status: 'review', check: 'ok' }, { status: 'review', check: 'ok' }] })
+    b.cards[0].changed = '- Troquei `a.ts`.\n- e mais'; b.cards[1].changed = 'Segunda.'; b.cards[2].changed = '* Terceira `x`.'
+    const r = buildReview(snapOf(b), id)!
+    expect(r.changed).toBe('Troquei a.ts.\nSegunda.\nTerceira x.')
+    expect(r.reviewer).toBe('Leitura: o check provou; sala pequena, sem leitura extra.')
+  })
+  test('a slice with no check never makes the reviewer line claim the check proved it', () => {
+    const { b, id } = room({ cards: [{ status: 'review', check: 'none' }] })
+    const r = buildReview(snapOf(b), id)!
+    expect(r.noProof.length).toBe(1)
+    expect(r.reviewer).not.toContain('o check provou')
+  })
+  test('a failed check never makes the reviewer line claim the check proved it', () => {
+    const { b, id } = room({ cards: [{ status: 'review', check: 'bad' }, { status: 'review', check: 'ok' }] })
+    expect(buildReview(snapOf(b), id)!.reviewer).not.toContain('o check provou')
+  })
   test('"Ver na Review" opens the Review of a room that still has a problem, only when a slice is in review', () => {
     const a = room({ cards: [{ status: 'review', check: 'ok', findings: [GRAVE] }] })
     expect(routeOf(snapOf(a.b), a.id, { review: true })).toBe('review')

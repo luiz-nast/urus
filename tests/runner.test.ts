@@ -323,7 +323,7 @@ test('the worker is asked for What changed and Why, the runner stores both, and 
   h.add('Paint')
   h.runner.kick()
   await h.idle()
-  expect(h.calls[0].prompt).toContain('What changed')
+  expect(h.calls[0].prompt).toContain('O que mudou')
   expect(h.svc.board.cards[0]).toMatchObject({ status: 'review', changed: 'The button is blue.', why: 'The brand asks for it.' })
   expect(reviewed).toEqual(['C-1:review'])
 })

@@ -84,16 +84,19 @@ export function parseFindings(reply: string, keepDismissed = false): Finding[] |
 }
 
 // ---- explain: the worker's last message carries "What changed" and "Why" ----
-export const EXPLAIN_ASK = 'Your final message must have two short sections in plain words for a non-programmer: "## What changed" (what is different now) and "## Why" (why this way). Keep those two headings in English, but write everything under them in Brazilian Portuguese: the owner reads it in pt-BR. Then say what the checks showed.'
+export const EXPLAIN_ASK = 'Your final message must have two short sections in plain words for a non-programmer, written in Brazilian Portuguese: "## O que mudou" (what is different now, one short line) and "## Por quê" (why this way). Then say what the checks showed.'
 
-const HEAD = /^\s*(#{1,6}\s+|\*\*)?(what changed|why)(\*\*)?\s*(:?)\s*(.*)$/i
+/** The first line of a worker's text as the owner reads it: no bullet, no backticks, one line. */
+export const plainLine = (s: string): string => (s.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? '').replace(/^(?:[-*•]\s+|\d+[.)]\s+)/, '').replaceAll('`', '').replace(/\s+/g, ' ').trim()
+
+const HEAD = /^\s*(#{1,6}\s+|\*\*)?(what changed|o que mudou|why|por qu[êe])\??(\*\*)?\s*(:?)\s*(.*)$/i
 export function parseExplain(text: string): { changed: string; why: string } {
   const got: Record<'changed' | 'why', string[]> = { changed: [], why: [] }
   let cur: 'changed' | 'why' | null = null
   for (const line of text.split(/\r?\n/)) {
     const m = HEAD.exec(line)
     if (m && (m[1] || m[4] || !m[5])) { // a real heading: marked, followed by a colon, or alone on its line
-      cur = m[2].toLowerCase() === 'why' ? 'why' : 'changed'
+      cur = /^(why|por)/i.test(m[2]) ? 'why' : 'changed'
       if (m[5].trim()) got[cur].push(m[5].replace(/^\**\s*/, ''))
     } else if (/^#{1,6}\s/.test(line)) cur = null
     else if (cur) got[cur].push(line)

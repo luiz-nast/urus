@@ -175,7 +175,7 @@ describe('recados (say)', () => {
     applyEvent(b, 'C-1', { t: 'findings', findings: [{ file: 'x.ts', line: 1, summary: 'Falta teste', severity: 'medium' }], usd: 0 })
     applyEvent(b, 'C-1', { t: 'findings', findings: [], usd: 0 })
     const says = b.cards[0].history.filter((h) => h.from).map((h) => `${h.from}>${h.to}: ${h.note}`)
-    expect(says).toEqual(['brain>builder: Fatia 1: a.', 'builder>reviewer: Terminei: Mudei a busca. Detalhe.', 'reviewer>builder: Um ponto: Falta teste', 'reviewer>builder: Li a diff. Nada a apontar.'])
+    expect(says).toEqual(['brain>builder: Fatia 1: a.', 'builder>you: Terminei: Mudei a busca.', 'reviewer>builder: Um ponto: Falta teste', 'reviewer>builder: Li a diff. Nada a apontar.'])
     const r = parseBoard(JSON.stringify(b))
     expect(r.ok && r.board.cards[0].history.filter((h) => h.from).length).toBe(4)
   })

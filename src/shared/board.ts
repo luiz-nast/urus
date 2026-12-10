@@ -7,7 +7,7 @@ import type { DetectedCheck } from './checks'
 import type { SpendId } from './chef'
 import type { Asking } from './triagem'
 import type { ClaudeMdView, TaskView } from './sessions'
-import { isGrave, parseFindings, parseExplain, SEVERITIES, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
+import { isGrave, parseFindings, parseExplain, plainLine, SEVERITIES, type Autonomy, type Finding, type ReviewPolicy, type Suggestion } from './review'
 
 export const STATUSES = ['inbox', 'ready', 'doing', 'needs', 'review', 'done', 'blocked', 'failed'] as const
 export type Status = (typeof STATUSES)[number]
@@ -275,7 +275,7 @@ export function applyEvent(b: Board, id: string, e: BoardEvent, at = now()): Car
     case 'file': if (!c.files.includes(e.path) && c.files.length < 200) c.files.push(e.path); break
     case 'cost': c.costUsd = Math.max(c.costUsd, Math.round(e.usd * 1e6) / 1e6); break
     case 'review':
-      if (c.status === 'doing') { put(c, 'review', 'O agente terminou, com evidências', at); if (e.evidence.length) c.evidence = e.evidence.slice(-5); c.summary = cut(e.summary, 4000); Object.assign(c, parseExplain(e.summary)); c.now = ''; c.started = 0; Object.assign(c.history[c.history.length - 1], { from: 'builder', to: 'reviewer', note: `Terminei${oneLineOf(c.changed || e.summary) ? ': ' + cut(oneLineOf(c.changed || e.summary), 280) : '.'}` }) } // the status entry is also the builder's recado
+      if (c.status === 'doing') { put(c, 'review', 'O agente terminou, com evidências', at); if (e.evidence.length) c.evidence = e.evidence.slice(-5); c.summary = cut(e.summary, 4000); Object.assign(c, parseExplain(e.summary)); c.now = ''; c.started = 0; Object.assign(c.history[c.history.length - 1], { from: 'builder', to: 'you', note: `Terminei${plainLine(c.changed || e.summary) ? ': ' + cut(plainLine(c.changed || e.summary), 280) : '.'}` }) } // the status entry is also the builder's recado
       break
     case 'fail':
       if (c.status === 'doing' || c.status === 'needs') { put(c, 'failed', e.reason, at); c.reason = cut(e.reason, 500); c.now = ''; c.started = 0 }
