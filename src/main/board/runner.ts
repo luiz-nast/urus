@@ -455,7 +455,9 @@ export interface Handover { plan: string; prev: { title: string; text: string } 
 export function cardPrompt(c: Card, h?: Handover): string {
   const ctx = `${h?.plan ? `The plan of the room:\n${tail(h.plan, 1500)}\n\n` : ''}${h?.prev ? `The slice before this one ("${h.prev.title}") ended with:\n${tail(h.prev.text, 1000)}\n\n` : ''}`
   const acc = c.acceptance.length ? `\n\nDone when:\n${c.acceptance.map((a) => `- ${a}`).join('\n')}` : ''
-  return `${ctx}You are working on card ${c.id}: ${c.title}\n\nGoal: ${c.goal}${acc}\n\nWork only on this card, inside this project folder. When you finish, run the checks that prove it (tests, build or the command that shows it works) and end with a short summary of what you did and what the checks showed. ${EXPLAIN_ASK}`
+  // what never waits for the owner, so a faço já runs with no permission asks: Read/Grep/Glob, edits, and the card's own check
+  const check = c.check?.command ? ` The check Urus runs after you is \`${c.check.command}\`: run exactly that to prove it, not an ad-hoc script.` : ''
+  return `${ctx}You are working on card ${c.id}: ${c.title}\n\nGoal: ${c.goal}${acc}\n\nWork only on this card, inside this project folder. Read files with the Read, Grep and Glob tools, never with shell loops or cat: any other shell command waits for the owner's yes.${check} When you finish, run the checks that prove it (tests, build or the command that shows it works) and end with a short summary of what you did and what the checks showed. ${EXPLAIN_ASK}`
 }
 
 // the step restarts with a new worker: brief, step and both reasons, since it no longer remembers

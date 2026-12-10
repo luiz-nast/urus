@@ -27,7 +27,8 @@ export function askPt(title: string, tool = ''): string {
   const m = /^(?:claude\s+)?wants to (run|use|edit|write|create|read|delete|fetch|search)\s*(.*)$/i.exec(t)
   const verb: Record<string, string> = { run: 'rodar', use: 'usar', edit: 'editar', write: 'escrever', create: 'criar', read: 'ler', delete: 'apagar', fetch: 'buscar', search: 'procurar' }
   if (m) { const rest = m[2].replace(/^an? /i, '').replace(/^command$/i, 'um comando').trim(); return `Quer ${verb[m[1].toLowerCase()]}${rest ? ' ' + rest : ''}` }
-  return tool ? `Quer usar ${tool}` : t || 'Pede uma licença'
+  const plain: Record<string, string> = { Bash: 'Quer rodar um comando', PowerShell: 'Quer rodar um comando', Edit: 'Quer editar um arquivo', MultiEdit: 'Quer editar um arquivo', Write: 'Quer escrever um arquivo', NotebookEdit: 'Quer editar um notebook', WebFetch: 'Quer abrir uma página', WebSearch: 'Quer buscar na web' }
+  return plain[tool] ?? (tool ? `Quer usar ${tool}` : t || 'Pede uma licença')
 }
 
 /** The words of an old note or error: chef and dev, never cérebro, builder or revisor. */

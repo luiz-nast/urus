@@ -140,7 +140,7 @@ test('permission ask: pending in the chat, Allow once resumes the turn, the badg
   const mid = await snapOf(m, id)
   expect(mid.badge).toBe('need')
   const ask = mid.state.items.find((i) => i.k === 'ask')!
-  expect(ask).toMatchObject({ status: 'pending', tool: 'Bash', detail: 'echo hi', title: 'Quer usar Bash' })
+  expect(ask).toMatchObject({ status: 'pending', tool: 'Bash', detail: 'echo hi', title: 'Quer rodar um comando' })
   expect(m.answer('p', ask.id, 'allow')).toBe(true)
   await until(() => (m as unknown as { states: Map<string, { items: { k: string; status?: string }[] }> }).states.get(`p/${id}`)!.items.some((i) => i.k === 'ask' && i.status === 'allowed'))
   const after = await snapOf(m, id)

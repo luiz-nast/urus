@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { BoardService } from '../src/main/board/service'
 import { plainEdit } from '../src/main/board/guard'
-import { ladder, ProjectRunner, type RunnerDeps } from '../src/main/board/runner'
+import { cardPrompt, ladder, ProjectRunner, type RunnerDeps } from '../src/main/board/runner'
 import { settingSourcesFor } from '../src/main/claude/trust'
 import { addCard, approve, sendBack, type Card } from '../src/shared/board'
 import { createTask } from '../src/shared/tasks'
@@ -419,4 +419,12 @@ test('the counter prepares the worktree before any card: the first card joins it
   await h.idle()
   expect(adds).toBe(1)
   expect(JSON.stringify(h.svc.board.cards[0].history)).toContain('Fiz o primeiro commit do projeto (3 arquivos)')
+})
+
+// live run 2026-12-10: the dev read with a shell for-loop and proved with node -e, two asks a faço já never needed
+test('the card prompt steers the dev to what never asks: Read for reading, the card\'s own check for proof', () => {
+  const c = { id: 'C-1', title: 'Jogo', goal: 'g', acceptance: [], check: { command: 'npm test' } } as never
+  expect(cardPrompt(c)).toContain('Read files with the Read, Grep and Glob tools')
+  expect(cardPrompt(c)).toContain('`npm test`')
+  expect(cardPrompt({ id: 'C-2', title: 'x', goal: 'g', acceptance: [] } as never)).not.toContain('The check Urus runs')
 })

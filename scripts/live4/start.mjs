@@ -108,7 +108,7 @@ A tiny recipe box used for the live acceptance run of Urus.
 - Keep answers short.
 `)
 put('.gitignore', '.urus/\nnode_modules/\n')
-put('.urus/project.json', JSON.stringify({ name: SLUG === 'jogo-da-velha' ? 'Jogo da velha' : 'Receitas', created: Date.now(), cardBudgetUsd: 3, budgetUsd: 40, autonomy: 'edits', parallelTasks: 2, preview: { command: 'node serve.js', url: 'http://localhost:5177' } }, null, 2) + '\n')
+put('.urus/project.json', JSON.stringify({ name: SLUG === 'jogo-da-velha' ? 'Jogo da velha' : 'Receitas', created: Date.now(), cardBudgetUsd: 3, budgetUsd: 40, ...(process.env.LIVE4_AUTONOMY ? { autonomy: process.env.LIVE4_AUTONOMY } : {}), parallelTasks: 2, preview: { command: 'node serve.js', url: 'http://localhost:5177' } }, null, 2) + '\n')
 if (!process.env.LIVE4_NOCOMMIT && !REUSE) { // LIVE4_NOCOMMIT=1: a brand-new folder with no git at all, as the owner's own projects start
   git(dir, 'init', '-q', '-b', 'main')
   git(dir, 'add', '-A')
