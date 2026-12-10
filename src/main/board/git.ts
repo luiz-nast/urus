@@ -192,7 +192,7 @@ export class RepoGit {
       if (cur !== base) throw new Error(`Seu projeto está em ${cur ? `"${cur}"` : 'nenhuma branch'}, mas esta sala partiu de "${base}". Volte para "${base}" e aceite de novo.`)
       if (await this.mergeInProgress()) throw new Error('Já há uma mesclagem aberta no seu projeto. Conclua ou cancele primeiro e aceite de novo.')
       if ((await git(this.dir, ['status', '--porcelain', '--untracked-files=no', '--', '.', ':(exclude).urus'])).out.trim()) throw new Error('Faça commit ou stash das suas mudanças e aceite de novo.')
-      const r = await git(this.dir, [...(await this.ident(this.dir)), 'merge', '--no-ff', ...(changelog ? ['--no-commit'] : []), '-m', message, branch])
+      const r = await git(this.dir, [...(await this.ident(this.dir)), 'merge', '--no-ff', '--no-verify', ...(changelog ? ['--no-commit'] : []), '-m', message, branch])
       if (r.code === 0) { if (changelog) await this.finishMerge(changelog); return { kind: 'merged' } }
       const files = (await git(this.dir, ['diff', '--name-only', '--diff-filter=U'])).out.split('\n').map((l) => l.trim()).filter(Boolean)
       if (files.length || (await this.mergeInProgress())) return { kind: 'conflict', files }

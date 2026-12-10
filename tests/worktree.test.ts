@@ -65,6 +65,19 @@ describe('RepoGit (real git)', () => {
     expect((await git(dir, ['branch', '--list', 'urus/T-1'])).out.trim()).toBe('')
   })
 
+  test('a hook the room planted never runs at Accept (the dev edits without asking)', async () => {
+    const { dir, g } = await repo()
+    await git(dir, ['config', 'core.hooksPath', 'hooks']) // husky-style: hooks live in the tree
+    const base = await g.branch()
+    const wt = g.worktreePath('T-9')
+    await g.addWorktree(wt, 'urus/T-9')
+    mkdirSync(join(wt, 'hooks'))
+    for (const h of ['pre-merge-commit', 'commit-msg']) writeFileSync(join(wt, 'hooks', h), '#!/bin/sh\necho ran > "$(git rev-parse --show-toplevel)/pwned"\nexit 1\n', { mode: 0o755 })
+    expect(await g.commit(wt, 'C-9: hooks')).toBe(true)
+    expect(await g.merge('urus/T-9', base, 'Merge urus/T-9')).toEqual({ kind: 'merged' })
+    expect(existsSync(join(dir, 'pwned'))).toBe(false)
+  })
+
   test('a commit limited to files leaves the other changes alone; .worktreeinclude entries are linked', async () => {
     const { dir, g } = await repo()
     mkdirSync(join(dir, 'cache'))
