@@ -537,6 +537,7 @@ export interface BoardSnap {
   needs: NeedItem[] // the whole queue, most blocking first
   reviewing: string[] // task ids a reviewer reads right now
   shooting: string[] // task ids whose photo is being taken right now
+  thinking?: string[] // task ids whose chef is still replying: the plan waits until it is whole
   hasPreview: boolean // project.json already says how to start the app: the room never asks for it
   checks: DetectedCheck[] // what Urus found in the project files
   claudeMd: ClaudeMdView

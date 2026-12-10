@@ -425,7 +425,7 @@ if (!app.requestSingleInstanceLock({ paths })) {
     const stops: Record<string, string> = { ...demo?.stops }
     for (const t of svc.board.tasks) { const x = t.state === 'shaping' && t.sessionId ? claude.stopText(slug, t.sessionId) : null; if (x) stops[t.id] = x }
     return buildSnap({
-      stops, board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
+      stops, thinking: svc.board.tasks.filter((t) => t.state === 'shaping' && t.sessionId && claude.replying(slug, t.sessionId)).map((t) => t.id), board: svc.board, corrupt: svc.corrupt, asks: asksOf(slug), running: r?.running ?? null, queued: r?.queued ?? svc.board.cards.filter((c) => c.status === 'ready').length,
       cardCap: readCardBudget(dir), roomCap: readBudget(dir) ?? claudeSettings.view().budgetDefault, asking: readAsking(dir), parallel: readParallel(dir), reviewer: readReviewer(dir), autonomy: autonomyOf(slug), trusted: projects.isTrusted(slug),
       commits: commits.get(slug) ?? true, reviewing: helpers.get(slug)?.reviewing() ?? [], shooting: svc.board.tasks.filter((t) => shooting.has(`${slug}/${t.id}`)).map((t) => t.id), hasPreview: !!readPreviewCommand(dir), worktreeReady: (id) => existsSync(gitOf(slug).worktreePath(id)),
       chatSpent: claude.spentSince(slug, midnight()), usage: readPlanUsage(), files: st.files, claudeMd: st.md, demo,

@@ -127,8 +127,8 @@ function rollup(cs: StepView[]): { sum: CheckSummary; check: TaskCheck } {
 }
 
 export interface ViewOpts { worktreeReady(t: Task): boolean }
-export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[], o: ViewOpts, stops: Record<string, string> = {}): { views: Record<string, TaskView>; needs: NeedItem[] } {
-  const needs = buildNeeds(b, asks, stops)
+export function buildViews(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[], o: ViewOpts, stops: Record<string, string> = {}, thinking: string[] = []): { views: Record<string, TaskView>; needs: NeedItem[] } {
+  const needs = buildNeeds(b, asks, stops, thinking)
   const per = stepCost(b)
   const views: Record<string, TaskView> = {}
   for (const t of b.tasks) {

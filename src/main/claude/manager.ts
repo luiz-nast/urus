@@ -118,6 +118,9 @@ export class SessionManager {
   }
 
   /** the pt-BR line of a brain thread that stopped without a plan, null while it works or was never read */
+  // the brain is mid-turn: a plan it is still writing must not be offered for approval yet
+  replying(slug: string, id: string): boolean { return !!this.states.get(`${slug}/${id}`)?.running }
+
   stopText(slug: string, id: string): string | null {
     // shortcut: after a restart the thread is read from disk only when someone opens it, so a stopped room shows as working until then; upgrade by hydrating shaping brains at board load
     const s = this.states.get(`${slug}/${id}`)

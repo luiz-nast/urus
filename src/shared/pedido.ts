@@ -17,12 +17,12 @@ export interface PedidoView {
 
 const OTHER = /^\s*(outra coisa|something else|other)\s*\.?\s*$/i
 
-export function buildPedido(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'checks'>, id: string): PedidoView | null {
+export function buildPedido(s: Pick<BoardSnap, 'tasks' | 'cards' | 'views' | 'checks'> & Partial<Pick<BoardSnap, 'thinking'>>, id: string): PedidoView | null {
   const t = s.tasks.find((x) => x.id === id)
   const v = s.views[id]
   if (!t || !v || v.stage !== 'shaping') return null
   const props = s.cards.filter((c) => c.taskId === id && c.proposed && c.status === 'inbox')
-  if (!props.length && !t.ask) return null
+  if (!t.ask && (!props.length || s.thinking?.includes(id))) return null // a plan the chef is still writing is not offered yet
   const base = { id, title: t.title, branch: t.branch || `urus/${id}`, label: ROOM_LABEL.needs, deep: t.deep, summary: t.summary, risks: t.risks, assumptions: t.assumptions }
   if (props.length) {
     const seen = new Set(s.checks.map((d) => d.command))

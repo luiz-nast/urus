@@ -298,7 +298,7 @@ const RANK: Record<NeedKind, number> = { conflict: 0, failure: 1, finding: 1, ti
 
 // Everything that waits for the owner, in the order to answer it: asks, merge conflicts, failures, plans, reviews, agents.
 // stops: the pt-BR line of a brain that stopped, by task id (main reads it from the chat thread)
-export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[], stops: Record<string, string> = {}): NeedItem[] {
+export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: AskDto[], stops: Record<string, string> = {}, thinking: string[] = []): NeedItem[] {
   const out: NeedItem[] = []
   const title = (id: string) => b.tasks.find((t) => t.id === id)?.title ?? ''
   const asked = new Set<string>()
@@ -314,6 +314,7 @@ export function buildNeeds(b: Pick<Board, 'tasks' | 'cards' | 'molds'>, asks: As
     if (t.state === 'open' && t.conflict) out.push({ kind: 'conflict', taskId: t.id, cardId: '', askId: '', title: `${t.title}: conflito de mesclagem`, detail: t.conflict, at: t.updated })
     if (t.state === 'shaping' && t.ask) out.push({ kind: 'question', taskId: t.id, cardId: '', askId: '', title: `${t.title}: ${t.ask.text}`, detail: t.ask.text, at: t.updated })
     const props = b.cards.filter((c) => c.taskId === t.id && c.proposed && c.status === 'inbox')
+    if (thinking.includes(t.id) && !t.ask) continue // the chef is still writing the plan: offering half of it lets the owner approve 1 of 2 slices
     if (props.length) out.push({ kind: 'plan', taskId: t.id, cardId: '', askId: '', title: `${t.title}: plano de ${props.length} ${props.length === 1 ? 'fatia' : 'fatias'} para aprovar`, detail: t.summary, at: Math.min(...props.map((c) => c.created)) })
     else if (t.state === 'shaping' && !t.ask && stops[t.id]) out.push({ kind: 'stopped', taskId: t.id, cardId: '', askId: '', title: `${t.title}: o chef parou sem plano`, detail: stops[t.id], at: t.updated })
     else if (t.state === 'open' && !t.conflict && taskStage(b, t) === 'review' && (rs = ready(t)).length) {

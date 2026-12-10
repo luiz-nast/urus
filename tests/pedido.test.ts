@@ -37,6 +37,16 @@ describe('the pedido (a room that waits for the owner before it opens)', () => {
     expect(p.plan.map((x) => [x.n, x.title, x.command, x.fresh])).toEqual([[1, 'Botão', 'npm test', false], [2, 'Sessão', 'node scripts/check-login.mjs --strict', true], [3, 'Sair', '', false]])
     expect(p.next).toMatch(/comando novo/)
   })
+  test('a plan the chef is still writing is not offered: no pedido, no plan need, until its turn ends (live run 2026-12-10)', () => {
+    const b = emptyBoard()
+    const t = shaping(b)
+    addCard(b, { taskId: t.id, title: 'Fácil', goal: 'g' }, 'orchestrator')
+    expect(buildPedido({ ...snapOf(b), thinking: [t.id] }, t.id)).toBeNull()
+    expect(buildViews(b, [], { worktreeReady: () => false }, {}, [t.id]).needs.some((n) => n.kind === 'plan')).toBe(false)
+    addCard(b, { taskId: t.id, title: 'Médio e difícil', goal: 'g' }, 'orchestrator')
+    expect(buildPedido({ ...snapOf(b), thinking: [] }, t.id)!.head).toBe('O plano, em 2 fatias')
+    expect(buildViews(b, [], { worktreeReady: () => false }).needs.find((n) => n.kind === 'plan')!.title).toContain('2 fatias')
+  })
   test('a plan wins over a question; a room with neither, or one that already works, has no pedido', () => {
     const b = emptyBoard()
     const t = shaping(b)
