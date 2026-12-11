@@ -228,7 +228,12 @@ if (!app.requestSingleInstanceLock({ paths })) {
     registry.openProject(slug, () => createWindow({ slug, name: info.name }, []), focusWin)
     return true
   })
-  ipcMain.handle('homeOpen', () => { openHome() })
+  ipcMain.handle('homeOpen', (_e, newProject: unknown) => {
+    const h = openHome()
+    if (newProject !== true) return
+    const send = () => h.webContents.send('new-project') // a home window made just now hears it once its page has loaded
+    if (h.webContents.isLoading()) h.webContents.once('did-finish-load', send); else send()
+  })
   ipcMain.handle('getProject', (e) => {
     const s = stateOf(e)
     return s?.project ? { ...s.project, root: s.workspace } : null

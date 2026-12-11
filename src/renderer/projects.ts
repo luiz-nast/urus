@@ -53,6 +53,7 @@ export class HomeView {
   private seen = new Map<string, number>() // when this window first saw each ask: main sends no age
 
   constructor(private host: HTMLElement, private api: UrusApi) {
+    api.onNewProject(() => this.newProject()) // Ctrl-Shift-N from a project window
     host.className = 'hm-view'
     host.innerHTML = `<div class="hm-wrap">
       <div class="hm-head">

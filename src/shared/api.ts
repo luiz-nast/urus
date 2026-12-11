@@ -79,7 +79,8 @@ export interface UrusApi {
   getProject(): Promise<ProjectWindowInfo | null> // null in the home window
   projectSearch(slug: string, query: string): Promise<SearchResult> // text search; a newer call cancels the older one
   pickDirectory(): Promise<string | null> // a folder chooser that changes nothing
-  homeOpen(): Promise<void> // focus the home window, or open it again when it was closed (Alt-H)
+  homeOpen(newProject?: boolean): Promise<void> // focus the home window, or open it again when it was closed (Alt-H); newProject opens its New project dialog (Ctrl-Shift-N)
+  onNewProject(cb: () => void): void // the home window: another window asked for New project
   // Claude sessions (P2). Main runs the SDK; every call carries this window's project slug and is checked there.
   claudeList(slug: string): Promise<ClaudeResult<SessionRow[]>>
   claudeNew(slug: string, pick?: { model?: Model; effort?: Effort }): Promise<ClaudeResult<string>>

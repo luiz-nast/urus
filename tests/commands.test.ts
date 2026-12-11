@@ -23,6 +23,9 @@ describe('keys', () => {
     expect(keyName({ key: '?' })).toBe('?')
     expect(keyName({ key: 'F1' })).toBe('F1')
     expect(keyName({ key: 'Enter', ctrlKey: true })).toBe('Ctrl Enter')
+    expect(keyName({ key: 'N', ctrlKey: true, shiftKey: true })).toBe('Ctrl Shift N') // a new project, not a new tab
+    expect(keyName({ key: 'n', ctrlKey: true })).toBe('Ctrl N')
+    expect(keyName({ key: '+', ctrlKey: true, shiftKey: true })).toBe('Ctrl +') // Shift is how + is typed
     expect(keyName({ key: 'Shift' })).toBeNull()
   })
   it('runs a bound key only where it applies', () => {

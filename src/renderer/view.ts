@@ -496,6 +496,8 @@ export class View implements EditorHost, NavHost {
       picker: () => this.openPicker(),
       terminal: () => this.toggleTerminal(),
       netrw: () => { this.setView('editor'); void this.app.openNetrw() },
+      newTab: () => { if (!this.app) return; this.setView('editor'); this.app.tabNew() },
+      newProject: () => { if (this.home) { this.setView('home'); this.home.newProject() } else void window.urus.homeOpen(true) },
     })
     document.addEventListener('keydown', (e) => this.onKey(e))
     // "?" is search in the editors; say once where the shortcut sheet is
@@ -681,6 +683,10 @@ export class View implements EditorHost, NavHost {
 
   // setState recreates the vim plugin, so the mode listener must be re-attached
   private apply(s: EditorState): void {
+    // vim's jump list is global and its bookmarks read offsets through this same view: after the swap an old offset past the
+    // new doc's end threw on the next G or gg, and the key was typed into the file instead (owner, 2026-12-11). Retire them.
+    const old = getCM(this.view) as { marks?: Record<string, { offset: number | null }> } | null
+    for (const m of Object.values(old?.marks ?? {})) m.offset = null
     this.view.setState(s)
     this.edMode = ['normal', 'Normal']
     this.setMode('normal', 'Normal')

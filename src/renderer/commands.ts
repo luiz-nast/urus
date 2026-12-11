@@ -40,12 +40,13 @@ export function whyNot(cmd: Cmd, c: Ctx): string | null {
 }
 
 // ---- keys ----
-export interface KeyLike { key: string; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean }
+export interface KeyLike { key: string; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; shiftKey?: boolean }
 /** 'g', '?', 'Ctrl K', 'Alt H', 'F1', 'Ctrl Enter'; null for a bare modifier or a key we never bind */
 export function keyName(e: KeyLike): string | null {
   const k = e.key
   if (k === 'Control' || k === 'Shift' || k === 'Alt' || k === 'Meta') return null
-  const mods = (e.ctrlKey || e.metaKey ? 'Ctrl ' : '') + (e.altKey ? 'Alt ' : '')
+  // Shift counts only on a letter with Ctrl or Alt (Ctrl Shift N); on symbols it is how the key is typed (Ctrl + on a US board)
+  const mods = (e.ctrlKey || e.metaKey ? 'Ctrl ' : '') + (e.altKey ? 'Alt ' : '') + ((e.ctrlKey || e.metaKey || e.altKey) && e.shiftKey && /^[a-z]$/i.test(k) ? 'Shift ' : '')
   if (k.length === 1) return mods ? mods + k.toUpperCase() : k === ' ' ? 'Space' : k
   return mods + k
 }
@@ -147,6 +148,8 @@ export interface Actions {
   picker(): void
   terminal(): void
   netrw(): void
+  newTab(): void
+  newProject(): void
 }
 
 const inProject = (c: Ctx) => c.project
@@ -168,6 +171,7 @@ export function buildCommands(a: Actions): Cmd[] {
     { id: 'theme', t: 'Switch theme', k: [], sc: 'all', sec: 'Do', run: a.theme },
     { id: 'zoom', t: 'Zoom in, out, reset', k: ['Ctrl', '+ - 0'], sc: 'all', sec: 'Do', w: 'editor, SQL and terminal text' },
     { id: 'close', t: 'Close what is open', k: ['Esc'], sc: 'all', sec: 'Do' },
+    { id: 'new-project', t: 'New project, in Home', k: ['Ctrl', 'Shift', 'N'], sc: 'all', sec: 'Do', run: a.newProject },
     // Projects (projects.ts)
     { id: 'p-new', t: 'New project', k: ['n'], sc: 'projects', sec: 'Do' },
     { id: 'p-find', t: 'Search projects', k: ['/'], sc: 'projects', sec: 'Do' },
@@ -187,6 +191,7 @@ export function buildCommands(a: Actions): Cmd[] {
     { id: 's-write', t: 'Write a message', k: ['i'], sc: 'sessions', sec: 'Do', w: 'in Ask' },
     { id: 's-find', t: 'Search the project', k: ['Ctrl', 'O'], sc: 'sessions', sec: 'Do', bind: [], av: inProject, need: 'it only exists in a project window', run: a.picker },
     // Editor
+    { id: 'e-tab', t: 'New tab', k: ['Ctrl', 'N'], sc: 'editor', sec: 'Do', w: 'inside the editor Vim takes it too', run: a.newTab },
     { id: 'e-pick', t: 'Go to file', k: ['Ctrl', 'O'], sc: 'editor', sec: 'Do', bind: [], run: a.picker },
     { id: 'e-term', t: 'Terminal: open, or switch focus', k: ['Ctrl', 'J'], sc: 'editor', sec: 'Do', bind: [], run: a.terminal },
     { id: 'e-netrw', t: 'Open the folder as a buffer (netrw)', k: ['-'], sc: 'editor', sec: 'Do', bind: [], run: a.netrw },

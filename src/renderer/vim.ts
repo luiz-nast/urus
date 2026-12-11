@@ -66,6 +66,7 @@ export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
   Vim.defineAction('urusPrevTab', editorOnly(() => app.prevTab()))
   Vim.defineAction('urusPicker', editorOnly(() => nav.openPicker()))
   Vim.defineAction('urusNetrw', editorOnly(() => { void app.openNetrw() }))
+  Vim.defineAction('urusTabNew', editorOnly(() => app.tabNew()))
   // Ctrl-J: Visual = send the selected lines (then back to Normal), otherwise toggle the panel
   Vim.defineAction('urusCtrlJ', (cm: any) => {
     if (nav.inSql(cm)) return
@@ -101,5 +102,6 @@ export function setupVim(a: App, themeHost: ThemeHost, nav: NavHost): void {
   Vim.mapCommand('gt', 'action', 'urusNextTab', {}, { context: 'normal' })
   Vim.mapCommand('gT', 'action', 'urusPrevTab', {}, { context: 'normal' })
   Vim.mapCommand('<C-o>', 'action', 'urusPicker', {}, { context: 'normal' })
+  for (const context of ['normal', 'visual', 'insert'] as const) Vim.mapCommand('<C-n>', 'action', 'urusTabNew', {}, { context }) // a new tab, like a browser (owner, 2026-12-11)
   Vim.mapCommand('-', 'action', 'urusNetrw', {}, { context: 'normal' })
 }
