@@ -12,3 +12,4 @@ scripts/live*/*.log
 scripts/live*/STOP
 .research/
 scripts/live*/state.json
+.claude/settings.local.json

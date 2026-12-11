@@ -1,5 +1,4 @@
-/* Projects home and project windows. Tokens, radii, glass, plank and badges are copied from
-   docs/design/projects/team-c (identity), team-b (denser shelves, Undo, radio cards, home strip) and team-a (empty states). */
+/* Projects home and project windows: tokens, radii, glass, plank and badges. */
 :root{
   --av-1:var(--peri); --av-2:var(--mint); --av-3:var(--apricot); --av-4:var(--rose); --av-5:var(--butter); --av-6:var(--sky); --av-7:var(--lilac); --av-8:var(--coral);
   --plank:color-mix(in srgb,var(--ink-4) 80%,var(--apricot)); --plank-hi:color-mix(in srgb,var(--ink-4) 62%,var(--apricot) 38%);

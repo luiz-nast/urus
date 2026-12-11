@@ -1,7 +1,7 @@
 // Screenshots of every Sessions screen (Andar, Sala, Mesa, Review, Lapidar, Studio, Memory, Ask, the balcão, first run) in dark and light, 1440x900.
 //   node scripts/shoot-sessions.mjs [--out .shots/sessions] [--only a,b] [--theme dark|light|both] [--no-build] [--port 9340]
 // It launches the REAL built app (scripts/lib/urus-app.mjs), seeds the "Atlas API" project as a real git repo with one commit,
-// a v2 .urus/board.json (12 tasks, the demo states of docs/design/sessions/team-c/NOTES.md) and a CLAUDE.md with a
+// a v2 .urus/board.json (12 tasks, one per demo state) and a CLAUDE.md with a
 // "## Learned in Urus" section. recipe-box (no commit, no board) is the first-run project; the pixel-garden folder is seeded as the Andar demo and shows as "recipe-box" (Home lists two projects named recipe-box).
 //
 // URUS_DEMO=1 (test only, see src/main/board/demo.ts): a running worker and a waiting permission are live state and cannot come
@@ -266,7 +266,7 @@ function png(w, h, rects) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
 }
 
-// ---- seed: recipe-box, the demo floor of docs/design/escritorio/brief.md (five rooms, three closed today) ----
+// ---- seed: recipe-box, the demo floor (five rooms, three closed today) ----
 // It lives in the folder "pixel-garden" (never opened, so it has no state of its own) and only the name in its project.json becomes "recipe-box" (the folder stays).
 function seedRecipe(projectsRoot) {
   const dir = join(projectsRoot, 'pixel-garden')
